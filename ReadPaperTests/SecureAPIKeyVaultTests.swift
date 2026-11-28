@@ -47,6 +47,110 @@ final class SecureAPIKeyVaultTests: XCTestCase {
         try vault.delete(account: account)
         XCTAssertFalse(try vault.contains(account: account))
     }
+
+    func testVaultWithoutUserPresenceReadsWithoutInteraction() throws {
+        guard SecureEnclave.isAvailable else {
+            throw XCTSkip("Secure Enclave is unavailable on this Mac.")
+        }
+        let directory = temporaryVaultDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = SecureAPIKeyVault(
+            service: "SecureAPIKeyVaultTests.sync",
+            requiresUserPresence: false,
+            applicationSupportDirectory: directory
+        )
+
+        XCTAssertNil(try vault.loadWithoutAuthentication(account: "device"))
+        try vault.save("sync-token", account: "device")
+        XCTAssertEqual(try vault.loadWithoutAuthentication(account: "device"), "sync-token")
+        XCTAssertNil(try vault.loadWithoutAuthentication(account: "other-device"))
+    }
+
+    func testSyncCredentialsMigrateFromLegacyKeychainOnce() throws {
+        guard SecureEnclave.isAvailable else {
+            throw XCTSkip("Secure Enclave is unavailable on this Mac.")
+        }
+        let directory = temporaryVaultDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let legacy = InMemorySyncCredentials()
+        legacy.values["device"] = "old-token"
+        let store = LibrarySyncEnclaveCredentialStore(
+            vault: SecureAPIKeyVault(
+                service: "SecureAPIKeyVaultTests.sync",
+                requiresUserPresence: false,
+                applicationSupportDirectory: directory
+            ),
+            legacy: legacy
+        )
+
+        XCTAssertEqual(try store.load(account: "device"), "old-token")
+        XCTAssertEqual(legacy.loadCount, 1)
+        // Older app versions keep reading the legacy item, so it stays.
+        XCTAssertEqual(legacy.values["device"], "old-token")
+
+        XCTAssertEqual(try store.load(account: "device"), "old-token")
+        XCTAssertEqual(legacy.loadCount, 1, "Migrated tokens must not touch the legacy keychain again")
+
+        try store.save("new-token", account: "device")
+        XCTAssertEqual(try store.load(account: "device"), "new-token")
+        XCTAssertEqual(legacy.values["device"], "old-token")
+        XCTAssertEqual(legacy.loadCount, 1)
+    }
+
+    func testSyncCredentialsFallBackToLegacyWhenEnvelopeCannotBeOpened() throws {
+        guard SecureEnclave.isAvailable else {
+            throw XCTSkip("Secure Enclave is unavailable on this Mac.")
+        }
+        let directory = temporaryVaultDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = SecureAPIKeyVault(
+            service: "SecureAPIKeyVaultTests.sync",
+            requiresUserPresence: false,
+            applicationSupportDirectory: directory
+        )
+        try vault.save("token", account: "device")
+        // Simulate an envelope restored from another Mac.
+        let envelope = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: directory.appendingPathComponent("SecureSecrets", isDirectory: true),
+            includingPropertiesForKeys: nil
+        ).first)
+        try Data("not a plist".utf8).write(to: envelope)
+
+        let legacy = InMemorySyncCredentials()
+        let store = LibrarySyncEnclaveCredentialStore(vault: vault, legacy: legacy)
+        XCTAssertThrowsError(try store.load(account: "device"))
+
+        legacy.values["device"] = "legacy-token"
+        XCTAssertEqual(try store.load(account: "device"), "legacy-token")
+        XCTAssertEqual(try vault.loadWithoutAuthentication(account: "device"), "legacy-token")
+    }
+
+    func testSyncCredentialsUseLegacyKeychainWithoutSecureEnclave() throws {
+        let directory = temporaryVaultDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let legacy = InMemorySyncCredentials()
+        let store = LibrarySyncEnclaveCredentialStore(
+            vault: SecureAPIKeyVault(
+                service: "SecureAPIKeyVaultTests.sync",
+                requiresUserPresence: false,
+                applicationSupportDirectory: directory
+            ),
+            legacy: legacy,
+            isSecureEnclaveAvailable: false
+        )
+
+        try store.save("token", account: "device")
+        XCTAssertEqual(legacy.values["device"], "token")
+        XCTAssertEqual(try store.load(account: "device"), "token")
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("SecureSecrets", isDirectory: true).path
+        ))
+    }
+
+    private func temporaryVaultDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("SecureAPIKeyVaultTests-\(UUID().uuidString)", isDirectory: true)
+    }
 #endif
 
     func testAuthenticationContextIsReusedUntilInvalidated() {
@@ -213,3 +317,16 @@ final class SecureAPIKeyVaultTests: XCTestCase {
         )
     }
 }
+
+#if os(macOS)
+@MainActor
+private final class InMemorySyncCredentials: LibrarySyncCredentialStorage {
+    var values: [String: String] = [:]
+    var loadCount = 0
+    func save(_ token: String, account: String) throws { values[account] = token }
+    func load(account: String) throws -> String? {
+        loadCount += 1
+        return values[account]
+    }
+}
+#endif

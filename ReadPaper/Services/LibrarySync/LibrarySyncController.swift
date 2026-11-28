@@ -3,6 +3,8 @@ import Observation
 import SwiftData
 #if os(iOS)
 import Security
+#else
+import CryptoKit
 #endif
 
 @MainActor
@@ -13,7 +15,8 @@ protocol LibrarySyncCredentialStorage {
 
 @MainActor
 struct LibrarySyncKeychain: LibrarySyncCredentialStorage {
-    private let store = KeychainStore(service: "com.yiyan.ReadPaper.sync", accessPolicy: .unprotected)
+    static let service = "com.yiyan.ReadPaper.sync"
+    private let store = KeychainStore(service: Self.service, accessPolicy: .unprotected)
     func save(_ token: String, account: String) throws {
         #if os(iOS)
         // A restored iPad/iPhone backup must import its own device credential.
@@ -24,6 +27,46 @@ struct LibrarySyncKeychain: LibrarySyncCredentialStorage {
     }
     func load(account: String) throws -> String? { try store.load(account: account) }
 }
+
+#if os(macOS)
+/// macOS sync tokens live in a Secure Enclave envelope that needs no Touch ID.
+/// Ad-hoc builds cannot use the data-protection keychain, and the legacy
+/// keychain ties each item to the exact binary that may read it, so every
+/// rebuild or update asked for the login keychain password on the 30-second
+/// sync timer. Tokens saved by older versions stay in the legacy keychain
+/// (older versions still read them there) and are copied over on first read.
+@MainActor
+struct LibrarySyncEnclaveCredentialStore: LibrarySyncCredentialStorage {
+    var vault = SecureAPIKeyVault(service: LibrarySyncKeychain.service, requiresUserPresence: false)
+    var legacy: any LibrarySyncCredentialStorage = LibrarySyncKeychain()
+    var isSecureEnclaveAvailable = SecureEnclave.isAvailable
+
+    func save(_ token: String, account: String) throws {
+        guard isSecureEnclaveAvailable else {
+            try legacy.save(token, account: account)
+            return
+        }
+        try vault.save(token, account: account)
+    }
+
+    func load(account: String) throws -> String? {
+        if isSecureEnclaveAvailable {
+            do {
+                if let token = try vault.loadWithoutAuthentication(account: account) { return token }
+            } catch {
+                // An envelope restored onto another Mac cannot be opened here.
+                // Fall back to the legacy item; report the vault error if there is none.
+                guard let token = try legacy.load(account: account) else { throw error }
+                try? vault.save(token, account: account)
+                return token
+            }
+        }
+        guard let token = try legacy.load(account: account) else { return nil }
+        if isSecureEnclaveAvailable { try? vault.save(token, account: account) }
+        return token
+    }
+}
+#endif
 
 @MainActor
 @Observable
@@ -76,7 +119,11 @@ final class LibrarySyncController {
         let directory = root ?? ((try? PaperFileStore().applicationSupportDirectory) ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/ReadPaper"))
         self.root = directory
         persistence = .init(root: directory)
+        #if os(macOS)
+        self.vault = vault ?? LibrarySyncEnclaveCredentialStore()
+        #else
         self.vault = vault ?? LibrarySyncKeychain()
+        #endif
         self.notifyOpenDocuments = notifyOpenDocuments
         self.makeTransport = makeTransport
         do {
