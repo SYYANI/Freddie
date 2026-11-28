@@ -26,23 +26,32 @@ struct AddPaperSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("arXiv ID or URL", bundle: bundle)
                     .font(.headline)
-                TextField(
-                    String(localized: "arXiv ID or URL", bundle: bundle),
-                    text: $arxivInput,
-                    prompt: Text("2303.08774 or https://arxiv.org/abs/2303.08774", bundle: bundle)
-                )
+                HStack(spacing: 8) {
+                    TextField(
+                        String(localized: "arXiv ID or URL", bundle: bundle),
+                        text: $arxivInput,
+                        prompt: Text("2303.08774 or https://arxiv.org/abs/2303.08774", bundle: bundle)
+                    )
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(importArxiv)
-                Toggle(String(localized: "Download HTML version", bundle: bundle), isOn: $includeArxivHTML)
-                    .toggleStyle(.checkbox)
-                    .help(String(localized: "Adds a localized HTML copy for HTML reading and translation. Import may take longer.", bundle: bundle))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-                    .disabled(isImporting)
-                Button(String(localized: "Import from arXiv", bundle: bundle)) {
-                    importArxiv()
+
+                    Button(String(localized: "Import", bundle: bundle)) {
+                        importArxiv()
+                    }
+                    .disabled(!canImportArxiv)
+                    .accessibilityLabel(String(localized: "Import from arXiv", bundle: bundle))
                 }
-                .disabled(!canImportArxiv)
+                HStack(spacing: 4) {
+                    Toggle(String(localized: "Download HTML version", bundle: bundle), isOn: $includeArxivHTML)
+                        .toggleStyle(.checkbox)
+                        .disabled(isImporting)
+                    ReadPaperInfoButton(
+                        String(localized: "Download HTML version", bundle: bundle),
+                        message: String(localized: "Adds a localized HTML copy for HTML reading and translation. Import may take longer.", bundle: bundle)
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
             }
 
             Divider()
@@ -50,17 +59,21 @@ struct AddPaperSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Web page URL", bundle: bundle)
                     .font(.headline)
-                TextField(
-                    String(localized: "Web page URL", bundle: bundle),
-                    text: $webPageInput,
-                    prompt: Text("https://example.com/paper.html", bundle: bundle)
-                )
+                HStack(spacing: 8) {
+                    TextField(
+                        String(localized: "Web page URL", bundle: bundle),
+                        text: $webPageInput,
+                        prompt: Text("https://example.com/paper.html", bundle: bundle)
+                    )
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(importWebPage)
-                Button(String(localized: "Import web page", bundle: bundle)) {
-                    importWebPage()
+
+                    Button(String(localized: "Import", bundle: bundle)) {
+                        importWebPage()
+                    }
+                    .disabled(!canImportWebPage)
+                    .accessibilityLabel(String(localized: "Import web page", bundle: bundle))
                 }
-                .disabled(!canImportWebPage)
             }
 
             Divider()

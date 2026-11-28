@@ -259,7 +259,7 @@ struct InspectorPaneView: View {
     @ViewBuilder
     private func authorsView(for paper: Paper) -> some View {
         if isEditingAuthors {
-            TextField("", text: $authorsDraft, axis: .vertical)
+            TextField(String(localized: "Authors", bundle: bundle), text: $authorsDraft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(InspectorTypography.authors)
                 .foregroundStyle(.secondary)
@@ -269,6 +269,7 @@ struct InspectorPaneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .readPaperFieldWell(isFocused: focusedMetadataField == .authors)
                 .focused($focusedMetadataField, equals: .authors)
+                .accessibilityLabel(String(localized: "Authors", bundle: bundle))
                 .onSubmit {
                     commitAuthorsEdits(for: paper)
                 }
@@ -293,6 +294,10 @@ struct InspectorPaneView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(String(localized: "Edit Authors", bundle: bundle))
+            .accessibilityLabel(String(localized: "Authors", bundle: bundle))
+            .accessibilityValue(paper.displayAuthors)
+            .accessibilityHint(String(localized: "Edit Authors", bundle: bundle))
         }
     }
     
@@ -369,38 +374,35 @@ struct InspectorPaneView: View {
                         onQuoteInWriting()
                     }
                 }
-                InspectorIconButton(
-                    title: currentSelectionContext != nil
-                        ? String(localized: "Add Note to Current Selection", bundle: bundle)
-                        : String(localized: "Add Note", bundle: bundle),
-                    systemImage: "plus"
-                ) {
-                    onCreateNote()
+                if currentSelectionContext != nil {
+                    Button(action: onCreateNote) {
+                        Label(String(localized: "Note Selection", bundle: bundle), systemImage: "plus")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(String(localized: "Add Note to Current Selection", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Add Note to Current Selection", bundle: bundle))
+                } else {
+                    InspectorIconButton(
+                        title: String(localized: "Add Note", bundle: bundle),
+                        systemImage: "plus"
+                    ) {
+                        onCreateNote()
+                    }
                 }
             }
 
-            if currentSelectionContext != nil {
-                Text("Selected text will be attached to the next note.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if notes.isEmpty {
-                Text("No notes yet.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(notes) { note in
-                    NoteEditor(
-                        note: note,
-                        shouldFocus: focusedNoteID == note.id,
-                        onOpenAnchor: note.hasAnchor ? { onOpenNoteAnchor(note) } : nil
-                    ) {
-                        notePendingDeletion = note
-                    } onFocusApplied: {
-                        if focusedNoteID == note.id {
-                            focusedNoteID = nil
-                        }
+            ForEach(notes) { note in
+                NoteEditor(
+                    note: note,
+                    shouldFocus: focusedNoteID == note.id,
+                    onOpenAnchor: note.hasAnchor ? { onOpenNoteAnchor(note) } : nil
+                ) {
+                    notePendingDeletion = note
+                } onFocusApplied: {
+                    if focusedNoteID == note.id {
+                        focusedNoteID = nil
                     }
                 }
             }
@@ -855,10 +857,7 @@ private struct NoteEditor: View {
                 )
                     .frame(minHeight: 90)
                     .readPaperFieldWell(isFocused: isEditing)
-
-                if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-                    notePreviewCard(isInteractive: false)
-                }
+                    .accessibilityLabel(String(localized: "Note", bundle: bundle))
             } else {
                 notePreview
             }
@@ -898,10 +897,6 @@ private struct NoteEditor: View {
     }
 
     private var notePreview: some View {
-        notePreviewCard(isInteractive: true)
-    }
-
-    private func notePreviewCard(isInteractive: Bool) -> some View {
         Group {
             notePreviewContent
         }
@@ -914,15 +909,20 @@ private struct NoteEditor: View {
                 .stroke(Color.primary.opacity(0.08))
                 .allowsHitTesting(false)
         }
-        .modifier(NotePreviewInteractionModifier(isInteractive: isInteractive, beginEditing: beginEditing))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture {
+            beginEditing()
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(String(localized: "Edit Note", bundle: bundle))
     }
 
     @ViewBuilder
     private var notePreviewContent: some View {
         if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             HStack {
-                Text("Click to edit note", bundle: bundle)
-                    .foregroundStyle(.secondary)
+                Text("Write a note…", bundle: bundle)
+                    .foregroundStyle(.tertiary)
                 Spacer()
             }
             .padding(.horizontal, 10)
@@ -941,23 +941,6 @@ private struct NoteEditor: View {
     private func handleEditorFocusApplied() {
         isEditorFocusPending = false
         onFocusApplied()
-    }
-}
-
-private struct NotePreviewInteractionModifier: ViewModifier {
-    let isInteractive: Bool
-    let beginEditing: () -> Void
-
-    func body(content: Content) -> some View {
-        if isInteractive {
-            content
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .onTapGesture {
-                    beginEditing()
-                }
-        } else {
-            content
-        }
     }
 }
 

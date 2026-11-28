@@ -298,6 +298,7 @@ struct SelectionAssistantOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Close", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Close", bundle: bundle))
                 }
                 .foregroundStyle(Color.accentColor)
             }
@@ -331,7 +332,11 @@ struct SelectionAssistantOverlay: View {
     }
 
     private func recallRenamer(_ concept: LearningConcept, name: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mergesIntoExisting = trimmed.isEmpty == false && recall.concepts.contains {
+            $0.id != concept.id && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame
+        }
+        return VStack(alignment: .leading, spacing: 8) {
             TextField(
                 String(localized: "Name", bundle: bundle),
                 text: Binding(get: { recallRenameDraft ?? "" }, set: { recallRenameDraft = $0 })
@@ -341,21 +346,26 @@ struct SelectionAssistantOverlay: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 5)
             .readPaperFieldWell(isFocused: isRecallRenameFieldFocused)
+            .accessibilityLabel(String(localized: "Concept Name", bundle: bundle))
             .onSubmit { commitRecallRename(of: concept, to: name) }
             .onExitCommand { recallRenameDraft = nil }
-            Text("Renames it in every paper. Give it the name of another concept to merge the two.", bundle: bundle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
+                ReadPaperInfoButton(
+                    String(localized: "Rename", bundle: bundle),
+                    message: String(localized: "Renames it in every paper. Give it the name of another concept to merge the two.", bundle: bundle)
+                )
                 Spacer(minLength: 0)
                 Button(String(localized: "Cancel", bundle: bundle)) {
                     recallRenameDraft = nil
                 }
-                Button(String(localized: "Rename", bundle: bundle)) {
+                Button(
+                    mergesIntoExisting
+                        ? String(localized: "Merge", bundle: bundle)
+                        : String(localized: "Rename", bundle: bundle)
+                ) {
                     commitRecallRename(of: concept, to: name)
                 }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(trimmed.isEmpty)
             }
             .controlSize(.small)
         }
@@ -397,6 +407,7 @@ struct SelectionAssistantOverlay: View {
                 .buttonStyle(.plain)
                 .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
                 .help(String(localized: "Send Question", bundle: bundle))
+                .accessibilityLabel(String(localized: "Send Question", bundle: bundle))
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
@@ -476,6 +487,7 @@ struct SelectionAssistantOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Copy", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Copy", bundle: bundle))
                 }
 
                 if deleteConversation != nil, conversation.isEmpty == false, isWorking == false {
@@ -516,6 +528,7 @@ struct SelectionAssistantOverlay: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Close", bundle: bundle))
+                .accessibilityLabel(String(localized: "Close", bundle: bundle))
             }
             .foregroundStyle(activeAction == .translate ? Color.orange : Color.accentColor)
 
@@ -561,6 +574,8 @@ struct SelectionAssistantOverlay: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    .help(String(localized: "More", bundle: bundle))
+                    .accessibilityLabel(String(localized: "More", bundle: bundle))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -1268,10 +1283,6 @@ struct SelectionAssistantConversationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         if turn.result.sources.isEmpty == false {
-            Text(sourceSummary(for: turn.result))
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(turn.result.citationSources.enumerated()), id: \.element.id) { sourceIndex, source in
@@ -1309,26 +1320,6 @@ struct SelectionAssistantConversationView: View {
 
     private func shouldShowQuestion(at index: Int) -> Bool {
         index > 0 || showsInitialQuestion
-    }
-
-    private func sourceSummary(for result: SelectionAssistantResult) -> String {
-        switch result.scope {
-        case .automatic:
-            return String(localized: "Based on automatically selected context", bundle: bundle)
-        case .nearby:
-            return String(localized: "Based on the current passage", bundle: bundle)
-        case .fullPaper:
-            let count = result.sources.filter { $0.kind == .paperHTML || $0.kind == .paperPDF }.count
-            return AppLocalization.format("Based on %d full-paper passages", bundle: bundle, count)
-        case .external:
-            let count = result.sources.filter { $0.kind == .external }.count
-            if result.sources.contains(where: {
-                $0.id == AssistantSource.liveWebSearchID || $0.isLiveWebSearchResult
-            }) {
-                return String(localized: "Based on paper context and live web search", bundle: bundle)
-            }
-            return AppLocalization.format("Based on paper context and %d external sources", bundle: bundle, count)
-        }
     }
 
     private func sourceIcon(_ source: AssistantSource) -> String {

@@ -361,8 +361,6 @@ private struct IPadDeletedWritingsView: View {
                                     .buttonStyle(.bordered)
                                 }
                             }
-                        } footer: {
-                            Text("Deleted writings and their images stay on this iPad until you restore them or remove the app.", bundle: bundle)
                         }
                     }
                 }
@@ -370,6 +368,12 @@ private struct IPadDeletedWritingsView: View {
             .navigationTitle(String(localized: "Recently Deleted", bundle: bundle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ReadPaperInfoButton(
+                        String(localized: "Recently Deleted", bundle: bundle),
+                        message: String(localized: "Deleted writings and their images stay on this iPad until you restore them or remove the app.", bundle: bundle)
+                    )
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "Done", bundle: bundle)) { dismiss() }
                 }

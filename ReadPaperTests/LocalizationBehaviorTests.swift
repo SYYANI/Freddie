@@ -54,6 +54,8 @@ final class LocalizationBehaviorTests: XCTestCase {
 
         XCTAssertEqual(DocumentOutlineSource.repairedPDF.title, "PDF 自带（已修正）")
         XCTAssertEqual(OutlineError.noCandidates.localizedDescription, "未找到可靠的目录标题。")
+        XCTAssertEqual(AppLocalization.localized("Note Selection"), "摘录笔记")
+        XCTAssertEqual(AppLocalization.localized("Delete Record?"), "删除这条记录？")
 
         LanguageManager.shared.setLanguage("en")
         XCTAssertEqual(PaperImportError.missingPDF.localizedDescription, "No PDF attachment is available for this paper.")
@@ -66,6 +68,8 @@ final class LocalizationBehaviorTests: XCTestCase {
         XCTAssertEqual(AppLocalization.localized("PDF Annotations"), "PDF Annotations")
         XCTAssertEqual(AppLocalization.localized("Retranslate PDF"), "Retranslate PDF")
         XCTAssertEqual(AppLocalization.localized("Export as PDF (Bilingual)"), "Export as PDF (Bilingual)")
+        XCTAssertEqual(AppLocalization.localized("Note Selection"), "Note Selection")
+        XCTAssertEqual(AppLocalization.localized("Delete Record?"), "Delete Record?")
         XCTAssertEqual(HTMLPDFExportError.renderingFailed.localizedDescription, "Unable to render the HTML content as a PDF.")
     }
 }

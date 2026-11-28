@@ -45,6 +45,7 @@ struct DocumentOutlinePanel: View {
                     .accessibilityLabel(String(localized: "Pin Contents", bundle: bundle))
                 }
                 Button { model.isPresented = false } label: { Image(systemName: "xmark") }
+                    .help(String(localized: "Close Contents", bundle: bundle))
                     .accessibilityLabel(String(localized: "Close Contents", bundle: bundle))
             }
             .buttonStyle(.plain)
@@ -155,6 +156,11 @@ struct DocumentOutlinePanel: View {
             .buttonStyle(.plain)
             .opacity(hasChildren(at: index) && filter.isEmpty ? 1 : 0)
             .disabled(!hasChildren(at: index) || !filter.isEmpty)
+            .accessibilityLabel(
+                expanded.contains(entry.id)
+                    ? String(localized: "Collapse Section", bundle: bundle)
+                    : String(localized: "Expand Section", bundle: bundle)
+            )
             Button { selection = entry.id; navigate(entry) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {

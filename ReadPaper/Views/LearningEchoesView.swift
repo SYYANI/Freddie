@@ -9,6 +9,7 @@ struct LearningEchoesView: View {
     @Environment(\.localizationBundle) private var bundle
     @State private var paperTitles: [UUID: String] = [:]
     @State private var showsSeen = false
+    @State private var echoPendingDeletion: LearningEcho?
 
     var paper: Paper?
     var model: LearningEchoModel = .shared
@@ -55,6 +56,25 @@ struct LearningEchoesView: View {
         }
         .onChange(of: reading?.echoes.map(\.id)) { _, _ in
             model.acknowledgeReadingEchoes()
+        }
+        .confirmationDialog(
+            String(localized: "Delete Record?", bundle: bundle),
+            isPresented: Binding(
+                get: { echoPendingDeletion != nil },
+                set: { if $0 == false { echoPendingDeletion = nil } }
+            ),
+            presenting: echoPendingDeletion
+        ) { echo in
+            Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
+                echoPendingDeletion = nil
+                Task {
+                    await recorder.delete(echo.event)
+                    model.forget(echo)
+                }
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: { _ in
+            Text("This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related.", bundle: bundle)
         }
     }
 
@@ -164,11 +184,8 @@ struct LearningEchoesView: View {
         }
         // Not Related only quiets the card for this paper; deleting removes the record
         // everywhere, and collecting again does not bring it back.
-        Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
-            Task {
-                await recorder.delete(echo.event)
-                model.forget(echo)
-            }
+        Button(String(localized: "Delete Record…", bundle: bundle), role: .destructive) {
+            echoPendingDeletion = echo
         }
     }
 

@@ -54,6 +54,7 @@ struct EchoHandView: View {
     @State private var hoveredID: String?
     @State private var papers: [UUID: Paper] = [:]
     @State private var errorMessage: String?
+    @State private var echoPendingDeletion: LearningEcho?
 
     var fan: LearningEchoModel.Fan
     var model: LearningEchoModel
@@ -99,6 +100,25 @@ struct EchoHandView: View {
                 model.markOpened(selected)
             }
         }
+        .confirmationDialog(
+            String(localized: "Delete Record?", bundle: bundle),
+            isPresented: Binding(
+                get: { echoPendingDeletion != nil },
+                set: { if $0 == false { echoPendingDeletion = nil } }
+            ),
+            presenting: echoPendingDeletion
+        ) { echo in
+            Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
+                echoPendingDeletion = nil
+                Task {
+                    await recorder.delete(echo.event)
+                    model.forget(echo)
+                }
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: { _ in
+            Text("This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related.", bundle: bundle)
+        }
     }
 
     private func actions(_ echo: LearningEcho) -> some View {
@@ -118,11 +138,8 @@ struct EchoHandView: View {
                 Button(String(localized: "Not Related", bundle: bundle)) {
                     Task { await model.dismiss(echo, context: LearningEchoModel.readingContext(fan.paperID)) }
                 }
-                Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
-                    Task {
-                        await recorder.delete(echo.event)
-                        model.forget(echo)
-                    }
+                Button(String(localized: "Delete Record…", bundle: bundle), role: .destructive) {
+                    echoPendingDeletion = echo
                 }
             } label: {
                 Image(systemName: "ellipsis")

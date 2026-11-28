@@ -280,10 +280,18 @@ struct IPadSettingsView: View {
                 Divider()
                     .opacity(0.35)
 
-                Toggle(
-                    String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
-                    isOn: $babelDocSemanticHintsEnabled
-                )
+                HStack {
+                    ReadPaperInfoLabel(
+                        String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
+                        message: String(localized: "When enabled, ReadPaper uses available arXiv source to improve BabelDOC structure and translation context. No TeX installation is required, and failures fall back to PDF-only analysis.", bundle: bundle)
+                    )
+                    Spacer(minLength: 12)
+                    Toggle(
+                        String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
+                        isOn: $babelDocSemanticHintsEnabled
+                    )
+                    .labelsHidden()
+                }
 
                 Divider()
                     .opacity(0.35)
@@ -390,7 +398,10 @@ struct IPadSettingsView: View {
 
             settingsFormSection {
                 HStack {
-                    Text("Reader Appearance", bundle: bundle)
+                    ReadPaperInfoLabel(
+                        String(localized: "Reader Appearance", bundle: bundle),
+                        message: String(localized: "System appearance changes automatically select Default for Light Mode and Paper Tone for Dark Mode. You can switch either option manually afterward.", bundle: bundle)
+                    )
 
                     Spacer(minLength: 16)
 
@@ -475,7 +486,7 @@ struct IPadSettingsView: View {
                 Divider()
                     .opacity(0.35)
 
-                Button(String(localized: "Clear", bundle: bundle), role: .destructive) {
+                Button(String(localized: "Clear", bundle: bundle)) {
                     PaperDigestExportConfiguration().clearExportDirectory()
                     digestExportDirectoryPath = ""
                     digestStatusMessage = nil
@@ -760,6 +771,8 @@ struct IPadSettingsView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selectedProviderID == provider.id ? .isSelected : [])
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -804,6 +817,8 @@ struct IPadSettingsView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selectedModelID == model.id ? .isSelected : [])
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -1211,11 +1226,17 @@ struct IPadSettingsView: View {
                     Image(systemName: "key.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "API key saved", bundle: bundle))
                 }
 
                 Image(systemName: provider.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(provider.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        provider.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(provider.baseURL)
@@ -1248,11 +1269,17 @@ struct IPadSettingsView: View {
                     Image(systemName: "checkmark.seal")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "Tested", bundle: bundle))
                 }
 
                 Image(systemName: model.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(model.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        model.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(providerName)

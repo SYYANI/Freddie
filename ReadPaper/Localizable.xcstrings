@@ -734,6 +734,22 @@
         }
       }
     },
+    "API key saved" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API key saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存 API key"
+          }
+        }
+      }
+    },
     "API keys are protected in Keychain with Touch ID or your device password. Leaving the API key field blank while editing keeps the saved key." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2013,6 +2029,7 @@
       }
     },
     "Click to edit note" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2077,6 +2094,22 @@
         }
       }
     },
+    "Collapse Section" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse Section"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折叠章节"
+          }
+        }
+      }
+    },
     "Collapsed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2115,6 +2148,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完整联网搜索 Trace"
+          }
+        }
+      }
+    },
+    "Concept Name" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concept Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "概念名称"
           }
         }
       }
@@ -2678,6 +2728,38 @@
         }
       }
     },
+    "Delete Record?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Record?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这条记录？"
+          }
+        }
+      }
+    },
+    "Delete Record…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Record…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除记录…"
+          }
+        }
+      }
+    },
     "Delete This Conversation" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3091,6 +3173,22 @@
         }
       }
     },
+    "Edit Authors" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Authors"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑作者"
+          }
+        }
+      }
+    },
     "Edit note" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3244,6 +3342,7 @@
 
     },
     "Enter the note to attach at this PDF position." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3282,6 +3381,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "错误：%1$@"
+          }
+        }
+      }
+    },
+    "Expand Section" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand Section"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开章节"
           }
         }
       }
@@ -4503,6 +4618,7 @@
       }
     },
     "Import an arXiv paper or web page with HTML content to read it here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5137,6 +5253,23 @@
         }
       }
     },
+    "Learning records are organized after you leave a paper, switch away from Freddie or open Echoes, once there are a few new events." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Learning records are organized after you leave a paper, switch away from Freddie or open Echoes, once there are a few new events."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在离开论文、切出 Freddie 或打开“回响”后，累积少量新事件时会自动整理学习记录。"
+          }
+        }
+      }
+    },
     "Less" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5532,6 +5665,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中"
+          }
+        }
+      }
+    },
+    "Merge" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并"
           }
         }
       }
@@ -6040,6 +6190,7 @@
       }
     },
     "No notes yet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6149,7 +6300,6 @@
       }
     },
     "No translated PDF" : {
-      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6160,6 +6310,7 @@
       }
     },
     "No usable LaTeX installation was found. Install MacTeX, refresh detection, or choose the TeX binary directory manually." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6170,6 +6321,7 @@
       }
     },
     "No writings cite this paper yet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6299,6 +6451,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "批注"
+          }
+        }
+      }
+    },
+    "Note Selection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note Selection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摘录笔记"
           }
         }
       }
@@ -7800,6 +7968,7 @@
       }
     },
     "Renames it in every paper. Give it the name of another concept to merge the two." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8012,6 +8181,7 @@
       }
     },
     "Run PDF translation first to compare the original and translated versions side by side." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8022,6 +8192,7 @@
       }
     },
     "Run PDF translation first to read the translated PDF on its own." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8258,6 +8429,7 @@
       }
     },
     "Select a paper from the library." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8365,6 +8537,7 @@
       }
     },
     "Selected text will be attached to the next note." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9133,6 +9306,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "测试联网搜索"
+          }
+        }
+      }
+    },
+    "Tested" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tested"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已测试"
           }
         }
       }
@@ -10389,6 +10578,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 PDF 由扫描页面图像和 OCR 文字层组成。请使用“翻译扫描版 PDF”。"
+          }
+        }
+      }
+    },
+    "This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这条记录将不再出现在任何论文的“回响”中，也不会被重新采集。若只想在这篇论文中隐藏，请选择“不相关”。"
           }
         }
       }

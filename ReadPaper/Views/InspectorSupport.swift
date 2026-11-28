@@ -30,37 +30,31 @@ struct PaperWritingsSection: View {
                 }
             }
 
-            if writings.isEmpty {
-                Text("No writings cite this paper yet.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(writings) { writing in
-                    Button {
-                        onOpenWriting(writing.id)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "doc.text")
-                                .foregroundStyle(.secondary)
-                            Text(writing.title.isEmpty ? String(localized: "Untitled Writing", bundle: bundle) : writing.title)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer(minLength: 8)
-                            Text(writing.modifiedAt.formatted(date: .abbreviated, time: .omitted))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
+            ForEach(writings) { writing in
+                Button {
+                    onOpenWriting(writing.id)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text")
+                            .foregroundStyle(.secondary)
+                        Text(writing.title.isEmpty ? String(localized: "Untitled Writing", bundle: bundle) : writing.title)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 8)
+                        Text(writing.modifiedAt.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    #if os(macOS)
-                    .help(
-                        WritingWindowState.shared.isOpen
-                            ? String(localized: "Open in the Writing Window", bundle: bundle)
-                            : String(localized: "Open in the Writing Tab", bundle: bundle)
-                    )
-                    #endif
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                #if os(macOS)
+                .help(
+                    WritingWindowState.shared.isOpen
+                        ? String(localized: "Open in the Writing Window", bundle: bundle)
+                        : String(localized: "Open in the Writing Tab", bundle: bundle)
+                )
+                #endif
             }
         }
         .onAppear {

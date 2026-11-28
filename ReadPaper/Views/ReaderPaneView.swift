@@ -701,8 +701,6 @@ struct ReaderPaneView: View {
                     pdfAnnotationSession.commitPendingTextNote(contents: pdfAnnotationNoteText)
                 }
                 .disabled(pdfAnnotationNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } message: {
-                Text("Enter the note to attach at this PDF position.", bundle: bundle)
             }
             .alert(
                 String(localized: "PDF Annotation Error", bundle: bundle),
@@ -728,7 +726,7 @@ struct ReaderPaneView: View {
 
     private var sidenoteLabels: HTMLSidenoteLabels {
         HTMLSidenoteLabels(
-            placeholder: String(localized: "Click to edit note", bundle: bundle),
+            placeholder: String(localized: "Write a note…", bundle: bundle),
             editorPlaceholder: String(localized: "Write a note…", bundle: bundle),
             delete: String(localized: "Delete Note", bundle: bundle)
         )
@@ -2172,8 +2170,7 @@ struct ReaderPaneView: View {
                         } else {
                             centeredUnavailableView(
                                 String(localized: "No HTML available", bundle: bundle),
-                                systemImage: "doc.text",
-                                description: Text("Import an arXiv paper or web page with HTML content to read it here.", bundle: bundle)
+                                systemImage: "doc.text"
                             )
                         }
                     case .pdf:
@@ -2181,10 +2178,9 @@ struct ReaderPaneView: View {
                             fileURL: originalPDFAttachment?.fileURL,
                             attachmentID: originalPDFAttachment?.id,
                             includesUnattributedSidenotes: true,
-                            label: String(localized: "Original", bundle: bundle),
+                            badgeLabel: nil,
                             showsOriginalVersionMenu: true,
-                            emptyTitle: String(localized: "No PDF available", bundle: bundle),
-                            emptyDescription: String(localized: "Import a PDF or fetch one from arXiv to read it here.", bundle: bundle)
+                            emptyTitle: String(localized: "No PDF available", bundle: bundle)
                         )
                     case .bilingualPDF:
                         if translatedPDFAttachment != nil {
@@ -2216,24 +2212,25 @@ struct ReaderPaneView: View {
                                 onOutlineLocationChanged: { page, fraction in outlineModel.updatePDFLocation(page: page, fraction: fraction) }
                             )
                         } else {
-                            centeredUnavailableView(
-                                String(localized: "No translated PDF", bundle: bundle),
-                                systemImage: "character.book.closed",
-                                description: Text("Run PDF translation first to compare the original and translated versions side by side.", bundle: bundle)
-                            )
+                            missingTranslatedPDFView(systemImage: "character.book.closed")
                         }
                     case .translatedPDF:
-                        labeledPDFReader(
-                            fileURL: translatedPDFAttachment?.fileURL,
-                            attachmentID: translatedPDFAttachment?.id,
-                            includesUnattributedSidenotes: false,
-                            label: String(localized: "Translation", bundle: bundle),
-                            emptyTitle: String(localized: "No translated PDF", bundle: bundle),
-                            emptyDescription: String(localized: "Run PDF translation first to read the translated PDF on its own.", bundle: bundle),
-                            reloadToken: pdfReloadToken,
-                            debugRegionSelectionEnabled: pdfDebugModeEnabled,
-                            onDebugRegionSelected: handlePDFDebugRegionSelection
-                        )
+                        if translatedPDFAttachment != nil {
+                            labeledPDFReader(
+                                fileURL: translatedPDFAttachment?.fileURL,
+                                attachmentID: translatedPDFAttachment?.id,
+                                includesUnattributedSidenotes: false,
+                                badgeLabel: isPartialPDFTranslation
+                                    ? String(localized: "Translation (partial)", bundle: bundle)
+                                    : nil,
+                                emptyTitle: String(localized: "No translated PDF", bundle: bundle),
+                                reloadToken: pdfReloadToken,
+                                debugRegionSelectionEnabled: pdfDebugModeEnabled,
+                                onDebugRegionSelected: handlePDFDebugRegionSelection
+                            )
+                        } else {
+                            missingTranslatedPDFView(systemImage: "doc.richtext")
+                        }
                     }
                 }
             }
@@ -3548,10 +3545,9 @@ struct ReaderPaneView: View {
         fileURL: URL?,
         attachmentID: UUID?,
         includesUnattributedSidenotes: Bool,
-        label: String,
+        badgeLabel: String?,
         showsOriginalVersionMenu: Bool = false,
         emptyTitle: String,
-        emptyDescription: String,
         reloadToken: Int = 0,
         debugRegionSelectionEnabled: Bool = false,
         onDebugRegionSelected: ((PDFDebugRegionSelection) -> Void)? = nil
@@ -3612,23 +3608,21 @@ struct ReaderPaneView: View {
                 .overlay(alignment: .topLeading) {
                     if showsOriginalVersionMenu, scanTranscriptionAttachment != nil {
                         originalVersionMenu
-                    } else {
-                        readerLabel(label)
+                    } else if let badgeLabel {
+                        readerLabel(badgeLabel)
                     }
                 }
         } else {
             centeredUnavailableView(
                 emptyTitle,
-                systemImage: "doc.richtext",
-                description: Text(emptyDescription)
+                systemImage: "doc.richtext"
             )
         }
     }
 
     private func centeredUnavailableView(
         _ title: String,
-        systemImage: String,
-        description: Text
+        systemImage: String
     ) -> some View {
         ContentUnavailableView {
             Label {
@@ -3636,8 +3630,31 @@ struct ReaderPaneView: View {
             } icon: {
                 Image(systemName: systemImage)
             }
-        } description: {
-            description
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
+    private func missingTranslatedPDFView(systemImage: String) -> some View {
+        ContentUnavailableView {
+            Label {
+                Text("No translated PDF", bundle: bundle)
+            } icon: {
+                Image(systemName: systemImage)
+            }
+        } actions: {
+            if canTranslateTextPDF {
+                Button(String(localized: "Translate PDF", bundle: bundle)) {
+                    translatePDF()
+                }
+                .readPaperGlassButtonStyle(prominent: true)
+                .disabled(isWorking)
+            } else if canTranslatePDF, originalPDFPageCount != nil {
+                Button(String(localized: "Translate Scanned PDF…", bundle: bundle)) {
+                    offerScannedPDFTranslation(hasNoTextLayer: true)
+                }
+                .readPaperGlassButtonStyle(prominent: true)
+                .disabled(isWorking)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
@@ -3651,20 +3668,9 @@ struct ReaderPaneView: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
 
-            VStack(spacing: 6) {
-                Text(isLibraryEmpty ? "Add Your First Paper" : "No Paper Selected", bundle: bundle)
-                    .font(.title3.weight(.semibold))
-                Text(
-                    isLibraryEmpty
-                        ? "Import from an arXiv ID or a web page URL, or drop a PDF here."
-                        : "Select a paper in the library, or add another one.",
-                    bundle: bundle
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
+            Text(isLibraryEmpty ? "Add Your First Paper" : "No Paper Selected", bundle: bundle)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
 
             Button {
                 onAddPaper()

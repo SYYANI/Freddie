@@ -191,8 +191,6 @@ struct IPadReaderPaneView: View {
                     } icon: {
                         Image(systemName: "doc.text")
                     }
-                } description: {
-                    Text("Select a paper from the library.", bundle: bundle)
                 }
             }
         }
@@ -296,8 +294,6 @@ struct IPadReaderPaneView: View {
                 pdfAnnotationSession.commitPendingTextNote(contents: pdfAnnotationNoteText)
             }
             .disabled(pdfAnnotationNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("Enter the note to attach at this PDF position.", bundle: bundle)
         }
         .alert(
             String(localized: "PDF Annotation Error", bundle: bundle),
@@ -552,11 +548,7 @@ struct IPadReaderPaneView: View {
             } else {
                 unavailable(
                     String(localized: "No HTML available", bundle: bundle),
-                    systemImage: "doc.text",
-                    description: Text(
-                        "Import an arXiv paper or web page with HTML content to read it here.",
-                        bundle: bundle
-                    )
+                    systemImage: "doc.text"
                 )
             }
         case .pdf:
@@ -576,7 +568,10 @@ struct IPadReaderPaneView: View {
                     )
                 }
             } else {
-                unavailable(String(localized: "PDF is not available for this paper.", bundle: bundle))
+                unavailable(
+                    String(localized: "No PDF available", bundle: bundle),
+                    systemImage: "doc.richtext"
+                )
             }
         case .bilingualPDF:
             if let pdfAttachment, let translatedPDFAttachment {
@@ -617,14 +612,7 @@ struct IPadReaderPaneView: View {
                     }
                 }
             } else {
-                unavailable(
-                    String(localized: "No translated PDF", bundle: bundle),
-                    systemImage: "character.book.closed",
-                    description: Text(
-                        "Run PDF translation first to compare the original and translated versions side by side.",
-                        bundle: bundle
-                    )
-                )
+                missingTranslatedPDFView(systemImage: "character.book.closed")
             }
         case .translatedPDF:
             if let translatedPDFAttachment {
@@ -643,14 +631,7 @@ struct IPadReaderPaneView: View {
                     )
                 }
             } else {
-                unavailable(
-                    String(localized: "No translated PDF", bundle: bundle),
-                    systemImage: "doc.richtext",
-                    description: Text(
-                        "Run PDF translation first to read the translated PDF on its own.",
-                        bundle: bundle
-                    )
-                )
+                missingTranslatedPDFView(systemImage: "doc.richtext")
             }
         }
     }
@@ -720,16 +701,9 @@ struct IPadReaderPaneView: View {
         translatedPageIndex = target
     }
 
-    private func unavailable(_ message: String) -> some View {
-        ContentUnavailableView {
-            Label(message, systemImage: "doc.questionmark")
-        }
-    }
-
     private func unavailable(
         _ title: String,
-        systemImage: String,
-        description: Text
+        systemImage: String
     ) -> some View {
         ContentUnavailableView {
             Label {
@@ -737,8 +711,25 @@ struct IPadReaderPaneView: View {
             } icon: {
                 Image(systemName: systemImage)
             }
-        } description: {
-            description
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
+    private func missingTranslatedPDFView(systemImage: String) -> some View {
+        ContentUnavailableView {
+            Label {
+                Text("No translated PDF", bundle: bundle)
+            } icon: {
+                Image(systemName: systemImage)
+            }
+        } actions: {
+            if pdfAttachment != nil, settings != nil {
+                Button(String(localized: "Translate PDF", bundle: bundle)) {
+                    translatePDF()
+                }
+                .readPaperGlassButtonStyle(prominent: true)
+                .disabled(isTranslating)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }

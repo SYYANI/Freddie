@@ -236,8 +236,8 @@ private struct PDFSidenoteCard: View {
                 }
             }
         } else if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("Click to edit note", bundle: bundle)
-                .font(.system(size: 12).italic())
+            Text("Write a note…", bundle: bundle)
+                .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
         } else {
             ReadPaperMarkdownView(markdown: note.body, isCompact: true)
