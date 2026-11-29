@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 enum HomeInputIntent: Equatable, Sendable {
@@ -58,17 +59,55 @@ struct HomeContinueReadingItem: Identifiable, Equatable {
     var paper: Paper
     var readerMode: ReaderMode
     var pageIndex: Int
+    var scrollRatio: Double = 0
+    var pdfFileURL: URL? = nil
     var translatedLastPage: Int?
     var hasTranslatedPDF: Bool
+    var canContinuePDFTranslation: Bool = false
     var hasHTMLTranslation: Bool
     var lastReadAt: Date
+
+    var readsHTML: Bool {
+        readerMode == .html
+    }
+
+    /// How far into the paper the reader is (`0...1`), or `nil` while the PDF page count is unknown.
+    func readFraction(pageCount: Int?) -> Double? {
+        if readsHTML {
+            return min(max(scrollRatio, 0), 1)
+        }
+        guard let pageCount, pageCount > 0 else { return nil }
+        return min(Double(pageIndex + 1) / Double(pageCount), 1)
+    }
+
+    /// How much of the paper is translated (`0...1`), or `nil` while a partial PDF's page count is unknown.
+    func translatedFraction(pageCount: Int?) -> Double? {
+        if readsHTML {
+            return hasHTMLTranslation ? 1 : 0
+        }
+        guard hasTranslatedPDF else { return 0 }
+        guard let translatedLastPage else { return 1 }
+        guard let pageCount, pageCount > 0 else { return nil }
+        return min(Double(translatedLastPage) / Double(pageCount), 1)
+    }
+
+    func canContinueTranslation(pageCount: Int?) -> Bool {
+        guard hasTranslatedPDF, canContinuePDFTranslation, let pageCount else { return false }
+        return PDFTranslationCoverage.isPartial(
+            translatedLastPage: translatedLastPage,
+            originalPageCount: pageCount
+        )
+    }
 
     static func == (lhs: HomeContinueReadingItem, rhs: HomeContinueReadingItem) -> Bool {
         lhs.paper === rhs.paper
             && lhs.readerMode == rhs.readerMode
             && lhs.pageIndex == rhs.pageIndex
+            && lhs.scrollRatio == rhs.scrollRatio
+            && lhs.pdfFileURL == rhs.pdfFileURL
             && lhs.translatedLastPage == rhs.translatedLastPage
             && lhs.hasTranslatedPDF == rhs.hasTranslatedPDF
+            && lhs.canContinuePDFTranslation == rhs.canContinuePDFTranslation
             && lhs.hasHTMLTranslation == rhs.hasHTMLTranslation
             && lhs.lastReadAt == rhs.lastReadAt
     }
@@ -133,6 +172,8 @@ enum HomeSetupNoticePreference: Sendable {
 }
 
 enum HomeFeedBuilder {
+    /// More cards than this no longer read as a hand at the home page's width.
+    static let handLimit = 6
     private static let candidateQuestionPaperLimit = 10
 
     private static let markdownImageExpression = try! NSRegularExpression(
@@ -165,6 +206,7 @@ enum HomeFeedBuilder {
         attachments: [PaperAttachment],
         htmlTranslatedPaperIDs: Set<UUID>,
         lastOpenedPaperID: UUID?,
+        openedAt: [UUID: Date] = [:],
         limit: Int = 3
     ) -> [HomeContinueReadingItem] {
         guard limit > 0, !papers.isEmpty else { return [] }
@@ -184,9 +226,24 @@ enum HomeFeedBuilder {
             }
         }
 
-        let orderedStates = latestStateByPaperID.values.sorted { lhs, rhs in
-            if lhs.modifiedAt != rhs.modifiedAt {
-                return lhs.modifiedAt > rhs.modifiedAt
+        struct Candidate {
+            var paperID: UUID
+            var state: ReadingState?
+            var lastReadAt: Date
+        }
+
+        var candidatesByPaperID: [UUID: Candidate] = [:]
+        for (paperID, state) in latestStateByPaperID {
+            let effectiveDate = max(state.modifiedAt, openedAt[paperID] ?? state.modifiedAt)
+            candidatesByPaperID[paperID] = Candidate(paperID: paperID, state: state, lastReadAt: effectiveDate)
+        }
+        for (paperID, openedDate) in openedAt where papersByID[paperID] != nil && candidatesByPaperID[paperID] == nil {
+            candidatesByPaperID[paperID] = Candidate(paperID: paperID, state: nil, lastReadAt: openedDate)
+        }
+
+        let orderedCandidates = candidatesByPaperID.values.sorted { lhs, rhs in
+            if lhs.lastReadAt != rhs.lastReadAt {
+                return lhs.lastReadAt > rhs.lastReadAt
             }
             return lhs.paperID.uuidString < rhs.paperID.uuidString
         }
@@ -195,18 +252,37 @@ enum HomeFeedBuilder {
         items.reserveCapacity(min(limit, papers.count))
         var includedPaperIDs = Set<UUID>()
 
-        for state in orderedStates.prefix(limit) {
-            guard let paper = papersByID[state.paperID] else { continue }
-            let translationInfo = translatedPDFInfo(for: attachmentsByPaperID[paper.id] ?? [])
-            items.append(HomeContinueReadingItem(
+        func makeItem(paper: Paper, state: ReadingState?, lastReadAt: Date) -> HomeContinueReadingItem {
+            let paperAttachments = attachmentsByPaperID[paper.id] ?? []
+            let translationInfo = translatedPDFInfo(for: paperAttachments)
+            let pdfFileURL = paperAttachments.first { $0.kind == .pdf }?.fileURL
+            let mode: ReaderMode
+            if let state {
+                mode = state.readerMode
+            } else if translationInfo.hasTranslatedPDF {
+                mode = .bilingualPDF
+            } else if paperAttachments.contains(where: { $0.kind == .html }) {
+                mode = .html
+            } else {
+                mode = .pdf
+            }
+            return HomeContinueReadingItem(
                 paper: paper,
-                readerMode: state.readerMode,
-                pageIndex: max(0, state.pageIndex),
+                readerMode: mode,
+                pageIndex: max(0, state?.pageIndex ?? 0),
+                scrollRatio: state?.scrollRatio ?? 0,
+                pdfFileURL: pdfFileURL,
                 translatedLastPage: translationInfo.translatedLastPage,
                 hasTranslatedPDF: translationInfo.hasTranslatedPDF,
+                canContinuePDFTranslation: translationInfo.canContinuePDFTranslation,
                 hasHTMLTranslation: htmlTranslatedPaperIDs.contains(paper.id),
-                lastReadAt: state.modifiedAt
-            ))
+                lastReadAt: lastReadAt
+            )
+        }
+
+        for candidate in orderedCandidates.prefix(limit) {
+            guard let paper = papersByID[candidate.paperID] else { continue }
+            items.append(makeItem(paper: paper, state: candidate.state, lastReadAt: candidate.lastReadAt))
             includedPaperIDs.insert(paper.id)
         }
 
@@ -214,27 +290,7 @@ enum HomeFeedBuilder {
            let lastOpenedPaperID,
            !includedPaperIDs.contains(lastOpenedPaperID),
            let paper = papersByID[lastOpenedPaperID] {
-            let paperAttachments = attachmentsByPaperID[paper.id] ?? []
-            let translationInfo = translatedPDFInfo(for: paperAttachments)
-            let hasHTML = paperAttachments.contains { $0.kind == .html }
-            let inferredReaderMode: ReaderMode
-            if translationInfo.hasTranslatedPDF {
-                inferredReaderMode = .bilingualPDF
-            } else if hasHTML {
-                inferredReaderMode = .html
-            } else {
-                inferredReaderMode = .pdf
-            }
-
-            items.append(HomeContinueReadingItem(
-                paper: paper,
-                readerMode: inferredReaderMode,
-                pageIndex: 0,
-                translatedLastPage: translationInfo.translatedLastPage,
-                hasTranslatedPDF: translationInfo.hasTranslatedPDF,
-                hasHTMLTranslation: htmlTranslatedPaperIDs.contains(paper.id),
-                lastReadAt: paper.modifiedAt
-            ))
+            items.append(makeItem(paper: paper, state: nil, lastReadAt: paper.modifiedAt))
         }
 
         return items
@@ -476,7 +532,7 @@ enum HomeFeedBuilder {
 
     private static func translatedPDFInfo(
         for attachments: [PaperAttachment]
-    ) -> (hasTranslatedPDF: Bool, translatedLastPage: Int?) {
+    ) -> (hasTranslatedPDF: Bool, translatedLastPage: Int?, canContinuePDFTranslation: Bool) {
         let latestTranslated = attachments
             .filter { $0.kind == .translatedPDF }
             .max { lhs, rhs in
@@ -485,7 +541,8 @@ enum HomeFeedBuilder {
                 }
                 return lhs.id.uuidString > rhs.id.uuidString
             }
-        return (latestTranslated != nil, latestTranslated?.translatedLastPage)
+        let canContinue = latestTranslated.map { $0.source != .latexTrans } ?? false
+        return (latestTranslated != nil, latestTranslated?.translatedLastPage, canContinue)
     }
 
     private static func inferredSourceKind(
@@ -692,5 +749,201 @@ enum HomeFeedBuilder {
             }
             return lhs.index < rhs.index
         }?.event
+    }
+}
+
+/// When each paper was last opened and the opening of the paragraph on screen when the
+/// reader left it, so the home page can order the papers being read and show where they
+/// stopped. Kept in memory while reading and written to the window-state defaults suite
+/// when the reader leaves a paper or the app, never to SwiftData or the standard defaults
+/// (see `PaperSelectionStore`).
+@MainActor
+final class ReadingResumeStore {
+    static let shared = ReadingResumeStore()
+    static let userDefaultsKey = "ReadPaper.Home.ResumeSnippets"
+    static let entryLimit = 40
+    static let snippetLimit = 280
+
+    struct Entry: Codable, Equatable {
+        var text: String?
+        /// When the paper was last opened or read.
+        var date: Date
+    }
+
+    private let defaults: UserDefaults
+    private var entries: [UUID: Entry]
+    private var isDirty = false
+
+    init(defaults: UserDefaults = PaperSelectionStore.windowStateDefaults) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.userDefaultsKey),
+           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {
+            entries = Dictionary(uniqueKeysWithValues: decoded.compactMap { key, value in
+                UUID(uuidString: key).map { ($0, value) }
+            })
+        } else {
+            entries = [:]
+        }
+    }
+
+    func note(_ focus: ReadingFocus, now: Date = Date()) {
+        guard let text = Self.snippet(from: focus), entries[focus.paperID]?.text != text else { return }
+        entries[focus.paperID] = Entry(text: text, date: now)
+        isDirty = true
+    }
+
+    func noteOpened(_ paperID: UUID, now: Date = Date()) {
+        entries[paperID, default: Entry(text: nil, date: now)].date = now
+        isDirty = true
+    }
+
+    /// Also cleans passages saved before they were cut at a sentence.
+    func text(for paperID: UUID) -> String? {
+        entries[paperID]?.text.map(Self.fromSentenceStart)
+    }
+
+    var openedAt: [UUID: Date] {
+        entries.mapValues(\.date)
+    }
+
+    func flush() {
+        guard isDirty else { return }
+        isDirty = false
+        let kept = entries.sorted { $0.value.date > $1.value.date }.prefix(Self.entryLimit)
+        entries = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+        let encoded = Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(encoded) {
+            defaults.set(data, forKey: Self.userDefaultsKey)
+        }
+    }
+
+    /// The first paragraph on screen long enough to recognize, shortened at a word.
+    static func snippet(from focus: ReadingFocus) -> String? {
+        let candidates = (focus.blocks.isEmpty ? [focus.text] : focus.blocks.map(\.text))
+            .map(collapsedWhitespace)
+            .filter { !$0.isEmpty }
+        guard let paragraph = candidates.first(where: { $0.count >= 40 }) ?? candidates.first else { return nil }
+        let text = fromSentenceStart(paragraph)
+        guard text.count > snippetLimit else { return text }
+        let cut = text.prefix(snippetLimit)
+        let end = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return end.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) + "…"
+    }
+
+    /// A paragraph continued from the previous page starts mid-sentence ("on AdamW, where…"):
+    /// start at its next sentence instead, or mark the cut when there is no other.
+    static func fromSentenceStart(_ text: String) -> String {
+        guard let first = text.first, first.isLowercase || ",;:)]".contains(first) else { return text }
+        var next: String.Index?
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { _, range, _, stop in
+            if range.lowerBound > text.startIndex {
+                next = range.lowerBound
+                stop = true
+            }
+        }
+        if let next, text.distance(from: next, to: text.endIndex) >= 40 {
+            return String(text[next...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return "…" + text
+    }
+
+    private static func collapsedWhitespace(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+/// Where each card of a fanned hand sits: rotated about its bottom edge, later cards over
+/// earlier ones, the chosen card raised out of the hand. Shared by the echo hand and the
+/// home page's hand of papers.
+struct CardHandPlacement: Equatable, Sendable {
+    var rotationDegrees: Double
+    var offset: CGSize
+    var zIndex: Double
+
+    static func placement(
+        index: Int,
+        count: Int,
+        spacing: CGFloat,
+        degreesPerCard: Double,
+        arc: CGFloat,
+        lift: CGFloat,
+        hoverLift: CGFloat,
+        isSelected: Bool,
+        isHovered: Bool
+    ) -> CardHandPlacement {
+        let position = Double(index) - Double(count - 1) / 2
+        let raise = isSelected ? lift : isHovered ? hoverLift : 0
+        return CardHandPlacement(
+            rotationDegrees: position * degreesPerCard,
+            offset: CGSize(
+                width: CGFloat(position) * spacing,
+                height: CGFloat(position * position) * arc - raise
+            ),
+            zIndex: isSelected ? 100 : isHovered ? 50 : Double(index)
+        )
+    }
+
+    /// Whether `point`, in the coordinates of a hand of `handSize` whose cards are centered
+    /// in it before being placed, falls on this card when drawn turned by `rotationDegrees`
+    /// (clockwise) about `anchor` (a fraction of the card's size) and then offset.
+    func contains(
+        _ point: CGPoint,
+        cardSize: CGSize,
+        in handSize: CGSize,
+        rotationDegrees: Double,
+        anchor: CGPoint
+    ) -> Bool {
+        let origin = CGPoint(
+            x: (handSize.width - cardSize.width) / 2,
+            y: (handSize.height - cardSize.height) / 2
+        )
+        let pivot = CGPoint(
+            x: origin.x + anchor.x * cardSize.width,
+            y: origin.y + anchor.y * cardSize.height
+        )
+        let dx = Double(point.x - offset.width - pivot.x)
+        let dy = Double(point.y - offset.height - pivot.y)
+        let angle = -rotationDegrees * .pi / 180
+        let x = CGFloat(dx * cos(angle) - dy * sin(angle)) + pivot.x
+        let y = CGFloat(dx * sin(angle) + dy * cos(angle)) + pivot.y
+        return CGRect(origin: origin, size: cardSize).contains(CGPoint(x: x, y: y))
+    }
+}
+
+/// Page counts and page images of PDFs for the home page, drawn with Core Graphics off the
+/// main thread.
+enum HomePDFThumbnail {
+    static func pageCount(of url: URL) -> Int? {
+        CGPDFDocument(url as CFURL).map(\.numberOfPages)
+    }
+
+    /// The page at `pageIndex` (zero-based), `width` pixels wide on white.
+    static func thumbnail(of url: URL, pageIndex: Int, width: Int) -> CGImage? {
+        guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0,
+              let page = document.page(at: min(max(pageIndex, 0), document.numberOfPages - 1) + 1)
+        else { return nil }
+        let box = page.getBoxRect(.cropBox)
+        guard box.width > 0, box.height > 0 else { return nil }
+        let height = Int((CGFloat(width) * box.height / box.width).rounded())
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        context.concatenate(page.getDrawingTransform(
+            .cropBox,
+            rect: CGRect(x: 0, y: 0, width: width, height: height),
+            rotate: 0,
+            preserveAspectRatio: true
+        ))
+        context.drawPDFPage(page)
+        return context.makeImage()
     }
 }

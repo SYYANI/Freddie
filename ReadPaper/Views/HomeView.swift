@@ -81,6 +81,7 @@ struct HomeView: View {
     var settings: AppSettings?
     var writingLibrary: WritingLibrary = .shared
     var onSelectPaper: (UUID) -> Void
+    var onContinueTranslation: (UUID) -> Void = { _ in }
     var onOpenWriting: (UUID) -> Void
     var onCreateWriting: () -> Void
     var onOpenCitation: (PaperCitation, String?) -> Void
@@ -461,32 +462,97 @@ struct HomeView: View {
                 attachments: attachments,
                 htmlTranslatedPaperIDs: htmlTranslatedPaperIDs,
                 lastOpenedPaperID: lastOpenedPaperID,
-                limit: 3
+                openedAt: ReadingResumeStore.shared.openedAt,
+                limit: HomeFeedBuilder.handLimit
             )
             let recentItems = HomeFeedBuilder.recentlyAdded(
                 papers: papers,
                 attachments: attachments,
                 excluding: Set(continueItems.map(\.id)),
-                limit: 3
+                limit: 4
             )
+            let resolvedQuestion = openQuestion.flatMap { question in
+                papers.first(where: { $0.id == question.paperID }).map { (question: question, paperTitle: $0.title) }
+            }
 
+            VStack(alignment: .leading, spacing: 26) {
+                if !continueItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionHeader(Text("Continue Reading", bundle: bundle))
+
+                        HomeReadingHand(
+                            items: continueItems,
+                            isPaperAppearance: isPaperAppearance,
+                            displayLocale: displayLocale,
+                            onOpenPaper: onSelectPaper,
+                            onContinueTranslation: onContinueTranslation
+                        )
+                    }
+                }
+
+                lowerWorkspaceSection(
+                    hasContinueItems: !continueItems.isEmpty,
+                    recentItems: recentItems,
+                    resolvedQuestion: resolvedQuestion
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func lowerWorkspaceSection(
+        hasContinueItems: Bool,
+        recentItems: [HomeRecentPaperItem],
+        resolvedQuestion: (question: HomeOpenQuestion, paperTitle: String)?
+    ) -> some View {
+        let showsLeftPaperColumn = !recentItems.isEmpty || !hasContinueItems
+
+        if showsLeftPaperColumn {
             if contentWidth >= LayoutMetrics.twoColumnBreakpoint {
                 let leftWidth = floor((contentWidth - LayoutMetrics.columnSpacing) * LayoutMetrics.leftColumnRatio)
                 let rightWidth = max(0, contentWidth - LayoutMetrics.columnSpacing - leftWidth)
 
                 HStack(alignment: .top, spacing: LayoutMetrics.columnSpacing) {
-                    leftColumn(continueItems: continueItems, recentItems: recentItems)
+                    leftPaperColumn(recentItems: recentItems)
                         .frame(width: leftWidth, alignment: .topLeading)
 
-                    rightColumn
+                    VStack(alignment: .leading, spacing: 22) {
+                        writingSection
+                        if let resolvedQuestion {
+                            openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
+                        }
+                    }
+                    .frame(width: rightWidth, alignment: .topLeading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: LayoutMetrics.columnSpacing) {
+                    leftPaperColumn(recentItems: recentItems)
+                    writingSection
+                    if let resolvedQuestion {
+                        openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
+                    }
+                }
+            }
+        } else if let resolvedQuestion {
+            if contentWidth >= LayoutMetrics.twoColumnBreakpoint {
+                let leftWidth = floor((contentWidth - LayoutMetrics.columnSpacing) * LayoutMetrics.leftColumnRatio)
+                let rightWidth = max(0, contentWidth - LayoutMetrics.columnSpacing - leftWidth)
+
+                HStack(alignment: .top, spacing: LayoutMetrics.columnSpacing) {
+                    writingSection
+                        .frame(width: leftWidth, alignment: .topLeading)
+
+                    openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
                         .frame(width: rightWidth, alignment: .topLeading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: LayoutMetrics.columnSpacing) {
-                    leftColumn(continueItems: continueItems, recentItems: recentItems)
-                    rightColumn
+                    writingSection
+                    openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
                 }
             }
+        } else {
+            writingSection
         }
     }
 
@@ -516,111 +582,86 @@ struct HomeView: View {
         .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
     }
 
-    private func leftColumn(
-        continueItems: [HomeContinueReadingItem],
-        recentItems: [HomeRecentPaperItem]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if !continueItems.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader(Text("Continue Reading", bundle: bundle))
+    @ViewBuilder
+    private func leftPaperColumn(recentItems: [HomeRecentPaperItem]) -> some View {
+        if !recentItems.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(Text("Recently Added", bundle: bundle))
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(continueItems) { item in
-                            continueReadingCard(item)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(recentItems.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 {
+                            Divider()
+                                .padding(.horizontal, 14)
+                                .opacity(0.55)
                         }
+                        recentPaperRow(item)
                     }
                 }
+                .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeader(Text("Continue Reading", bundle: bundle))
 
-            if !recentItems.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader(Text("Recently Added", bundle: bundle))
-
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(recentItems.enumerated()), id: \.element.id) { index, item in
-                            if index > 0 {
-                                Divider()
-                                    .padding(.horizontal, 14)
-                                    .opacity(0.55)
-                            }
-                            recentPaperRow(item)
-                        }
-                    }
-                    .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
-                }
-            }
-
-            if continueItems.isEmpty && recentItems.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    sectionHeader(Text("Continue Reading", bundle: bundle))
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Button(String(localized: "Choose PDF…", bundle: bundle)) {
-                            chooseLocalPDF()
-                        }
-                        .buttonStyle(.borderless)
+                    Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
                         .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(String(localized: "Choose PDF…", bundle: bundle)) {
+                        chooseLocalPDF()
                     }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+                    .buttonStyle(.borderless)
+                    .font(.callout)
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             }
         }
     }
 
-    private var rightColumn: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    sectionHeader(Text("Writing", bundle: bundle))
+    private var writingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                sectionHeader(Text("Writing", bundle: bundle))
 
-                    Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-                    Button {
-                        onCreateWriting()
-                    } label: {
-                        Label(String(localized: "New Writing", bundle: bundle), systemImage: "square.and.pencil")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                Button {
+                    onCreateWriting()
+                } label: {
+                    Label(String(localized: "New Writing", bundle: bundle), systemImage: "square.and.pencil")
+                        .font(.caption.weight(.medium))
                 }
-
-                if recentWritings.isEmpty {
-                    HomeInteractiveCard(
-                        isPaperAppearance: isPaperAppearance,
-                        colorScheme: colorScheme,
-                        action: onCreateWriting
-                    ) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "square.and.pencil")
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
-                            Text("New Writing", bundle: bundle)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(recentWritings) { writing in
-                            writingCard(writing)
-                        }
-                    }
-                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
             }
 
-            if let question = openQuestion,
-               let paperTitle = papers.first(where: { $0.id == question.paperID })?.title {
-                openQuestionCard(question, paperTitle: paperTitle)
+            if recentWritings.isEmpty {
+                HomeInteractiveCard(
+                    isPaperAppearance: isPaperAppearance,
+                    colorScheme: colorScheme,
+                    action: onCreateWriting
+                ) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.pencil")
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                        Text("New Writing", bundle: bundle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(recentWritings) { writing in
+                        writingCard(writing)
+                    }
+                }
             }
         }
     }
@@ -629,77 +670,6 @@ struct HomeView: View {
         title
             .font(.system(.subheadline, design: isPaperAppearance ? .serif : .default).weight(.semibold))
             .foregroundStyle(.secondary)
-    }
-
-    private func continueReadingCard(_ item: HomeContinueReadingItem) -> some View {
-        HomeInteractiveCard(
-            isPaperAppearance: isPaperAppearance,
-            colorScheme: colorScheme,
-            action: { onSelectPaper(item.paper.id) }
-        ) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.paper.title)
-                    .font(.system(.body, design: isPaperAppearance ? .serif : .default).weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(continueReadingLeadingLabel(for: item))
-                        .lineLimit(1)
-
-                    Spacer(minLength: 8)
-
-                    Text(continueReadingTrailingLabel(for: item))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func continueReadingLeadingLabel(for item: HomeContinueReadingItem) -> String {
-        switch item.readerMode {
-        case .html:
-            return item.hasHTMLTranslation
-                ? String(localized: "Bilingual HTML", bundle: bundle)
-                : String(localized: "HTML", bundle: bundle)
-        case .bilingualPDF:
-            return AppLocalization.format(
-                "Page %1$lld · %2$@",
-                bundle: bundle,
-                item.pageIndex + 1,
-                String(localized: "Bilingual PDF", bundle: bundle)
-            )
-        case .translatedPDF:
-            return AppLocalization.format(
-                "Page %1$lld · %2$@",
-                bundle: bundle,
-                item.pageIndex + 1,
-                String(localized: "Translated PDF", bundle: bundle)
-            )
-        case .pdf:
-            return AppLocalization.format(
-                "Page %lld",
-                bundle: bundle,
-                item.pageIndex + 1
-            )
-        }
-    }
-
-    private func continueReadingTrailingLabel(for item: HomeContinueReadingItem) -> String {
-        if let translatedLastPage = item.translatedLastPage {
-            return AppLocalization.format(
-                "Translated through p. %lld",
-                bundle: bundle,
-                translatedLastPage
-            )
-        }
-        return item.lastReadAt.formatted(
-            Date.RelativeFormatStyle(presentation: .named).locale(displayLocale)
-        )
     }
 
     private func recentPaperRow(_ item: HomeRecentPaperItem) -> some View {
@@ -1208,5 +1178,459 @@ private struct HomeInteractiveRow<Content: View>: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
         #endif
+    }
+}
+
+/// The papers being read, fanned like a hand of cards, the most recent on the right and on
+/// top. The chosen card rises out of the hand and its paper is shown beside it: where the
+/// reader stopped and how far it is read and translated. Clicking another card chooses
+/// it; clicking the chosen one, or its title, opens the paper.
+private struct HomeReadingHand: View {
+    static let cardSize = CGSize(width: 112, height: 146)
+    static let handSize = CGSize(width: 356, height: 216)
+    static let detailWidth: CGFloat = 368
+    /// Cards turn about a point below them, as a hand of cards does.
+    static let rotationAnchor = CGPoint(x: 0.5, y: 1.3)
+    static let translationColor = Color(red: 0.82, green: 0.48, blue: 0.17)
+
+    private struct ThumbnailKey: Hashable {
+        var url: URL
+        var pageIndex: Int
+    }
+
+    private struct PlacedCard {
+        var item: HomeContinueReadingItem
+        var index: Int
+        var isSelected: Bool
+        var placement: CardHandPlacement
+        var rotationDegrees: Double
+        var zIndex: Double
+    }
+
+    @Environment(\.localizationBundle) private var bundle
+
+    let items: [HomeContinueReadingItem]
+    let isPaperAppearance: Bool
+    let displayLocale: Locale
+    var resumeStore: ReadingResumeStore = .shared
+    var onOpenPaper: (UUID) -> Void
+    var onContinueTranslation: (UUID) -> Void
+
+    @State private var selectedID: UUID?
+    @State private var hoveredID: UUID?
+    @State private var pageCounts: [URL: Int] = [:]
+    @State private var thumbnails: [ThumbnailKey: CGImage] = [:]
+
+    private var selected: HomeContinueReadingItem? {
+        items.first { $0.id == selectedID } ?? items.first
+    }
+
+    private func pageCount(_ item: HomeContinueReadingItem) -> Int? {
+        item.pdfFileURL.flatMap { pageCounts[$0] }
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 36) {
+                hand
+                detail
+                    .frame(width: Self.detailWidth, alignment: .leading)
+            }
+            VStack(alignment: .center, spacing: 22) {
+                hand
+                detail
+                    .frame(maxWidth: Self.detailWidth, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selected?.id)
+        .task(id: items.map { "\($0.id.uuidString):\($0.pageIndex)" }) {
+            await loadPages()
+        }
+    }
+
+    private func placedCards(hoveredID: UUID?) -> [PlacedCard] {
+        let ordered = Array(items.reversed())
+        return ordered.enumerated().map { index, item in
+            let isSelected = item.id == selected?.id
+            let placement = CardHandPlacement.placement(
+                index: index,
+                count: ordered.count,
+                spacing: ordered.count > 1 ? min(36, 170 / CGFloat(ordered.count - 1)) : 0,
+                degreesPerCard: 5,
+                arc: 3,
+                lift: 30,
+                hoverLift: 12,
+                isSelected: isSelected,
+                isHovered: item.id == hoveredID
+            )
+            return PlacedCard(
+                item: item,
+                index: index,
+                isSelected: isSelected,
+                placement: placement,
+                rotationDegrees: isSelected ? placement.rotationDegrees * 0.4 : placement.rotationDegrees,
+                // Hovering only lifts a card: bringing it forward would cover the next one.
+                zIndex: isSelected ? placement.zIndex : Double(index)
+            )
+        }
+    }
+
+    /// Hit-tests against drawn geometry without hover lift, so lifting a card cannot move it
+    /// out from under the pointer and upright bounds of rotated views do not mask neighbors.
+    private func card(at point: CGPoint) -> HomeContinueReadingItem? {
+        placedCards(hoveredID: nil)
+            .sorted { $0.zIndex > $1.zIndex }
+            .first {
+                $0.placement.contains(
+                    point,
+                    cardSize: Self.cardSize,
+                    in: Self.handSize,
+                    rotationDegrees: $0.rotationDegrees,
+                    anchor: Self.rotationAnchor
+                )
+            }?
+            .item
+    }
+
+    private func moveSelection(by step: Int) -> KeyPress.Result {
+        let ordered = Array(items.reversed())
+        guard let current = selected, let index = ordered.firstIndex(where: { $0.id == current.id }) else {
+            return .ignored
+        }
+        let next = min(max(index + step, 0), ordered.count - 1)
+        selectedID = ordered[next].id
+        return .handled
+    }
+
+    private func activate(_ item: HomeContinueReadingItem) {
+        if item.id == selected?.id {
+            onOpenPaper(item.id)
+        } else {
+            selectedID = item.id
+        }
+    }
+
+    private var hand: some View {
+        ZStack {
+            ForEach(placedCards(hoveredID: hoveredID), id: \.item.id) { placed in
+                card(placed.item, isSelected: placed.isSelected)
+                    .rotationEffect(
+                        .degrees(placed.rotationDegrees),
+                        anchor: UnitPoint(x: Self.rotationAnchor.x, y: Self.rotationAnchor.y)
+                    )
+                    .offset(placed.placement.offset)
+                    .offset(y: placed.isSelected && placed.item.id == hoveredID ? -5 : 0)
+                    .zIndex(placed.zIndex)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(placed.item.paper.title)
+                    .accessibilityAddTraits(placed.isSelected ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { activate(placed.item) }
+            }
+        }
+        .frame(width: Self.handSize.width, height: Self.handSize.height)
+        .contentShape(Rectangle())
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) { moveSelection(by: -1) }
+        .onKeyPress(.rightArrow) { moveSelection(by: 1) }
+        .onKeyPress(.return) {
+            guard let selected else { return .ignored }
+            onOpenPaper(selected.id)
+            return .handled
+        }
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let location):
+                let id = card(at: location)?.id
+                if id != hoveredID {
+                    hoveredID = id
+                }
+            case .ended:
+                hoveredID = nil
+            }
+        }
+        .gesture(SpatialTapGesture().onEnded { value in
+            if let item = card(at: value.location) {
+                activate(item)
+            }
+        })
+        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
+    }
+
+    private func card(_ item: HomeContinueReadingItem, isSelected: Bool) -> some View {
+        let count = pageCount(item)
+        let thumbnail = item.pdfFileURL.flatMap { thumbnails[ThumbnailKey(url: $0, pageIndex: item.pageIndex)] }
+        let sheetFill = isPaperAppearance
+            ? Color(red: 0.985, green: 0.973, blue: 0.945)
+            : Color.white
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(item.paper.title)
+                .font(.system(size: 9, weight: .semibold, design: isPaperAppearance ? .serif : .default))
+                .foregroundStyle(Color.black.opacity(0.85))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let thumbnail {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) {
+                        Image(decorative: thumbnail, scale: 2)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .blendMode(isPaperAppearance ? .multiply : .normal)
+                    }
+                    .clipped()
+                    .opacity(0.72)
+            } else {
+                HomeCardPlaceholderLines()
+            }
+
+            VStack(spacing: 2) {
+                progressBar(item.readFraction(pageCount: count) ?? 0, color: .accentColor)
+                progressBar(item.translatedFraction(pageCount: count) ?? 0, color: Self.translationColor)
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: 9, bottom: 8, trailing: 9))
+        .frame(width: Self.cardSize.width, height: Self.cardSize.height, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(sheetFill)
+                .shadow(color: .black.opacity(isSelected ? 0.2 : 0.1), radius: isSelected ? 10 : 4, y: isSelected ? 6 : 2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(isSelected ? Color.accentColor : Color.black.opacity(0.08), lineWidth: isSelected ? 2 : 0.5)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func progressBar(_ fraction: Double, color: Color) -> some View {
+        let clamped = min(max(fraction, 0), 1)
+        return GeometryReader { geometry in
+            Capsule()
+                .fill(color)
+                .frame(width: geometry.size.width * clamped)
+        }
+        .frame(height: 2)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let item = selected {
+            let count = pageCount(item)
+            let summary = statusSummary(for: item, pageCount: count)
+
+            VStack(alignment: .leading, spacing: 11) {
+                Button {
+                    onOpenPaper(item.id)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.paper.title)
+                            .font(.system(.title3, design: isPaperAppearance ? .serif : .default).weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if !item.paper.authors.isEmpty {
+                            Text(item.paper.displayAuthors)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if let snippet = resumeStore.text(for: item.id) {
+                    Text(snippet)
+                        .font(.system(size: 13.5, design: .serif))
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 14) {
+                        HomePageStrip(item: item, pageCount: count, summaryLabel: summary)
+                            .frame(height: 26)
+
+                        if item.canContinueTranslation(pageCount: count) {
+                            Button {
+                                onContinueTranslation(item.id)
+                            } label: {
+                                Label(String(localized: "Continue Translation", bundle: bundle), systemImage: "translate")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .tint(Self.translationColor)
+                            .fixedSize()
+                        }
+                    }
+
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            .id(item.id)
+            .transition(.opacity)
+        }
+    }
+
+    private func statusSummary(for item: HomeContinueReadingItem, pageCount: Int?) -> String {
+        var parts: [String] = []
+        if item.readsHTML {
+            let percent = Int(((item.readFraction(pageCount: nil) ?? 0) * 100).rounded())
+            if percent > 0 {
+                parts.append(AppLocalization.format("%lld%% read", bundle: bundle, percent))
+            } else {
+                parts.append(
+                    item.hasHTMLTranslation
+                        ? String(localized: "Bilingual HTML", bundle: bundle)
+                        : String(localized: "HTML", bundle: bundle)
+                )
+            }
+            if item.hasHTMLTranslation && percent > 0 {
+                parts.append(String(localized: "Bilingual HTML", bundle: bundle))
+            }
+        } else if let pageCount {
+            parts.append(AppLocalization.format("Page %1$lld of %2$lld", bundle: bundle, item.pageIndex + 1, pageCount))
+        } else {
+            parts.append(AppLocalization.format("Page %lld", bundle: bundle, item.pageIndex + 1))
+        }
+
+        if !item.readsHTML, item.hasTranslatedPDF {
+            if let last = item.translatedLastPage {
+                parts.append(AppLocalization.format("%lld pages translated", bundle: bundle, last))
+            } else {
+                parts.append(String(localized: "Fully translated", bundle: bundle))
+            }
+        } else {
+            parts.append(
+                item.lastReadAt.formatted(
+                    Date.RelativeFormatStyle(presentation: .named).locale(displayLocale)
+                )
+            )
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func loadPages() async {
+        for item in items {
+            guard let url = item.pdfFileURL else { continue }
+            let key = ThumbnailKey(url: url, pageIndex: item.pageIndex)
+            guard pageCounts[url] == nil || thumbnails[key] == nil else { continue }
+            let pageIndex = item.pageIndex
+            let result = await Task.detached(priority: .utility) {
+                (HomePDFThumbnail.pageCount(of: url), HomePDFThumbnail.thumbnail(of: url, pageIndex: pageIndex, width: 220))
+            }.value
+            guard !Task.isCancelled else { return }
+            if let count = result.0 {
+                pageCounts[url] = count
+            }
+            if let image = result.1 {
+                thumbnails[key] = image
+            }
+        }
+    }
+}
+
+/// Text lines standing in for a page that has no image (web pages or pending thumbnails).
+private struct HomeCardPlaceholderLines: View {
+    private static let widths: [CGFloat] = [1, 0.95, 1, 0.9, 1, 0.62, 1, 0.97, 1, 0.86]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(Self.widths.enumerated()), id: \.offset) { _, width in
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(Color.black.opacity(0.1))
+                        .frame(width: geometry.size.width * width)
+                }
+                .frame(height: 2)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A tick per page: read pages light, the page left at tall and dark, unread pages grey,
+/// and a mark under every translated page. Web pages, and PDFs too long for ticks, get a
+/// bar instead.
+private struct HomePageStrip: View {
+    let item: HomeContinueReadingItem
+    let pageCount: Int?
+    let summaryLabel: String
+
+    private static let maxTicks = 80
+
+    var body: some View {
+        Canvas { context, size in
+            if let pageCount, !item.readsHTML, pageCount > 0, pageCount <= Self.maxTicks {
+                drawTicks(in: &context, size: size, pageCount: pageCount)
+            } else {
+                drawBar(in: &context, size: size)
+            }
+        }
+        .frame(minWidth: 120, maxWidth: .infinity)
+        #if os(macOS)
+        .help(summaryLabel)
+        #endif
+        .accessibilityElement()
+        .accessibilityLabel(summaryLabel)
+    }
+
+    private func drawTicks(in context: inout GraphicsContext, size: CGSize, pageCount: Int) {
+        let gap: CGFloat = 3
+        let tickWidth = min(8, max(1.5, (size.width - gap * CGFloat(pageCount - 1)) / CGFloat(pageCount)))
+        let translatedPages = item.hasTranslatedPDF ? (item.translatedLastPage ?? pageCount) : 0
+        let current = min(max(item.pageIndex + 1, 1), pageCount)
+        for page in 1...pageCount {
+            let x = CGFloat(page - 1) * (tickWidth + gap)
+            let isCurrent = page == current
+            let height: CGFloat = isCurrent ? size.height - 5 : 11
+            let color: Color = isCurrent
+                ? .accentColor
+                : page < current
+                    ? Color.accentColor.opacity(0.4)
+                    : Color.primary.opacity(0.12)
+            context.fill(
+                Path(roundedRect: CGRect(x: x, y: size.height - 5 - height, width: tickWidth, height: height), cornerRadius: 1),
+                with: .color(color)
+            )
+            if page <= translatedPages {
+                context.fill(
+                    Path(roundedRect: CGRect(x: x, y: size.height - 2, width: tickWidth, height: 2), cornerRadius: 1),
+                    with: .color(HomeReadingHand.translationColor)
+                )
+            }
+        }
+    }
+
+    private func drawBar(in context: inout GraphicsContext, size: CGSize) {
+        let read = min(max(item.readFraction(pageCount: pageCount) ?? 0, 0), 1)
+        let translated = min(max(item.translatedFraction(pageCount: pageCount) ?? 0, 0), 1)
+        let track = CGRect(x: 0, y: size.height - 9, width: size.width, height: 4)
+        context.fill(Path(roundedRect: track, cornerRadius: 2), with: .color(Color.primary.opacity(0.1)))
+        context.fill(
+            Path(roundedRect: CGRect(x: 0, y: track.minY, width: size.width * read, height: 4), cornerRadius: 2),
+            with: .color(.accentColor)
+        )
+        if translated > 0 {
+            context.fill(
+                Path(roundedRect: CGRect(x: 0, y: size.height - 2, width: size.width * translated, height: 2), cornerRadius: 1),
+                with: .color(HomeReadingHand.translationColor)
+            )
+        }
     }
 }

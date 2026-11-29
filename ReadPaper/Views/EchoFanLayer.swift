@@ -159,21 +159,26 @@ struct EchoHandView: View {
     /// brings it to the top.
     private var hand: some View {
         let count = fan.echoes.count
-        let middle = Double(count - 1) / 2
         return ZStack {
             ForEach(Array(fan.echoes.enumerated()), id: \.element.id) { index, echo in
-                let position = Double(index) - middle
                 let isSelected = echo.id == selected?.id
-                let isHovered = echo.id == hoveredID
                 // Overlapping like a held hand, later cards over earlier ones; the card on
                 // top of the fan rises out of it.
+                let placement = CardHandPlacement.placement(
+                    index: index,
+                    count: count,
+                    spacing: Self.handSpacing(count: count),
+                    degreesPerCard: 5,
+                    arc: 3,
+                    lift: 14,
+                    hoverLift: 7,
+                    isSelected: isSelected,
+                    isHovered: echo.id == hoveredID
+                )
                 miniCard(echo, isSelected: isSelected)
-                    .rotationEffect(.degrees(position * 5), anchor: .bottom)
-                    .offset(
-                        x: position * Self.handSpacing(count: count),
-                        y: position * position * 3 - (isSelected ? 14 : isHovered ? 7 : 0)
-                    )
-                    .zIndex(isSelected ? 100 : isHovered ? 50 : Double(index))
+                    .rotationEffect(.degrees(placement.rotationDegrees), anchor: .bottom)
+                    .offset(placement.offset)
+                    .zIndex(placement.zIndex)
                     .onHover { hoveredID = $0 ? echo.id : (hoveredID == echo.id ? nil : hoveredID) }
                     .onTapGesture { selectedID = echo.id }
                     .accessibilityElement(children: .ignore)

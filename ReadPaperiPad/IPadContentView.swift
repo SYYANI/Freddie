@@ -135,10 +135,13 @@ struct IPadContentView: View {
             }
             if let newValue {
                 PaperSelectionStore.saveSelection(newValue)
+                ReadingResumeStore.shared.noteOpened(newValue)
             }
+            ReadingResumeStore.shared.flush()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                ReadingResumeStore.shared.flush()
                 let availableSet = Set(papers.map(\.id))
                 let savedID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
                 let persistedID = selectedPaperID ?? savedID.flatMap { availableSet.contains($0) ? $0 : nil }

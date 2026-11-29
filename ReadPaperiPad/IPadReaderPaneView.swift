@@ -77,6 +77,7 @@ struct IPadReaderPaneView: View {
     @State private var pdfAnnotationNoteText = ""
     /// The toolbar shows the annotation palette in place of the reading-mode control.
     @State private var isAnnotating = false
+    @State private var translationContinuationPaperID: UUID?
     @StateObject private var pdfAnnotationSession = PDFAnnotationSession()
 
     private var pdfAttachment: PaperAttachment? {
@@ -105,6 +106,11 @@ struct IPadReaderPaneView: View {
         guard let lastPage = translatedPDFAttachment?.translatedLastPage,
               let total = originalPDFPageCount else { return false }
         return lastPage < total
+    }
+
+    private var isReadyForRequestedTranslationContinuation: Bool {
+        guard let paper, translationContinuationPaperID == paper.id else { return false }
+        return originalPDFPageCount != nil && !isTranslating
     }
 
     private var isFullPDFTranslationComplete: Bool {
@@ -193,6 +199,10 @@ struct IPadReaderPaneView: View {
                 HomeView(
                     settings: settings,
                     onSelectPaper: onSelectPaper,
+                    onContinueTranslation: { paperID in
+                        translationContinuationPaperID = paperID
+                        onSelectPaper(paperID)
+                    },
                     onOpenWriting: onOpenWriting,
                     onCreateWriting: onCreateWriting,
                     onOpenCitation: onOpenCitation,
@@ -227,7 +237,17 @@ struct IPadReaderPaneView: View {
             htmlReloadToken += 1
             pdfReloadToken += 1
         })
-        .onChange(of: paper?.id) { _, _ in
+        .onChange(of: isReadyForRequestedTranslationContinuation, initial: true) { _, isReady in
+            guard isReady else { return }
+            translationContinuationPaperID = nil
+            if isPartialPDFTranslation {
+                extendPDFTranslation()
+            }
+        }
+        .onChange(of: paper?.id) { _, newPaperID in
+            if let newPaperID, translationContinuationPaperID != newPaperID {
+                translationContinuationPaperID = nil
+            }
             outlineNavigationRequest = nil
             noteSelectionContext = nil
             pdfAnnotationSession.resetForDocumentChange()

@@ -619,13 +619,15 @@ struct ReadingFocusSink {
     @MainActor
     func report(attachmentID: UUID?, pageIndex: Int?, text: String, blocks: [ReadingBlock] = []) {
         guard let attachmentID, attachmentIDs.contains(attachmentID) else { return }
-        model.reportReading(ReadingFocus(
+        let focus = ReadingFocus(
             paperID: paperID,
             attachmentID: attachmentID,
             pageIndex: pageIndex,
             text: text,
             blocks: blocks
-        ))
+        )
+        ReadingResumeStore.shared.note(focus)
+        model.reportReading(focus)
     }
 
     /// Calls `handler` with the paragraphs of this attachment to mark, now and whenever

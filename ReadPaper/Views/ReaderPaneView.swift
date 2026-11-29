@@ -178,6 +178,7 @@ struct ReaderPaneView: View {
     @State private var isExportingHTMLPDF = false
     @State private var htmlPDFExportError: String?
     @State private var copyToastMessage: String?
+    @State private var translationContinuationPaperID: UUID?
     @State private var copyToastDismissTask: Task<Void, Never>?
     @State private var pdfDebugModeEnabled = false
     @State private var pdfDebugExportDirectoryURL: URL?
@@ -283,6 +284,11 @@ struct ReaderPaneView: View {
             translatedLastPage: attachment.translatedLastPage,
             originalPageCount: total
         )
+    }
+
+    private var isReadyForRequestedTranslationContinuation: Bool {
+        guard let paper, translationContinuationPaperID == paper.id else { return false }
+        return originalPDFPageCount != nil && !isWorking
     }
 
     private var isNearTranslationEdge: Bool {
@@ -514,7 +520,17 @@ struct ReaderPaneView: View {
             .task(id: originalPDFPageCountRequest) {
                 await refreshOriginalPDFPageCount(for: originalPDFPageCountRequest)
             }
-            .onChange(of: paper?.id) { _, _ in
+            .onChange(of: isReadyForRequestedTranslationContinuation, initial: true) { _, isReady in
+                guard isReady else { return }
+                translationContinuationPaperID = nil
+                if isPartialPDFTranslation, canContinuePDFTranslation {
+                    continuePDFTranslation()
+                }
+            }
+            .onChange(of: paper?.id) { _, newPaperID in
+                if let newPaperID, translationContinuationPaperID != newPaperID {
+                    translationContinuationPaperID = nil
+                }
                 outlineNavigationRequest = nil
                 dismissTranslationActivityOutcome()
                 finishHTMLRegionEditing()
@@ -2137,6 +2153,10 @@ struct ReaderPaneView: View {
                         settings: settings,
                         writingLibrary: writingLibrary,
                         onSelectPaper: onSelectPaper,
+                        onContinueTranslation: { paperID in
+                            translationContinuationPaperID = paperID
+                            onSelectPaper(paperID)
+                        },
                         onOpenWriting: onOpenWriting,
                         onCreateWriting: onCreateWriting,
                         onOpenCitation: onOpenCitation

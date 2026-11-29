@@ -454,6 +454,7 @@ struct ContentView: View {
             PaperLinkRouter.shared.unregister(windowID: linkRouterWindowID)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            ReadingResumeStore.shared.flush()
             let availableSet = Set(papers.map(\.id))
             let savedID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
             let persistedID = selectedPaperID ?? savedID.flatMap { availableSet.contains($0) ? $0 : nil }
@@ -481,6 +482,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             collectLearningEvents(for: selectedPaperID)
+            ReadingResumeStore.shared.flush()
         }
         .onChange(of: selectedPaperID) { oldValue, newValue in
             collectLearningEvents(for: oldValue)
@@ -495,7 +497,9 @@ struct ContentView: View {
             sidenoteFocusRequest = nil
             if let newValue {
                 PaperSelectionStore.saveSelection(newValue)
+                ReadingResumeStore.shared.noteOpened(newValue)
             }
+            ReadingResumeStore.shared.flush()
         }
     }
 

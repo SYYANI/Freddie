@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 #if os(iOS)
@@ -640,6 +641,182 @@ final class HomeFeedTests: XCTestCase {
         )
         XCTAssertEqual(includedResult?.paperID, eleventhPaperID)
         XCTAssertEqual(includedResult?.pageNumber, 1)
+    }
+
+    // MARK: - Reading Hand, Resume Snippets, and Thumbnails
+
+    func testContinueReadingRespectsOpenedAtAndComputesProgressAndContinuation() {
+        let olderPaper = Paper(title: "Older State Reopened")
+        let newerPaper = Paper(title: "Newer State")
+        let latexPaper = Paper(title: "LaTeX Partial")
+
+        let states = [
+            ReadingState(
+                paperID: olderPaper.id,
+                readerMode: .pdf,
+                pageIndex: 2,
+                modifiedAt: Date(timeIntervalSince1970: 100)
+            ),
+            ReadingState(
+                paperID: newerPaper.id,
+                readerMode: .html,
+                pageIndex: 0,
+                scrollRatio: 0.45,
+                modifiedAt: Date(timeIntervalSince1970: 400)
+            ),
+            ReadingState(
+                paperID: latexPaper.id,
+                readerMode: .bilingualPDF,
+                pageIndex: 1,
+                modifiedAt: Date(timeIntervalSince1970: 300)
+            )
+        ]
+
+        let attachments = [
+            PaperAttachment(
+                paperID: olderPaper.id,
+                kind: .translatedPDF,
+                source: .babeldoc,
+                filename: "translated.pdf",
+                filePath: "translations/translated.pdf",
+                translatedLastPage: 5
+            ),
+            PaperAttachment(
+                paperID: latexPaper.id,
+                kind: .translatedPDF,
+                source: .latexTrans,
+                filename: "latex.pdf",
+                filePath: "translations/latex.pdf",
+                translatedLastPage: 5
+            )
+        ]
+
+        let items = HomeFeedBuilder.continueReading(
+            papers: [olderPaper, newerPaper, latexPaper],
+            readingStates: states,
+            attachments: attachments,
+            htmlTranslatedPaperIDs: [newerPaper.id],
+            lastOpenedPaperID: nil,
+            openedAt: [olderPaper.id: Date(timeIntervalSince1970: 900)],
+            limit: HomeFeedBuilder.handLimit
+        )
+
+        XCTAssertEqual(items.map(\.id), [olderPaper.id, newerPaper.id, latexPaper.id])
+        XCTAssertEqual(items[0].lastReadAt, Date(timeIntervalSince1970: 900))
+        XCTAssertEqual(items[0].readFraction(pageCount: 10) ?? -1, 0.3, accuracy: 0.001)
+        XCTAssertEqual(items[0].translatedFraction(pageCount: 10) ?? -1, 0.5, accuracy: 0.001)
+        XCTAssertTrue(items[0].canContinueTranslation(pageCount: 10))
+        XCTAssertFalse(items[0].canContinueTranslation(pageCount: 5))
+
+        XCTAssertEqual(items[1].readFraction(pageCount: nil) ?? -1, 0.45, accuracy: 0.001)
+        XCTAssertEqual(items[1].translatedFraction(pageCount: nil) ?? -1, 1.0, accuracy: 0.001)
+
+        XCTAssertFalse(items[2].canContinueTranslation(pageCount: 10))
+    }
+
+    @MainActor
+    func testReadingResumeStoreExtractsCleanSentenceStartAndCapsSavedEntries() throws {
+        let suiteName = "ReadPaperTests.Resume.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let cutFocus = ReadingFocus(
+            paperID: UUID(),
+            text: "on AdamW, where weight decay is decoupled. Next we evaluate scaling behavior across model sizes from 125M to 13B parameters."
+        )
+        XCTAssertEqual(
+            ReadingResumeStore.snippet(from: cutFocus),
+            "Next we evaluate scaling behavior across model sizes from 125M to 13B parameters."
+        )
+        XCTAssertEqual(ReadingResumeStore.fromSentenceStart("on AdamW alone."), "…on AdamW alone.")
+
+        let store = ReadingResumeStore(defaults: defaults)
+        var paperIDs: [UUID] = []
+        for index in 0..<(ReadingResumeStore.entryLimit + 4) {
+            let id = UUID()
+            paperIDs.append(id)
+            store.note(
+                ReadingFocus(paperID: id, text: "Paragraph number \(index) of a paper read on the train with enough characters."),
+                now: Date(timeIntervalSince1970: TimeInterval(index))
+            )
+        }
+        XCTAssertNil(defaults.data(forKey: ReadingResumeStore.userDefaultsKey))
+
+        store.flush()
+        let reloaded = ReadingResumeStore(defaults: defaults)
+        XCTAssertNil(reloaded.text(for: paperIDs[0]))
+        XCTAssertEqual(
+            reloaded.text(for: paperIDs.last!),
+            "Paragraph number \(ReadingResumeStore.entryLimit + 3) of a paper read on the train with enough characters."
+        )
+
+        let reopenedDate = Date(timeIntervalSince1970: 10_000)
+        reloaded.noteOpened(paperIDs.last!, now: reopenedDate)
+        XCTAssertEqual(reloaded.openedAt[paperIDs.last!], reopenedDate)
+        XCTAssertNotNil(reloaded.text(for: paperIDs.last!))
+    }
+
+    func testCardHandPlacementFansSymmetricallyAndHitTestsTurnedCards() {
+        func place(_ index: Int, selected: Bool = false, hovered: Bool = false) -> CardHandPlacement {
+            CardHandPlacement.placement(
+                index: index,
+                count: 5,
+                spacing: 40,
+                degreesPerCard: 8,
+                arc: 7,
+                lift: 30,
+                hoverLift: 12,
+                isSelected: selected,
+                isHovered: hovered
+            )
+        }
+        XCTAssertEqual(place(2).rotationDegrees, 0)
+        XCTAssertEqual(place(0).rotationDegrees, -place(4).rotationDegrees)
+        XCTAssertEqual(place(0).offset.width, -80)
+        XCTAssertEqual(place(0).offset.height, place(4).offset.height)
+        XCTAssertLessThan(place(1).zIndex, place(3).zIndex)
+        XCTAssertEqual(place(1, selected: true).offset.height, place(1).offset.height - 30)
+        XCTAssertGreaterThan(place(1, selected: true).zIndex, place(4, hovered: true).zIndex)
+
+        let card = CGSize(width: 100, height: 140)
+        let hand = CGSize(width: 300, height: 200)
+        let anchor = CGPoint(x: 0.5, y: 1.3)
+        let upright = CardHandPlacement(rotationDegrees: 0, offset: CGSize(width: 40, height: -10), zIndex: 0)
+        XCTAssertTrue(upright.contains(CGPoint(x: 145, y: 25), cardSize: card, in: hand, rotationDegrees: 0, anchor: anchor))
+        XCTAssertFalse(upright.contains(CGPoint(x: 135, y: 25), cardSize: card, in: hand, rotationDegrees: 0, anchor: anchor))
+
+        let pivot = CGPoint(x: 150, y: 30 + 1.3 * 140)
+        let angle = 15.0 * .pi / 180
+        let dx = Double(195 - pivot.x)
+        let dy = Double(35 - pivot.y)
+        let turnedTopRight = CGPoint(
+            x: CGFloat(dx * cos(angle) - dy * sin(angle)) + pivot.x,
+            y: CGFloat(dx * sin(angle) + dy * cos(angle)) + pivot.y
+        )
+        let rotated = CardHandPlacement(rotationDegrees: 15, offset: .zero, zIndex: 0)
+        XCTAssertGreaterThan(turnedTopRight.x, 200)
+        XCTAssertTrue(rotated.contains(turnedTopRight, cardSize: card, in: hand, rotationDegrees: 15, anchor: anchor))
+        XCTAssertFalse(rotated.contains(CGPoint(x: 102, y: 33), cardSize: card, in: hand, rotationDegrees: 15, anchor: anchor))
+    }
+
+    func testHomePDFThumbnailRendersPageAndCountsPages() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("HomePDFThumbnail-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        for _ in 0..<3 {
+            context.beginPDFPage(nil)
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 50, y: 700, width: 300, height: 20))
+            context.endPDFPage()
+        }
+        context.closePDF()
+
+        XCTAssertEqual(HomePDFThumbnail.pageCount(of: url), 3)
+        let image = try XCTUnwrap(HomePDFThumbnail.thumbnail(of: url, pageIndex: 7, width: 220))
+        XCTAssertEqual(image.width, 220)
+        XCTAssertEqual(image.height, 285)
+        XCTAssertNil(HomePDFThumbnail.thumbnail(of: url.deletingLastPathComponent().appendingPathComponent("missing.pdf"), pageIndex: 0, width: 220))
     }
 
     // MARK: - Helpers
