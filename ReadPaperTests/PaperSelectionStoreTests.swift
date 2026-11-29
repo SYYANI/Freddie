@@ -6,6 +6,64 @@ import XCTest
 #endif
 
 final class PaperSelectionStoreTests: XCTestCase {
+    func testLaunchDestinationResolvesKnownValuesAndDefaultsToHome() {
+        XCTAssertEqual(LaunchDestination.defaultValue, .home)
+        XCTAssertEqual(LaunchDestination.userDefaultsKey, "ReadPaper.General.LaunchDestination")
+        XCTAssertEqual(LaunchDestination.allCases, [.home, .lastOpenedPaper])
+        XCTAssertEqual(LaunchDestination.home.id, "home")
+        XCTAssertEqual(LaunchDestination.lastOpenedPaper.id, "lastOpenedPaper")
+
+        XCTAssertEqual(LaunchDestination.resolve(rawValue: nil), .home)
+        XCTAssertEqual(LaunchDestination.resolve(rawValue: ""), .home)
+        XCTAssertEqual(LaunchDestination.resolve(rawValue: "unexpected"), .home)
+        XCTAssertEqual(LaunchDestination.resolve(rawValue: "home"), .home)
+        XCTAssertEqual(LaunchDestination.resolve(rawValue: "lastOpenedPaper"), .lastOpenedPaper)
+    }
+
+    func testInitialSelectionOpensHomeWhenConfiguredForHome() {
+        let savedPaperID = UUID()
+        let otherPaperID = UUID()
+
+        let selection = PaperSelectionStore.initialSelection(
+            launchDestination: .home,
+            savedPaperID: savedPaperID,
+            availablePaperIDs: [otherPaperID, savedPaperID]
+        )
+
+        XCTAssertNil(selection)
+    }
+
+    func testInitialSelectionRestoresLastOpenedPaperOrFallsBackWhenConfigured() {
+        let firstPaperID = UUID()
+        let savedPaperID = UUID()
+
+        XCTAssertEqual(
+            PaperSelectionStore.initialSelection(
+                launchDestination: .lastOpenedPaper,
+                savedPaperID: savedPaperID,
+                availablePaperIDs: [firstPaperID, savedPaperID]
+            ),
+            savedPaperID
+        )
+
+        XCTAssertEqual(
+            PaperSelectionStore.initialSelection(
+                launchDestination: .lastOpenedPaper,
+                savedPaperID: UUID(),
+                availablePaperIDs: [firstPaperID]
+            ),
+            firstPaperID
+        )
+
+        XCTAssertNil(
+            PaperSelectionStore.initialSelection(
+                launchDestination: .lastOpenedPaper,
+                savedPaperID: savedPaperID,
+                availablePaperIDs: []
+            )
+        )
+    }
+
     func testResolvedSelectionPrefersCurrentSelectionWhenStillAvailable() {
         let currentPaperID = UUID()
         let savedPaperID = UUID()

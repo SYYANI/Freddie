@@ -23,6 +23,7 @@ struct LibrarySidebarView: View {
     @State private var folderErrorMessage: String?
     @State private var dropTarget: FolderDropTarget?
     @State private var paperUpdateErrorMessage: String?
+    @State private var isHoveringHome = false
 
     private var isPaperAppearance: Bool {
         displayAppearance == .paper
@@ -37,6 +38,8 @@ struct LibrarySidebarView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
+                homeNavigationRow
+
                 if papers.isEmpty && !grouping.hasFolders {
                     emptyLibraryState
                 } else {
@@ -567,6 +570,53 @@ struct LibrarySidebarView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
+    private var homeNavigationRow: some View {
+        let isSelected = selectedPaper == nil
+        #if os(macOS)
+        let cornerRadius: CGFloat = 8
+        #else
+        let cornerRadius: CGFloat = 12
+        #endif
+
+        return Button {
+            selectedPaperID = nil
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "house.fill" : "house")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .frame(width: 18, alignment: .center)
+
+                Text("Home", bundle: bundle)
+                    .font(.body.weight(isSelected ? .medium : .regular))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? Color.accentColor.opacity(0.16)
+                            : (isHoveringHome ? Color.primary.opacity(0.05) : .clear)
+                    )
+            }
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        #if os(macOS)
+        .onHover { isHoveringHome = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHoveringHome)
+        #endif
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     @ViewBuilder
     private var sidebarBackground: some View {
         if isPaperAppearance {
@@ -720,6 +770,7 @@ extension LibrarySidebarView: Equatable {
     nonisolated static func == (lhs: LibrarySidebarView, rhs: LibrarySidebarView) -> Bool {
         MainActor.assumeIsolated {
             lhs.selectedPaperID == rhs.selectedPaperID
+                && lhs.selectedPaper?.id == rhs.selectedPaper?.id
                 && lhs.selectedPaper === rhs.selectedPaper
                 && lhs.filter == rhs.filter
                 && lhs.papers.elementsEqual(rhs.papers, by: ===)

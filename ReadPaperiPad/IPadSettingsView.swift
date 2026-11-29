@@ -39,6 +39,8 @@ struct IPadSettingsView: View {
 
     @AppStorage("ReadPaper.Settings.SelectedTab")
     private var selectedTabRawValue = IPadSettingsTab.general.rawValue
+    @AppStorage(LaunchDestination.userDefaultsKey)
+    private var launchDestinationRawValue = LaunchDestination.defaultValue.rawValue
     @AppStorage(PDFDisplayAppearance.userDefaultsKey)
     private var pdfDisplayAppearanceRawValue = PDFDisplayAppearance.defaultValue.rawValue
     @AppStorage(PDFTranslationBatchPreference.userDefaultsKey)
@@ -267,6 +269,14 @@ struct IPadSettingsView: View {
                     ForEach(AppLocalization.supportedLanguages) { language in
                         Text(verbatim: language.displayName).tag(Optional(language.code))
                     }
+                }
+
+                Divider()
+                    .opacity(0.35)
+
+                settingsFormPicker(String(localized: "Open at Launch", bundle: bundle), selection: launchDestinationBinding) {
+                    Text("Home", bundle: bundle).tag(LaunchDestination.home)
+                    Text("Last Opened Paper", bundle: bundle).tag(LaunchDestination.lastOpenedPaper)
                 }
             }
 
@@ -1361,6 +1371,13 @@ struct IPadSettingsView: View {
         Binding(
             get: { LanguageManager.shared.languageOverride },
             set: { LanguageManager.shared.setLanguage($0) }
+        )
+    }
+
+    private var launchDestinationBinding: Binding<LaunchDestination> {
+        Binding(
+            get: { LaunchDestination.resolve(rawValue: launchDestinationRawValue) },
+            set: { launchDestinationRawValue = $0.rawValue }
         )
     }
 

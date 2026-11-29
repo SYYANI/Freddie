@@ -43,6 +43,11 @@ struct IPadReaderPaneView: View {
     @Binding var noteNavigationRequest: NoteNavigationRequest?
     let onToggleSidebar: () -> Void
     let onToggleInspector: () -> Void
+    var onSelectPaper: (UUID) -> Void = { _ in }
+    var onOpenWriting: (UUID) -> Void = { _ in }
+    var onCreateWriting: () -> Void = {}
+    var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
+    var onOpenSettings: () -> Void = {}
 
     @State private var outlineModel = DocumentOutlineModel()
     @State private var outlineNavigationRequest: NoteNavigationRequest?
@@ -185,17 +190,24 @@ struct IPadReaderPaneView: View {
                     translateMoreBanner
                 }
             } else {
-                ContentUnavailableView {
-                    Label {
-                        Text("No paper selected", bundle: bundle)
-                    } icon: {
-                        Image(systemName: "doc.text")
-                    }
+                HomeView(
+                    settings: settings,
+                    onSelectPaper: onSelectPaper,
+                    onOpenWriting: onOpenWriting,
+                    onCreateWriting: onCreateWriting,
+                    onOpenCitation: onOpenCitation,
+                    onOpenSettings: onOpenSettings
+                )
+                .overlay(alignment: .bottom) {
+                    translationActivityCapsule
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 20)
+                        .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                 }
             }
         }
         .background(Color(uiColor: .systemBackground))
-        .navigationTitle(paper?.title ?? String(localized: "Reader", bundle: bundle))
+        .navigationTitle(paper?.title ?? String(localized: "Home", bundle: bundle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             readerToolbar

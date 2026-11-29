@@ -93,6 +93,7 @@
 		35FD2A484B247D1692153CE6 /* SelectionAssistantModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E401FF2A9FE72D5AEAC5FA2 /* SelectionAssistantModels.swift */; };
 		3754CE772885D63349E1F4B0 /* LearningEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F2CC74CD7011B482AFAAC9 /* LearningEvent.swift */; };
 		37809930846AEB8996A1C18C /* IPadSidebarContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD577EC79DA6598B550F776 /* IPadSidebarContainer.swift */; };
+		37E0A17C6E4B6B2B7FDD33CA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2321536097E3CE6F65F903E2 /* HomeView.swift */; };
 		395768B2108B4E3177134C02 /* HTMLReaderPageScriptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE13574FD1F428871B141FE5 /* HTMLReaderPageScriptTests.swift */; };
 		39BDFACE0145666CF83BBDA3 /* NoteAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 873608C4E855A8AC35CB5ABB /* NoteAnchor.swift */; };
 		3B401C6143910F00A885716E /* WritingMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216465BE909F9B2E6D7826D9 /* WritingMarkdown.swift */; };
@@ -115,6 +116,7 @@
 		448D6280997A74EA82B3AD44 /* Temml-Local.css in Resources */ = {isa = PBXBuildFile; fileRef = 7F787DE989F5CB5CD72645D5 /* Temml-Local.css */; };
 		463D437C31CB91113CC202D7 /* WritingMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216465BE909F9B2E6D7826D9 /* WritingMarkdown.swift */; };
 		467D24CB8A28A2FC5878C32E /* WritingEchoStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBCA0B7D7F95FE57FF9CF1A8 /* WritingEchoStrip.swift */; };
+		46B1E68F486B8FE6959466FD /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2321536097E3CE6F65F903E2 /* HomeView.swift */; };
 		46F3B4A063FD01E572CDF924 /* AbstractTranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CA9993DFAA34B89EBCF9A67 /* AbstractTranslationService.swift */; };
 		472EB6D1FB3D768A671315EB /* HTMLLocalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C595FD3B238BDE04DC6FA3CB /* HTMLLocalizer.swift */; };
 		48D5A00B8592D17446F4EC97 /* PDFReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BC5E9153D7B4D74DDE3965B /* PDFReaderView.swift */; };
@@ -163,6 +165,7 @@
 		632C3E7456A9006BEAF14F99 /* PaperFolderServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0BD93D8048897A69AC431C /* PaperFolderServiceTests.swift */; };
 		6374E9F2B42068C642FF9B7E /* PDFTranslationDebugExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9572A1EC97FD75A3BA216BB0 /* PDFTranslationDebugExporter.swift */; };
 		63B66291FC21F07AAEDD7B8C /* ArxivClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE04037B749D64F46B8231B /* ArxivClient.swift */; };
+		64548C22EF949B82DB157954 /* HomeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F2E51662D2631851C183D4 /* HomeFeed.swift */; };
 		648D02FA898ADFDC1B03F09C /* ReadPaperGlassEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED8B27C8AA13F4C3442707C /* ReadPaperGlassEffect.swift */; };
 		675254D975DF75A19D4316E9 /* PDFSidenoteRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63526C79633F1554AAF8C0C /* PDFSidenoteRail.swift */; };
 		68276F37DC0F83B2129BFBB5 /* ReadingStateStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F4A5AE575B4BE0C4DE3E4A /* ReadingStateStoreTests.swift */; };
@@ -258,6 +261,7 @@
 		AC598DEC7274451BCBB728F8 /* Temml.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 98530D516D1FAB4EBDE7C5FE /* Temml.woff2 */; };
 		AD56CF457AFE48C229B0695A /* BabelDocKit in Frameworks */ = {isa = PBXBuildFile; productRef = 64D71AA1E9FC3CB00F43C27C /* BabelDocKit */; };
 		AEFA46CB3EDA474EAC3E7BEB /* BrowserClipperServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7562BF2A4DB240D48D5B444 /* BrowserClipperServer.swift */; };
+		AF8C0B130598F2E85802EB25 /* HomeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F2E51662D2631851C183D4 /* HomeFeed.swift */; };
 		B016E4B2B77CBAA9590D5553 /* ReadPaperiPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5C1CDD81DA5A5B076ABDFC /* ReadPaperiPadApp.swift */; };
 		B0CCC7F117E14A4307D15187 /* LLMRouteResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB7EF5837E7DBA280C8E44E /* LLMRouteResolverTests.swift */; };
 		B1925AEF14260ABC99D10447 /* PaperCitation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C955419205E9AA3000EE0F6 /* PaperCitation.swift */; };
@@ -362,7 +366,9 @@
 		ECF6CCA96EA2EBD5038CE86B /* PDFTextLayerInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B992F213E8A0F8332B08D00C /* PDFTextLayerInspector.swift */; };
 		ED379DDE30FD1B20A5C6149D /* PDFEchoMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6CAFE93366C7DC9CB602F7 /* PDFEchoMarks.swift */; };
 		EDC74DFF3F1F12EFED1038D1 /* PaperDigestExportPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A5CE9583FC6BBC3FBA18158 /* PaperDigestExportPolicy.swift */; };
+		EF9B0EA81D1CE0D163D5DF03 /* HomeFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6CABC2E57D76886B2F11D7 /* HomeFeedTests.swift */; };
 		EFBF8D2475031747FA7B19ED /* AcademicTranslationPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090DCC03975706C4B2B4CB9F /* AcademicTranslationPrompt.swift */; };
+		F0A1FB64CE2A3BDC7AE6722E /* HomeFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6CABC2E57D76886B2F11D7 /* HomeFeedTests.swift */; };
 		F0BCD5F50424684B7BA3CF39 /* LearningEventLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D3BA4FB7DBC3514E48CDE90 /* LearningEventLog.swift */; };
 		F0FF47D64E0F642E5FFFC99C /* TranslationOutputValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03623B2956A4F03C4093D42A /* TranslationOutputValidatorTests.swift */; };
 		F12D794F99C2B57CA00C59AD /* IPadReaderToolbarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9B3765E2E49EB6C22B1469 /* IPadReaderToolbarControls.swift */; };
@@ -445,6 +451,7 @@
 		20565DE8852B9CB834E7BCDC /* LanguageManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageManagerTests.swift; sourceTree = "<group>"; };
 		20B58AAACAE2593A8032C5F8 /* StableHorizontalPDFSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StableHorizontalPDFSplitView.swift; sourceTree = "<group>"; };
 		216465BE909F9B2E6D7826D9 /* WritingMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingMarkdown.swift; sourceTree = "<group>"; };
+		2321536097E3CE6F65F903E2 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		2382BA70F8C30981EEDE5A27 /* WritingTextSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingTextSystem.swift; sourceTree = "<group>"; };
 		241BC82AE12D75C8F0E5E622 /* ReadingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingState.swift; sourceTree = "<group>"; };
 		2A71EA857F167326A20E22DC /* LLMProviderProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMProviderProfile.swift; sourceTree = "<group>"; };
@@ -519,6 +526,7 @@
 		785C6D14338CA3CC18D0C62D /* SwiftStreamingMarkdown */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SwiftStreamingMarkdown; path = ../SwiftStreamingMarkdown; sourceTree = SOURCE_ROOT; };
 		78A4FD40176F3BF293CF2AD5 /* LLMModelProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMModelProfile.swift; sourceTree = "<group>"; };
 		79CD74CCF877302D3AAEBA5A /* LearningEcho.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningEcho.swift; sourceTree = "<group>"; };
+		79F2E51662D2631851C183D4 /* HomeFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFeed.swift; sourceTree = "<group>"; };
 		79F764730530AC64846F716F /* SelectionAssistantOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionAssistantOverlay.swift; sourceTree = "<group>"; };
 		7A1A54EA9615BD540EC31151 /* ExportFilenameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportFilenameTests.swift; sourceTree = "<group>"; };
 		7AF6D836B623D85E6AE3073E /* PaperItemType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperItemType.swift; sourceTree = "<group>"; };
@@ -587,6 +595,7 @@
 		AC7181741225CA651CB8C9BB /* LibrarySyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySyncSettingsView.swift; sourceTree = "<group>"; };
 		AC93E8D9F0A4BAC6F2F383D3 /* SettingsGeneralStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGeneralStatusTests.swift; sourceTree = "<group>"; };
 		AD54166C3B9FFEEFD9687592 /* PaperLinkRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperLinkRouter.swift; sourceTree = "<group>"; };
+		AD6CABC2E57D76886B2F11D7 /* HomeFeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFeedTests.swift; sourceTree = "<group>"; };
 		AE9B3765E2E49EB6C22B1469 /* IPadReaderToolbarControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReaderToolbarControls.swift; sourceTree = "<group>"; };
 		AE9DBB2B3733C0D38087F936 /* PDFSidenoteLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSidenoteLayout.swift; sourceTree = "<group>"; };
 		AF5D16819BA1FFE146E10C3E /* babeldoc-readpaper-helper */ = {isa = PBXFileReference; includeInIndex = 0; path = "babeldoc-readpaper-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -727,6 +736,7 @@
 				CEE226283E8433A4B2395468 /* DualPDFPageIndexSync.swift */,
 				30E0601F47BCF589834B2511 /* ExportFilename.swift */,
 				1451FFF74A97B956BEB980F1 /* Hashing.swift */,
+				79F2E51662D2631851C183D4 /* HomeFeed.swift */,
 				C595FD3B238BDE04DC6FA3CB /* HTMLLocalizer.swift */,
 				F1EEC0F670DD00EED541BC17 /* HTMLPDFExporter.swift */,
 				F27116EE49A3703136DE1E0C /* HTMLRegionVisibility.swift */,
@@ -821,6 +831,7 @@
 				E0F1DEEFF5B77D9A4472738A /* ContentView.swift */,
 				885D87CD0EF660C9DC1DA8F6 /* DocumentFindBar.swift */,
 				F8F03960C7E3D25B16DA8241 /* EchoFanLayer.swift */,
+				2321536097E3CE6F65F903E2 /* HomeView.swift */,
 				A341997E2B8967C57C090A11 /* HTMLRegionEditBar.swift */,
 				3E5B1B3F81B9307F629924D1 /* InspectorPaneView.swift */,
 				F3492C3574BF05A8AE9DB34D /* InspectorSupport.swift */,
@@ -928,6 +939,7 @@
 				3BD4C1AB2A3BFBB3E7D33C04 /* DocumentOutlineTests.swift */,
 				FC693E6A614F0196A8006A9A /* DocumentTextSearchTests.swift */,
 				7A1A54EA9615BD540EC31151 /* ExportFilenameTests.swift */,
+				AD6CABC2E57D76886B2F11D7 /* HomeFeedTests.swift */,
 				12D0D021D11F5C98A60484A3 /* HTMLLocalizerTests.swift */,
 				BF20A43AD2631C8CF1C97F64 /* HTMLPDFExporterTests.swift */,
 				FE13574FD1F428871B141FE5 /* HTMLReaderPageScriptTests.swift */,
@@ -1390,6 +1402,7 @@
 				F5088F5EB06AB0D5FA9471CB /* HTMLRegionVisibilityTests.swift in Sources */,
 				345C916442C70E7AAE039BAB /* HTMLTeXRenderingTests.swift in Sources */,
 				F72717940014D21DF24FC04D /* HTMLTranslationPipelineTests.swift in Sources */,
+				EF9B0EA81D1CE0D163D5DF03 /* HomeFeedTests.swift in Sources */,
 				2BB02EE3F30D1B784E18E76D /* LLMConfigurationBootstrapperTests.swift in Sources */,
 				8F21B0920FE94C544A660F41 /* LLMProviderValidationUseCaseTests.swift in Sources */,
 				B0CCC7F117E14A4307D15187 /* LLMRouteResolverTests.swift in Sources */,
@@ -1475,6 +1488,8 @@
 				09439D04ECF2FC4342F3A7B5 /* HTMLTeXRendering.swift in Sources */,
 				C2E48FDCC25C42B611792023 /* HTMLTranslationPipeline.swift in Sources */,
 				DCBFAAF65BDE5B8A639E9F33 /* Hashing.swift in Sources */,
+				AF8C0B130598F2E85802EB25 /* HomeFeed.swift in Sources */,
+				46B1E68F486B8FE6959466FD /* HomeView.swift in Sources */,
 				A721A5EFE0B407913D75D170 /* IPadAddPaperView.swift in Sources */,
 				54876BAC692A5979616C95F4 /* IPadContentView.swift in Sources */,
 				E7542A5BAFC829257053498A /* IPadInspectorPaneView.swift in Sources */,
@@ -1625,6 +1640,8 @@
 				FF97906BA2B6671F1F482062 /* HTMLTeXRendering.swift in Sources */,
 				03CDFDC549AB8AA1570B20E1 /* HTMLTranslationPipeline.swift in Sources */,
 				4481CA0D6E0C7EFF39813F45 /* Hashing.swift in Sources */,
+				64548C22EF949B82DB157954 /* HomeFeed.swift in Sources */,
+				37E0A17C6E4B6B2B7FDD33CA /* HomeView.swift in Sources */,
 				9D510D11538034D33917BE21 /* InProcessBabelDocRunner.swift in Sources */,
 				8169A4E5294B7188BC29D67C /* InspectorPaneView.swift in Sources */,
 				D6ACD62AAE1A362448DF9063 /* InspectorSupport.swift in Sources */,
@@ -1738,6 +1755,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0A1FB64CE2A3BDC7AE6722E /* HomeFeedTests.swift in Sources */,
 				6316A2A477A15A19E2CDE704 /* IPadDigestExportConfigurationTests.swift in Sources */,
 				6DD24223EB02A3B7E853BFAD /* IPadInspectorParityTests.swift in Sources */,
 				9AC17F8594A0CEEF2955756E /* IPadPDFLayoutTests.swift in Sources */,
@@ -1823,7 +1841,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 204;
+				CURRENT_PROJECT_VERSION = 205;
 				DEVELOPMENT_LANGUAGE = en;
 				ENABLE_TESTABILITY = NO;
 				INFOPLIST_FILE = ReadPaper/Info.plist;
@@ -1834,7 +1852,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.16;
+				MARKETING_VERSION = 1.1.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yiyan.ReadPaper;
 				PRODUCT_MODULE_NAME = ReadPaper;
 				PRODUCT_NAME = Freddie;
@@ -1990,7 +2008,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 204;
+				CURRENT_PROJECT_VERSION = 205;
 				DEVELOPMENT_LANGUAGE = en;
 				DEVELOPMENT_TEAM = 3VM5RUH8V5;
 				ENABLE_TESTABILITY = YES;
@@ -2000,7 +2018,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.16;
+				MARKETING_VERSION = 1.1.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yiyan.ReadPaper.iPad;
 				PRODUCT_MODULE_NAME = ReadPaperiPad;
 				PRODUCT_NAME = Freddie;
@@ -2043,7 +2061,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 204;
+				CURRENT_PROJECT_VERSION = 205;
 				DEVELOPMENT_LANGUAGE = en;
 				DEVELOPMENT_TEAM = 3VM5RUH8V5;
 				ENABLE_TESTABILITY = YES;
@@ -2053,7 +2071,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.16;
+				MARKETING_VERSION = 1.1.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yiyan.ReadPaper.iPad;
 				PRODUCT_MODULE_NAME = ReadPaperiPad;
 				PRODUCT_NAME = Freddie;
@@ -2074,7 +2092,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 204;
+				CURRENT_PROJECT_VERSION = 205;
 				DEVELOPMENT_LANGUAGE = en;
 				ENABLE_TESTABILITY = YES;
 				INFOPLIST_FILE = ReadPaper/Info.plist;
@@ -2085,7 +2103,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.16;
+				MARKETING_VERSION = 1.1.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yiyan.ReadPaper;
 				PRODUCT_MODULE_NAME = ReadPaper;
 				PRODUCT_NAME = Freddie;

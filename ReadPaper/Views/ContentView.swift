@@ -49,6 +49,7 @@ struct ContentView: View {
     @State private var htmlTranslatedPaperIDs: Set<UUID> = []
     @State private var writingErrorMessage: String?
     @State private var citationErrorMessage: String?
+    @State private var didRestoreInitialSelection = false
     /// Identifies this window to `PaperLinkRouter`.
     @State private var linkRouterWindowID = UUID()
 
@@ -93,10 +94,8 @@ struct ContentView: View {
 
     /// A linear search over the library: views read it once per update and pass it on.
     private var selectedPaper: Paper? {
-        if let selectedPaperID, let paper = papers.first(where: { $0.id == selectedPaperID }) {
-            return paper
-        }
-        return papers.first
+        guard let selectedPaperID else { return nil }
+        return papers.first { $0.id == selectedPaperID }
     }
 
     private var isInspectorCollapsed: Bool {
@@ -114,6 +113,7 @@ struct ContentView: View {
         Binding(
             get: { isInspectorCollapsed },
             set: { newValue, transaction in
+                guard selectedPaper != nil else { return }
                 updateInspectorCollapsed(newValue, transaction: transaction)
             }
         )
@@ -123,6 +123,7 @@ struct ContentView: View {
         Binding(
             get: { !isInspectorCollapsed },
             set: { newValue, transaction in
+                guard selectedPaper != nil else { return }
                 updateInspectorCollapsed(!newValue, transaction: transaction)
             }
         )
@@ -225,6 +226,9 @@ struct ContentView: View {
             onArxivLinkActivated: handleArxivLinkActivation,
             onRevealCitation: revealCitation,
             onOpenCitation: openCitation,
+            onSelectPaper: { selectedPaperID = $0 },
+            onOpenWriting: openWritingFromHome,
+            onCreateWriting: { createWriting() },
             isLibraryEmpty: papers.isEmpty,
             onAddPaper: { isAddingPaper = true }
         )
@@ -274,7 +278,7 @@ struct ContentView: View {
                 sidebarColumn(itemTypes: itemTypes, selectedPaper: paper)
             } detail: {
                 readerColumn(paper: paper, notes: paperNotes)
-                    .inspector(isPresented: inspectorPresentedBinding) {
+                    .inspector(isPresented: paper == nil ? .constant(false) : inspectorPresentedBinding) {
                         inspectorColumn(isCollapsed: false, itemTypes: itemTypes, paper: paper, notes: paperNotes)
                             .inspectorColumnWidth(
                                 min: InspectorColumnMetrics.minWidth,
@@ -284,16 +288,17 @@ struct ContentView: View {
                     }
             }
         } else {
+            let effectiveInspectorCollapsed = paper == nil || isInspectorCollapsed
             NavigationSplitView {
                 sidebarColumn(itemTypes: itemTypes, selectedPaper: paper)
             } content: {
                 readerColumn(paper: paper, notes: paperNotes)
             } detail: {
-                inspectorColumn(isCollapsed: isInspectorCollapsed, itemTypes: itemTypes, paper: paper, notes: paperNotes)
+                inspectorColumn(isCollapsed: effectiveInspectorCollapsed, itemTypes: itemTypes, paper: paper, notes: paperNotes)
                     .navigationSplitViewColumnWidth(
-                        min: isInspectorCollapsed ? 0 : InspectorColumnMetrics.minWidth,
-                        ideal: isInspectorCollapsed ? 0 : InspectorColumnMetrics.idealWidth,
-                        max: isInspectorCollapsed ? 0 : InspectorColumnMetrics.maxWidth
+                        min: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.minWidth,
+                        ideal: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.idealWidth,
+                        max: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.maxWidth
                     )
             }
         }
@@ -325,6 +330,10 @@ struct ContentView: View {
             isTargeted: $isPDFDropTargeted,
             isImporting: isImportingDroppedPDFs,
             perform: importDroppedPDFs
+        )
+        .focusedSceneValue(
+            \.goHomeAction,
+            selectedPaperID != nil ? GoHomeAction { selectedPaperID = nil } : nil
         )
         .focusedSceneValue(\.newWritingAction, NewWritingAction { createWriting() })
         .alert(String(localized: "Unable to Update Writing", bundle: bundle), isPresented: Binding(
@@ -445,7 +454,10 @@ struct ContentView: View {
             PaperLinkRouter.shared.unregister(windowID: linkRouterWindowID)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            persistSelectedPaperIDIfNeeded(selectedPaperID)
+            let availableSet = Set(papers.map(\.id))
+            let savedID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
+            let persistedID = selectedPaperID ?? savedID.flatMap { availableSet.contains($0) ? $0 : nil }
+            persistSelectedPaperIDIfNeeded(persistedID)
         }
         .onAppear {
             PaperLinkRouter.shared.openMainWindow = { [openWindow] in
@@ -453,10 +465,16 @@ struct ContentView: View {
             }
             WritingLibrary.shared.loadIfNeeded()
             let restoredSettings = ensureSettings()
-            restoreSelection(preferredPaperID: PaperSelectionStore.savedPaperID(
-                settingsPaperID: restoredSettings?.lastOpenedPaperID
-            ))
-            PaperSelectionStore.saveSelection(selectedPaperID)
+            if !didRestoreInitialSelection {
+                didRestoreInitialSelection = true
+                if selectedPaperID == nil, PaperLinkRouter.shared.delivery == nil {
+                    restoreInitialSelection(
+                        preferredPaperID: PaperSelectionStore.savedPaperID(
+                            settingsPaperID: restoredSettings?.lastOpenedPaperID
+                        )
+                    )
+                }
+            }
         }
         .onChange(of: papers.map(\.id)) { _, _ in
             syncSelectionWithAvailablePapers()
@@ -475,7 +493,9 @@ struct ContentView: View {
                 noteNavigationRequest = nil
             }
             sidenoteFocusRequest = nil
-            PaperSelectionStore.saveSelection(newValue)
+            if let newValue {
+                PaperSelectionStore.saveSelection(newValue)
+            }
         }
     }
 
@@ -494,11 +514,18 @@ struct ContentView: View {
     }
 
     private func deletePaper(_ paper: Paper) {
-        let nextSelection = nextSelectionAfterDeletingPaper(withID: paper.id)
+        let wasSelected = selectedPaperID == paper.id
+        let nextSelection = wasSelected
+            ? nextSelectionAfterDeletingPaper(withID: paper.id)
+            : selectedPaperID
+        let savedPaperID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
 
         do {
             try PaperDeletionService().delete(paper, modelContext: modelContext)
             selectedPaperID = nextSelection
+            if savedPaperID == paper.id {
+                PaperSelectionStore.saveSelection(nextSelection)
+            }
             paperPendingDeletion = nil
         } catch {
             paperPendingDeletion = nil
@@ -536,23 +563,47 @@ struct ContentView: View {
         return remainingPaperIDs[nextIndex]
     }
 
-    private func restoreSelection(preferredPaperID: UUID?) {
-        selectedPaperID = PaperSelectionStore.resolvedSelection(
-            currentPaperID: nil,
-            savedPaperID: preferredPaperID,
-            availablePaperIDs: papers.map(\.id)
+    private func restoreInitialSelection(preferredPaperID: UUID?) {
+        let availablePaperIDs = papers.map(\.id)
+        if let preferredPaperID, !availablePaperIDs.contains(preferredPaperID) {
+            PaperSelectionStore.saveSelection(nil)
+        }
+        let launchDestination = LaunchDestination.resolve(
+            rawValue: UserDefaults.standard.string(forKey: LaunchDestination.userDefaultsKey)
         )
+        selectedPaperID = PaperSelectionStore.initialSelection(
+            launchDestination: launchDestination,
+            savedPaperID: preferredPaperID,
+            availablePaperIDs: availablePaperIDs
+        )
+        if let selectedPaperID {
+            PaperSelectionStore.saveSelection(selectedPaperID)
+        }
     }
 
     private func syncSelectionWithAvailablePapers() {
-        let resolvedSelection = PaperSelectionStore.resolvedSelection(
-            currentPaperID: selectedPaperID,
-            savedPaperID: PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID),
-            availablePaperIDs: papers.map(\.id)
-        )
+        let availablePaperIDs = papers.map(\.id)
+        let availableSet = Set(availablePaperIDs)
+        let savedPaperID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
 
-        guard resolvedSelection != selectedPaperID else { return }
+        if let savedPaperID, !availableSet.contains(savedPaperID) {
+            let replacement = selectedPaperID.flatMap { availableSet.contains($0) ? $0 : nil }
+            PaperSelectionStore.saveSelection(replacement)
+        }
+
+        guard let currentID = selectedPaperID, !availableSet.contains(currentID) else {
+            return
+        }
+
+        let resolvedSelection = PaperSelectionStore.resolvedSelection(
+            currentPaperID: nil,
+            savedPaperID: PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID),
+            availablePaperIDs: availablePaperIDs
+        )
         selectedPaperID = resolvedSelection
+        if resolvedSelection == nil {
+            PaperSelectionStore.saveSelection(nil)
+        }
     }
 
     /// The selection is saved in `PaperSelectionStore` as it changes; the settings field is
@@ -715,6 +766,14 @@ struct ContentView: View {
     private func openWriting(_ id: UUID) {
         WritingLibrary.shared.selectWriting(id)
         showWritingPane()
+    }
+
+    /// On Home the inspector steps aside, so writings open directly in the writing window.
+    private func openWritingFromHome(_ id: UUID) {
+        WritingDocumentCenter.shared.saveAll()
+        WritingLibrary.shared.selectWriting(id)
+        WritingWindowState.shared.focusEditorWhenShown()
+        openWindow(id: WritingWindowScene.id)
     }
 
     /// Opens the writing that cites a passage marked in the reader, at the citation.

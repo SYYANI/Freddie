@@ -142,6 +142,7 @@ private struct SettingsForm: View {
     let models: [LLMModelProfile]
 
     @AppStorage(TranslationSetupNavigation.selectedTabKey) private var selectedTabRawValue = SettingsTab.general.rawValue
+    @AppStorage(LaunchDestination.userDefaultsKey) private var launchDestinationRawValue = LaunchDestination.defaultValue.rawValue
     @AppStorage(TranslationSetupNavigation.didDismissGettingStartedKey) private var didDismissGettingStarted = false
     @AppStorage(TranslationSetupNavigation.modelToRevealKey) private var modelToRevealRawValue = ""
     @AppStorage(BabelDocInstallSource.userDefaultsKey) private var babelDocInstallSourceRawValue = BabelDocInstallSource.official.rawValue
@@ -376,6 +377,13 @@ private struct SettingsForm: View {
         Binding(
             get: { LanguageManager.shared.languageOverride },
             set: { LanguageManager.shared.setLanguage($0) }
+        )
+    }
+
+    private var launchDestinationBinding: Binding<LaunchDestination> {
+        Binding(
+            get: { LaunchDestination.resolve(rawValue: launchDestinationRawValue) },
+            set: { launchDestinationRawValue = $0.rawValue }
         )
     }
 
@@ -625,6 +633,12 @@ private struct SettingsForm: View {
                         ForEach(AppLocalization.supportedLanguages) { option in
                             Text(verbatim: option.displayName).tag(Optional(option.code))
                         }
+                    }
+                    .pickerStyle(.menu)
+
+                    Picker(String(localized: "Open at Launch", bundle: bundle), selection: launchDestinationBinding) {
+                        Text("Home", bundle: bundle).tag(LaunchDestination.home)
+                        Text("Last Opened Paper", bundle: bundle).tag(LaunchDestination.lastOpenedPaper)
                     }
                     .pickerStyle(.menu)
                 }

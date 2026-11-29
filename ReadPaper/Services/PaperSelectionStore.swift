@@ -1,5 +1,19 @@
 import Foundation
 
+enum LaunchDestination: String, CaseIterable, Identifiable, Sendable {
+    case home
+    case lastOpenedPaper
+
+    var id: String { rawValue }
+
+    static let userDefaultsKey = "ReadPaper.General.LaunchDestination"
+    static let defaultValue: LaunchDestination = .home
+
+    static func resolve(rawValue: String?) -> LaunchDestination {
+        rawValue.flatMap(LaunchDestination.init(rawValue:)) ?? .home
+    }
+}
+
 struct PaperSelectionStore {
     /// The paper the main window reopens at launch, saved on every selection change. Neither
     /// the SwiftData store nor the standard defaults are cheap to write that often: saving the
@@ -23,6 +37,23 @@ struct PaperSelectionStore {
 
     static func saveSelection(_ paperID: UUID?, in defaults: UserDefaults = windowStateDefaults) {
         defaults.set(paperID?.uuidString ?? "", forKey: lastOpenedPaperIDKey)
+    }
+
+    static func initialSelection(
+        launchDestination: LaunchDestination,
+        savedPaperID: UUID?,
+        availablePaperIDs: [UUID]
+    ) -> UUID? {
+        switch launchDestination {
+        case .home:
+            return nil
+        case .lastOpenedPaper:
+            return resolvedSelection(
+                currentPaperID: nil,
+                savedPaperID: savedPaperID,
+                availablePaperIDs: availablePaperIDs
+            )
+        }
     }
 
     static func resolvedSelection(

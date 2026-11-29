@@ -50,6 +50,7 @@ struct ReadPaperApp: App {
         .modelContainer(sharedModelContainer)
         .commands {
             AboutFreddieCommands()
+            NavigationCommands()
             LibraryFolderCommands()
             WritingCommands()
         }
@@ -121,6 +122,20 @@ private struct AboutFreddieCommands: Commands {
             Button(String(localized: "About Freddie", bundle: LanguageManager.shared.bundle)) {
                 openWindow(id: Self.windowID)
             }
+        }
+    }
+}
+
+private struct NavigationCommands: Commands {
+    @FocusedValue(\.goHomeAction) private var goHomeAction
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button(String(localized: "Go to Home", bundle: LanguageManager.shared.bundle)) {
+                goHomeAction?.perform()
+            }
+            .keyboardShortcut("h", modifiers: [.command, .shift])
+            .disabled(goHomeAction == nil)
         }
     }
 }

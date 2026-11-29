@@ -127,6 +127,9 @@ struct ReaderPaneView: View {
     var onRevealCitation: (WritingCitationMark) -> Void = { _ in }
     /// Opens a passage of any paper, for learning records that point outside this one.
     var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
+    var onSelectPaper: (UUID) -> Void = { _ in }
+    var onOpenWriting: (UUID) -> Void = { _ in }
+    var onCreateWriting: () -> Void = {}
     var writingLibrary: WritingLibrary = .shared
     /// Whether the library has no papers yet, for the empty reader's call to action.
     var isLibraryEmpty = false
@@ -467,7 +470,7 @@ struct ReaderPaneView: View {
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
-                    if needsTranslationSetup, !didHandleTranslationSetupNotice {
+                    if paper != nil, needsTranslationSetup, !didHandleTranslationSetupNotice {
                         translationSetupNotice
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -824,7 +827,7 @@ struct ReaderPaneView: View {
 
             // A running translation shows in the floating activity capsule; this row
             // keeps what is left afterwards and needs attention, such as errors.
-            if !isWorking, statusMessage != nil {
+            if paper != nil, !isWorking, statusMessage != nil {
                 statusRow
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -836,7 +839,7 @@ struct ReaderPaneView: View {
             GeometryReader { geometry in
                 let width = min(300.0, max(240.0, geometry.size.width - 100))
                 content
-                    .padding(.leading, outlineModel.isPresented && outlineModel.isPinned ? width + 16 : 0)
+                    .padding(.leading, paper != nil && outlineModel.isPresented && outlineModel.isPinned ? width + 16 : 0)
                     .overlay(alignment: .topLeading) {
                         if outlineModel.isPresented, paper != nil {
                             DocumentOutlinePanel(
@@ -857,7 +860,7 @@ struct ReaderPaneView: View {
                     }
             }
 
-            if isNearTranslationEdge && !isWorking {
+            if paper != nil, isNearTranslationEdge && !isWorking {
                 translateMoreBanner
                 Divider()
             }
@@ -2130,7 +2133,14 @@ struct ReaderPaneView: View {
         ZStack(alignment: .bottom) {
             Group {
                 if paper == nil {
-                    emptyReaderState
+                    HomeView(
+                        settings: settings,
+                        writingLibrary: writingLibrary,
+                        onSelectPaper: onSelectPaper,
+                        onOpenWriting: onOpenWriting,
+                        onCreateWriting: onCreateWriting,
+                        onOpenCitation: onOpenCitation
+                    )
                 } else {
                     switch readerMode {
                     case .html:
@@ -3657,35 +3667,6 @@ struct ReaderPaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-    }
-
-    /// With no paper open, the reader is the way into the library: one action, like
-    /// Zotero's empty library, instead of a tour of features.
-    private var emptyReaderState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: isLibraryEmpty ? "doc.badge.plus" : "doc.text")
-                .font(.system(size: 40, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-
-            Text(isLibraryEmpty ? "Add Your First Paper" : "No Paper Selected", bundle: bundle)
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
-
-            Button {
-                onAddPaper()
-            } label: {
-                Label(String(localized: "Add Paper", bundle: bundle), systemImage: "plus")
-                    .padding(.horizontal, 4)
-            }
-            .readPaperGlassButtonStyle(prominent: isLibraryEmpty)
-            .controlSize(.large)
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: 360)
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .background(ReadPaperAppearanceSurface(role: .reader))
     }
 
     private func readerLabel(_ value: String) -> some View {
