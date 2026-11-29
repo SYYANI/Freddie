@@ -200,6 +200,7 @@ struct ReaderPaneView: View {
     @State private var selectionRecallPaperTitles: [UUID: String] = [:]
     @State private var selectionRecallTask: Task<Void, Never>?
     @State private var openQuestionNotice: LearningOpenQuestionNotice?
+    @State private var homeImport = HomeImportModel()
     @State private var isOpenQuestionListPresented = false
     @State private var htmlSelectionHighlightResetToken = 0
     @State private var htmlNativeSelectionClearToken = 0
@@ -484,6 +485,14 @@ struct ReaderPaneView: View {
                         openQuestionNoticeView(openQuestionNotice)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
+                    if let homeImportNotice {
+                        HomeImportNoticeView(
+                            notice: homeImportNotice,
+                            onOpenPaper: onSelectPaper,
+                            onDismiss: { homeImport.dismissNotice() }
+                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                     if let copyToastMessage {
                         copyToast(message: copyToastMessage)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -496,6 +505,7 @@ struct ReaderPaneView: View {
                 .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
             }
             .animation(.easeOut(duration: 0.18), value: copyToastMessage != nil)
+            .animation(.easeOut(duration: 0.2), value: homeImportNotice)
             .animation(.easeOut(duration: 0.2), value: needsTranslationSetup && !didHandleTranslationSetupNotice)
             .task(id: TranslationSetupCheck(settings: settings)) {
                 refreshTranslationSetupNeed()
@@ -2152,6 +2162,7 @@ struct ReaderPaneView: View {
                     HomeView(
                         settings: settings,
                         writingLibrary: writingLibrary,
+                        importModel: homeImport,
                         onSelectPaper: onSelectPaper,
                         onContinueTranslation: { paperID in
                             translationContinuationPaperID = paperID
@@ -3924,6 +3935,15 @@ struct ReaderPaneView: View {
     }
 
     /// Questions the reader left open in this paper, offered once when it is opened again.
+    /// A finished Home import, unless the reader is already on Home or on the added paper.
+    private var homeImportNotice: HomeImportModel.Notice? {
+        guard let paper, let notice = homeImport.notice else { return nil }
+        if case .added(let paperID, _) = notice, paperID == paper.id {
+            return nil
+        }
+        return notice
+    }
+
     private func refreshOpenQuestionNotice() {
         isOpenQuestionListPresented = false
         openQuestionNotice = nil

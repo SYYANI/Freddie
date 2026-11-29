@@ -80,6 +80,8 @@ struct HomeView: View {
 
     var settings: AppSettings?
     var writingLibrary: WritingLibrary = .shared
+    /// Owned by the reader pane so an import outlives Home leaving the screen.
+    var importModel: HomeImportModel
     var onSelectPaper: (UUID) -> Void
     var onContinueTranslation: (UUID) -> Void = { _ in }
     var onOpenWriting: (UUID) -> Void
@@ -90,11 +92,6 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var isOmnibarFocused: Bool
     @State private var includeArxivHTML = false
-    @State private var isImporting = false
-    @State private var arxivImportProgress: ArxivImportProgress?
-    @State private var webPageImportProgress: WebPageImportProgress?
-    @State private var importErrorMessage: String?
-    @State private var importTask: Task<Void, Never>?
     #if os(iOS)
     @State private var isPickingPDF = false
     #endif
@@ -107,6 +104,10 @@ struct HomeView: View {
 
     private var isPaperAppearance: Bool {
         displayAppearance == .paper
+    }
+
+    private var isImporting: Bool {
+        importModel.isImporting
     }
 
     private var displayLocale: Locale {
@@ -172,14 +173,14 @@ struct HomeView: View {
         }
         .onAppear {
             writingLibrary.loadIfNeeded()
+            importModel.homeDidAppear()
         }
         .onDisappear {
-            importTask?.cancel()
-            importTask = nil
+            importModel.homeDidDisappear()
         }
         .onChange(of: query) { _, _ in
-            if importErrorMessage != nil {
-                importErrorMessage = nil
+            if importModel.errorMessage != nil {
+                importModel.errorMessage = nil
             }
         }
         .task(id: TranslationSetupCheckKey(settings: settings, didDismiss: didDismissSetupNotice)) {
@@ -206,7 +207,7 @@ struct HomeView: View {
                     importLocalPDF(url)
                 }
             case .failure(let error):
-                importErrorMessage = error.localizedDescription
+                importModel.errorMessage = error.localizedDescription
             }
         }
         #endif
@@ -253,7 +254,7 @@ struct HomeView: View {
                 if !query.isEmpty && !isImporting {
                     Button {
                         query = ""
-                        importErrorMessage = nil
+                        importModel.errorMessage = nil
                     } label: {
                         Label(String(localized: "Clear Search", bundle: bundle), systemImage: "xmark.circle.fill")
                             .labelStyle(.iconOnly)
@@ -272,14 +273,14 @@ struct HomeView: View {
             .readPaperFieldWell(isFocused: isOmnibarFocused)
 
             if isImporting {
-                if let arxivImportProgress {
+                if let arxivImportProgress = importModel.arxivProgress {
                     importProgressCard(
                         stepLabel: arxivImportProgress.stepLabel,
                         fractionCompleted: arxivImportProgress.fractionCompleted,
                         title: arxivImportProgress.title,
                         detail: arxivImportProgress.detail
                     )
-                } else if let webPageImportProgress {
+                } else if let webPageImportProgress = importModel.webPageProgress {
                     importProgressCard(
                         stepLabel: webPageImportProgress.stepLabel,
                         fractionCompleted: webPageImportProgress.fractionCompleted,
@@ -289,7 +290,7 @@ struct HomeView: View {
                 }
             }
 
-            if let importErrorMessage {
+            if let importErrorMessage = importModel.errorMessage {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(importErrorMessage)
                         .font(.callout)
@@ -300,7 +301,7 @@ struct HomeView: View {
                     Spacer(minLength: 8)
 
                     Button {
-                        self.importErrorMessage = nil
+                        importModel.errorMessage = nil
                     } label: {
                         Label(String(localized: "Close", bundle: bundle), systemImage: "xmark")
                             .labelStyle(.iconOnly)
@@ -389,7 +390,7 @@ struct HomeView: View {
                     .foregroundStyle(.secondary)
 
                 Button(String(localized: "Cancel", bundle: bundle)) {
-                    importTask?.cancel()
+                    importModel.cancel()
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
@@ -926,82 +927,26 @@ struct HomeView: View {
     }
 
     private func startArxivImport(_ rawInput: String) {
-        guard !isImporting else { return }
         let identifier: String? = if case .arxiv(let parsed, _) = HomeInputIntent.classify(rawInput) {
             parsed.queryID
         } else {
             nil
         }
-        let includeHTML = includeArxivHTML
-        isImporting = true
-        importErrorMessage = nil
-        webPageImportProgress = nil
-        arxivImportProgress = .resolvingInput(identifier: identifier, includesHTML: includeHTML)
-
-        importTask = Task { @MainActor in
-            do {
-                let paper = try await PaperImporter().importArxiv(
-                    rawInput,
-                    modelContext: modelContext,
-                    includeHTML: includeHTML
-                ) { progress in
-                    arxivImportProgress = progress
-                }
-                if !Task.isCancelled {
-                    query = ""
-                    arxivImportProgress = nil
-                    isImporting = false
-                    importTask = nil
-                    onSelectPaper(paper.id)
-                    return
-                }
-            } catch is CancellationError {
-                // Handled below.
-            } catch {
-                if !Task.isCancelled {
-                    importErrorMessage = error.localizedDescription
-                }
-            }
-            arxivImportProgress = nil
-            isImporting = false
-            importTask = nil
-        }
+        importModel.startArxivImport(
+            rawInput,
+            identifier: identifier,
+            includeHTML: includeArxivHTML,
+            modelContext: modelContext,
+            onOpenPaper: onSelectPaper
+        )
     }
 
     private func startWebPageImport(_ rawInput: String) {
-        guard !isImporting else { return }
-        isImporting = true
-        importErrorMessage = nil
-        arxivImportProgress = nil
-        webPageImportProgress = .validatingURL()
-
-        importTask = Task { @MainActor in
-            do {
-                let paper = try await PaperImporter().importWebPage(
-                    rawInput,
-                    modelContext: modelContext
-                ) { progress in
-                    webPageImportProgress = progress
-                }
-                if !Task.isCancelled {
-                    query = ""
-                    webPageImportProgress = nil
-                    isImporting = false
-                    importTask = nil
-                    onSelectPaper(paper.id)
-                    return
-                }
-            } catch is CancellationError {
-                // Handled below.
-            } catch {
-                if !Task.isCancelled {
-                    importErrorMessage = error.localizedDescription
-                }
-            }
-            webPageImportProgress = nil
-            isImporting = false
-            importTask = nil
-        }
+        importModel.startWebPageImport(
+            rawInput,
+            modelContext: modelContext,
+            onOpenPaper: onSelectPaper
+        )
     }
 
     private func chooseLocalPDF() {
@@ -1027,11 +972,11 @@ struct HomeView: View {
         }
         do {
             let paper = try PaperImporter().importLocalPDF(url, modelContext: modelContext)
-            importErrorMessage = nil
+            importModel.errorMessage = nil
             onSelectPaper(paper.id)
         } catch {
             modelContext.rollback()
-            importErrorMessage = error.localizedDescription
+            importModel.errorMessage = error.localizedDescription
         }
     }
 
@@ -1632,5 +1577,61 @@ private struct HomePageStrip: View {
                 with: .color(HomeReadingHand.translationColor)
             )
         }
+    }
+}
+
+/// The reader's notice for a Home import that finished after the reader left Home.
+struct HomeImportNoticeView: View {
+    let notice: HomeImportModel.Notice
+    var onOpenPaper: (UUID) -> Void
+    var onDismiss: () -> Void
+
+    @Environment(\.localizationBundle) private var bundle
+
+    var body: some View {
+        HStack(spacing: 10) {
+            switch notice {
+            case .added(let paperID, let title):
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+                Text(AppLocalization.format("Added “%@”", bundle: bundle, title))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Button(String(localized: "Open", bundle: bundle)) {
+                    onDismiss()
+                    onOpenPaper(paperID)
+                }
+                .readPaperGlassButtonStyle(prominent: true)
+                .controlSize(.small)
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(AppLocalization.format("Couldn’t add the paper: %@", bundle: bundle, message))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                onDismiss()
+            } label: {
+                Label(String(localized: "Close", bundle: bundle), systemImage: "xmark")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            #if os(macOS)
+            .help(String(localized: "Close", bundle: bundle))
+            #endif
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 520)
+        .readPaperGlassEffect(in: Capsule())
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
     }
 }

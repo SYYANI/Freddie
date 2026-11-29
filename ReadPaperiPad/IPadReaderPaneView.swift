@@ -78,6 +78,7 @@ struct IPadReaderPaneView: View {
     /// The toolbar shows the annotation palette in place of the reading-mode control.
     @State private var isAnnotating = false
     @State private var translationContinuationPaperID: UUID?
+    @State private var homeImport = HomeImportModel()
     @StateObject private var pdfAnnotationSession = PDFAnnotationSession()
 
     private var pdfAttachment: PaperAttachment? {
@@ -161,6 +162,15 @@ struct IPadReaderPaneView: View {
         )
     }
 
+    /// A finished Home import, unless the reader is already on Home or on the added paper.
+    private var homeImportNotice: HomeImportModel.Notice? {
+        guard let paper, let notice = homeImport.notice else { return nil }
+        if case .added(let paperID, _) = notice, paperID == paper.id {
+            return nil
+        }
+        return notice
+    }
+
     private var shouldShowReaderHeader: Bool {
         !isTranslating && translationStatus != nil
     }
@@ -176,6 +186,14 @@ struct IPadReaderPaneView: View {
                 readerSurface
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 10) {
+                            if let homeImportNotice {
+                                HomeImportNoticeView(
+                                    notice: homeImportNotice,
+                                    onOpenPaper: onSelectPaper,
+                                    onDismiss: { homeImport.dismissNotice() }
+                                )
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
                             if let copyToastMessage {
                                 Text(copyToastMessage)
                                     .font(.system(size: 13))
@@ -190,6 +208,7 @@ struct IPadReaderPaneView: View {
                         .padding(.bottom, 20)
                         .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                         .animation(.easeOut(duration: 0.18), value: copyToastMessage != nil)
+                        .animation(.easeOut(duration: 0.2), value: homeImportNotice)
                     }
                 if isNearTranslationEdge && !isTranslating {
                     Divider()
@@ -198,6 +217,7 @@ struct IPadReaderPaneView: View {
             } else {
                 HomeView(
                     settings: settings,
+                    importModel: homeImport,
                     onSelectPaper: onSelectPaper,
                     onContinueTranslation: { paperID in
                         translationContinuationPaperID = paperID

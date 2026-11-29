@@ -862,3 +862,149 @@ final class HomeFeedTests: XCTestCase {
         )
     }
 }
+
+// MARK: - HomeImportModel
+
+@MainActor
+final class HomeImportModelTests: XCTestCase {
+    private struct ImportFailure: LocalizedError {
+        var errorDescription: String? { "Server unavailable" }
+    }
+
+    /// An import whose result the test hands over when it is ready.
+    @MainActor
+    private final class PendingImport {
+        private var continuation: CheckedContinuation<Paper, Error>?
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+
+        func operation() async throws -> Paper {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    self.continuation = continuation
+                    waiters.forEach { $0.resume() }
+                    waiters = []
+                }
+            } onCancel: {
+                Task { @MainActor in self.resume(with: .failure(CancellationError())) }
+            }
+        }
+
+        func waitUntilStarted() async {
+            if continuation != nil { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+
+        func resume(with result: sending Result<Paper, Error>) {
+            continuation?.resume(with: result)
+            continuation = nil
+        }
+    }
+
+    private func waitUntilFinished(_ model: HomeImportModel) async {
+        for _ in 0..<200 where model.isImporting {
+            await Task.yield()
+        }
+        XCTAssertFalse(model.isImporting)
+    }
+
+    func testImportKeepsRunningAfterHomeDisappearsAndShowsNoticeInsteadOfSwitching() async {
+        let model = HomeImportModel()
+        let pending = PendingImport()
+        var openedPaperIDs: [UUID] = []
+        let paper = Paper(title: "Attention Is All You Need")
+
+        model.homeDidAppear()
+        model.start(onOpenPaper: { openedPaperIDs.append($0) }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        model.homeDidDisappear()
+        XCTAssertTrue(model.isImporting)
+
+        pending.resume(with: .success(paper))
+        await waitUntilFinished(model)
+
+        XCTAssertEqual(openedPaperIDs, [])
+        XCTAssertEqual(model.notice, .added(paperID: paper.id, title: "Attention Is All You Need"))
+
+        model.homeDidAppear()
+        XCTAssertNil(model.notice)
+    }
+
+    func testImportFinishedOnHomeOpensThePaper() async {
+        let model = HomeImportModel()
+        let pending = PendingImport()
+        var openedPaperIDs: [UUID] = []
+        let paper = Paper(title: "Paper")
+
+        model.homeDidAppear()
+        model.start(onOpenPaper: { openedPaperIDs.append($0) }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        pending.resume(with: .success(paper))
+        await waitUntilFinished(model)
+
+        XCTAssertEqual(openedPaperIDs, [paper.id])
+        XCTAssertNil(model.notice)
+    }
+
+    func testFailureAwayFromHomeShowsNoticeAndClosingItClearsHomeError() async {
+        let model = HomeImportModel()
+        let pending = PendingImport()
+
+        model.homeDidAppear()
+        model.start(onOpenPaper: { _ in XCTFail("Nothing should open") }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        model.homeDidDisappear()
+        pending.resume(with: .failure(ImportFailure()))
+        await waitUntilFinished(model)
+
+        XCTAssertEqual(model.notice, .failed(message: "Server unavailable"))
+        XCTAssertEqual(model.errorMessage, "Server unavailable")
+
+        model.dismissNotice()
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testFailureNoticeMovesToHomeWhenHomeReturns() async {
+        let model = HomeImportModel()
+        let pending = PendingImport()
+
+        model.start(onOpenPaper: { _ in }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        pending.resume(with: .failure(ImportFailure()))
+        await waitUntilFinished(model)
+        XCTAssertNotNil(model.notice)
+
+        model.homeDidAppear()
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(model.errorMessage, "Server unavailable")
+    }
+
+    func testCancelStopsImportWithoutNoticeOrError() async {
+        let model = HomeImportModel()
+        let pending = PendingImport()
+
+        model.homeDidAppear()
+        model.start(onOpenPaper: { _ in XCTFail("Nothing should open") }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        model.homeDidDisappear()
+        model.cancel()
+        await waitUntilFinished(model)
+
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testAddedNoticeDismissesItself() async throws {
+        let model = HomeImportModel(addedNoticeDuration: .milliseconds(20))
+        let pending = PendingImport()
+
+        model.start(onOpenPaper: { _ in }, operation: { try await pending.operation() })
+        await pending.waitUntilStarted()
+        pending.resume(with: .success(Paper(title: "Paper")))
+        await waitUntilFinished(model)
+        XCTAssertNotNil(model.notice)
+
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(model.notice)
+    }
+}
