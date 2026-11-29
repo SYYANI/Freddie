@@ -49,8 +49,17 @@ struct HomeView: View {
         let text: String?
     }
 
-    private struct OpenQuestionLookupKey: Equatable {
-        let paperIDs: [UUID]
+    private struct PaperEchoSnapshot: Equatable {
+        let id: UUID
+        let title: String
+        let pageIndex: Int
+        let snippet: String?
+    }
+
+    private struct HomeEchoLookupKey: Equatable {
+        let papers: [PaperEchoSnapshot]
+        let writings: [WritingExcerptCacheKey]
+        let recorderRevision: Int
         let organizerRevision: Int
     }
 
@@ -59,6 +68,7 @@ struct HomeView: View {
         static let horizontalPadding: CGFloat = 28
         static let verticalPadding: CGFloat = 24
         static let twoColumnBreakpoint: CGFloat = 620
+        static let echoGridBreakpoint: CGFloat = 680
         static let columnSpacing: CGFloat = 20
         static let leftColumnRatio: CGFloat = 0.58
     }
@@ -80,6 +90,9 @@ struct HomeView: View {
 
     var settings: AppSettings?
     var writingLibrary: WritingLibrary = .shared
+    var echoModel: LearningEchoModel = .shared
+    var recorder: LearningRecorder = .shared
+    var organizer: LearningOrganizer = .shared
     /// Owned by the reader pane so an import outlives Home leaving the screen.
     var importModel: HomeImportModel
     var onSelectPaper: (UUID) -> Void
@@ -99,7 +112,8 @@ struct HomeView: View {
     @State private var hasUsableTranslationRoute = true
     @State private var htmlTranslatedPaperIDs: Set<UUID> = []
     @State private var writingExcerpts: [WritingExcerptCacheKey: CachedExcerpt] = [:]
-    @State private var openQuestion: HomeOpenQuestion?
+    @State private var homeEchoes: [HomeEchoItem] = []
+    @State private var echoPendingDeletion: HomeEchoItem?
     @State private var contentWidth: CGFloat = 760
 
     private var isPaperAppearance: Bool {
@@ -124,6 +138,18 @@ struct HomeView: View {
         PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
     }
 
+    private var continueItems: [HomeContinueReadingItem] {
+        HomeFeedBuilder.continueReading(
+            papers: papers,
+            readingStates: readingStates,
+            attachments: attachments,
+            htmlTranslatedPaperIDs: htmlTranslatedPaperIDs,
+            lastOpenedPaperID: lastOpenedPaperID,
+            openedAt: ReadingResumeStore.shared.openedAt,
+            limit: HomeFeedBuilder.handLimit
+        )
+    }
+
     private var recentWritings: [WritingMetadata] {
         Array(writingLibrary.writings.prefix(3))
     }
@@ -132,10 +158,21 @@ struct HomeView: View {
         recentWritings.map { WritingExcerptCacheKey(id: $0.id, modifiedAt: $0.modifiedAt) }
     }
 
-    private var openQuestionLookupKey: OpenQuestionLookupKey {
-        OpenQuestionLookupKey(
-            paperIDs: Array(papers.prefix(10).map(\.id)),
-            organizerRevision: LearningOrganizer.shared.revision
+    private var homeEchoLookupKey: HomeEchoLookupKey {
+        let resumeStore = ReadingResumeStore.shared
+        let paperSnapshots = continueItems.prefix(3).map { item in
+            PaperEchoSnapshot(
+                id: item.paper.id,
+                title: item.paper.title,
+                pageIndex: item.pageIndex,
+                snippet: resumeStore.text(for: item.paper.id)
+            )
+        }
+        return HomeEchoLookupKey(
+            papers: paperSnapshots,
+            writings: Array(recentWritingCacheKeys.prefix(2)),
+            recorderRevision: recorder.revision,
+            organizerRevision: organizer.revision
         )
     }
 
@@ -192,8 +229,24 @@ struct HomeView: View {
         .task(id: recentWritingCacheKeys) {
             loadWritingExcerpts(for: recentWritings)
         }
-        .task(id: openQuestionLookupKey) {
-            await refreshOpenQuestion(for: openQuestionLookupKey.paperIDs)
+        .task(id: homeEchoLookupKey) {
+            await refreshHomeEchoes(for: homeEchoLookupKey)
+        }
+        .confirmationDialog(
+            String(localized: "Delete Record?", bundle: bundle),
+            isPresented: Binding(
+                get: { echoPendingDeletion != nil },
+                set: { if !$0 { echoPendingDeletion = nil } }
+            ),
+            presenting: echoPendingDeletion
+        ) { item in
+            Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
+                echoPendingDeletion = nil
+                deleteEcho(item)
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: { _ in
+            Text("This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related.", bundle: bundle)
         }
         #if os(iOS)
         .fileImporter(
@@ -457,32 +510,21 @@ struct HomeView: View {
         if papers.isEmpty && writingLibrary.writings.isEmpty {
             emptyLibraryWelcomeCard
         } else {
-            let continueItems = HomeFeedBuilder.continueReading(
-                papers: papers,
-                readingStates: readingStates,
-                attachments: attachments,
-                htmlTranslatedPaperIDs: htmlTranslatedPaperIDs,
-                lastOpenedPaperID: lastOpenedPaperID,
-                openedAt: ReadingResumeStore.shared.openedAt,
-                limit: HomeFeedBuilder.handLimit
-            )
+            let activeContinueItems = continueItems
             let recentItems = HomeFeedBuilder.recentlyAdded(
                 papers: papers,
                 attachments: attachments,
-                excluding: Set(continueItems.map(\.id)),
+                excluding: Set(activeContinueItems.map(\.id)),
                 limit: 4
             )
-            let resolvedQuestion = openQuestion.flatMap { question in
-                papers.first(where: { $0.id == question.paperID }).map { (question: question, paperTitle: $0.title) }
-            }
 
             VStack(alignment: .leading, spacing: 26) {
-                if !continueItems.isEmpty {
+                if !activeContinueItems.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         sectionHeader(Text("Continue Reading", bundle: bundle))
 
                         HomeReadingHand(
-                            items: continueItems,
+                            items: activeContinueItems,
                             isPaperAppearance: isPaperAppearance,
                             displayLocale: displayLocale,
                             onOpenPaper: onSelectPaper,
@@ -491,10 +533,13 @@ struct HomeView: View {
                     }
                 }
 
+                if !homeEchoes.isEmpty {
+                    echoesSection
+                }
+
                 lowerWorkspaceSection(
-                    hasContinueItems: !continueItems.isEmpty,
-                    recentItems: recentItems,
-                    resolvedQuestion: resolvedQuestion
+                    hasContinueItems: !activeContinueItems.isEmpty,
+                    recentItems: recentItems
                 )
             }
         }
@@ -503,8 +548,7 @@ struct HomeView: View {
     @ViewBuilder
     private func lowerWorkspaceSection(
         hasContinueItems: Bool,
-        recentItems: [HomeRecentPaperItem],
-        resolvedQuestion: (question: HomeOpenQuestion, paperTitle: String)?
+        recentItems: [HomeRecentPaperItem]
     ) -> some View {
         let showsLeftPaperColumn = !recentItems.isEmpty || !hasContinueItems
 
@@ -517,39 +561,13 @@ struct HomeView: View {
                     leftPaperColumn(recentItems: recentItems)
                         .frame(width: leftWidth, alignment: .topLeading)
 
-                    VStack(alignment: .leading, spacing: 22) {
-                        writingSection
-                        if let resolvedQuestion {
-                            openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
-                        }
-                    }
-                    .frame(width: rightWidth, alignment: .topLeading)
+                    writingSection
+                        .frame(width: rightWidth, alignment: .topLeading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: LayoutMetrics.columnSpacing) {
                     leftPaperColumn(recentItems: recentItems)
                     writingSection
-                    if let resolvedQuestion {
-                        openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
-                    }
-                }
-            }
-        } else if let resolvedQuestion {
-            if contentWidth >= LayoutMetrics.twoColumnBreakpoint {
-                let leftWidth = floor((contentWidth - LayoutMetrics.columnSpacing) * LayoutMetrics.leftColumnRatio)
-                let rightWidth = max(0, contentWidth - LayoutMetrics.columnSpacing - leftWidth)
-
-                HStack(alignment: .top, spacing: LayoutMetrics.columnSpacing) {
-                    writingSection
-                        .frame(width: leftWidth, alignment: .topLeading)
-
-                    openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
-                        .frame(width: rightWidth, alignment: .topLeading)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: LayoutMetrics.columnSpacing) {
-                    writingSection
-                    openQuestionCard(resolvedQuestion.question, paperTitle: resolvedQuestion.paperTitle)
                 }
             }
         } else {
@@ -755,56 +773,79 @@ struct HomeView: View {
         )
     }
 
-    private func openQuestionCard(_ question: HomeOpenQuestion, paperTitle: String) -> some View {
-        HomeInteractiveCard(
-            isPaperAppearance: isPaperAppearance,
-            colorScheme: colorScheme,
-            action: { onOpenCitation(question.citation, question.quote) }
-        ) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(question.question)
-                    .font(.callout)
-                    .foregroundStyle(.primary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .padding(.leading, 10)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.primary.opacity(0.14))
-                            .frame(width: 2)
+    private var echoesSection: some View {
+        let paperTitlesByID = Dictionary(
+            papers.map { ($0.id, $0.title) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(Text("Echoes", bundle: bundle))
+
+            if contentWidth >= LayoutMetrics.echoGridBreakpoint {
+                let columns = Array(
+                    repeating: GridItem(.flexible(minimum: 0), spacing: 12, alignment: .top),
+                    count: max(1, min(homeEchoes.count, HomeFeedBuilder.homeEchoLimit))
+                )
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                    ForEach(homeEchoes) { item in
+                        homeEchoCard(item, paperTitlesByID: paperTitlesByID)
                     }
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(openQuestionSourceLabel(paperTitle: paperTitle, pageNumber: question.pageNumber))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Spacer(minLength: 8)
-
-                    Text("Open in Paper", bundle: bundle)
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
                 }
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+                .frame(
+                    maxWidth: homeEchoes.count == 1 ? 440 : .infinity,
+                    alignment: .leading
+                )
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(homeEchoes) { item in
+                        homeEchoCard(item, paperTitlesByID: paperTitlesByID)
+                    }
+                }
             }
         }
     }
 
-    private func openQuestionSourceLabel(paperTitle: String, pageNumber: Int?) -> String {
-        if let pageNumber {
-            return AppLocalization.format(
-                "From “%1$@” · p. %2$lld",
-                bundle: bundle,
-                paperTitle,
-                pageNumber
-            )
-        }
-        return AppLocalization.format(
-            "From “%@”",
-            bundle: bundle,
-            paperTitle
+    private func homeEchoCard(_ item: HomeEchoItem, paperTitlesByID: [UUID: String]) -> some View {
+        let sourceTitle = paperTitlesByID[item.echo.event.paperID]
+            ?? String(localized: "Deleted Paper", bundle: bundle)
+        let isOpened = echoModel.openedSubjects.contains(item.id)
+
+        return HomeEchoCard(
+            item: item,
+            sourcePaperTitle: sourceTitle,
+            isPaperAppearance: isPaperAppearance,
+            colorScheme: colorScheme,
+            displayLocale: displayLocale,
+            isOpened: isOpened,
+            onOpen: { openEcho(item) },
+            onDismiss: { dismissEcho(item) },
+            onRequestDelete: { echoPendingDeletion = item }
         )
+    }
+
+    private func openEcho(_ item: HomeEchoItem) {
+        echoModel.markOpened(item.echo)
+        onOpenCitation(item.echo.event.citation, item.echo.event.quote)
+    }
+
+    private func dismissEcho(_ item: HomeEchoItem) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            homeEchoes.removeAll { $0.id == item.id }
+        }
+        Task {
+            await echoModel.dismiss(item.echo, context: item.dismissalContext)
+        }
+    }
+
+    private func deleteEcho(_ item: HomeEchoItem) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            homeEchoes.removeAll { $0.id == item.id }
+        }
+        Task {
+            await recorder.delete(item.echo.event)
+            echoModel.forget(item.echo)
+        }
     }
 
     private func searchResultsSection(query searchQuery: String) -> some View {
@@ -1022,14 +1063,48 @@ struct HomeView: View {
         }
     }
 
-    private func refreshOpenQuestion(for paperIDs: [UUID]) async {
-        guard !paperIDs.isEmpty else {
-            openQuestion = nil
+    private func refreshHomeEchoes(for key: HomeEchoLookupKey) async {
+        var sources: [HomeEchoSource] = []
+
+        for snapshot in key.papers {
+            guard let snippet = snapshot.snippet,
+                  snippet.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12 else {
+                continue
+            }
+            sources.append(
+                HomeEchoSource(
+                    kind: .paper(id: snapshot.id, title: snapshot.title, pageIndex: snapshot.pageIndex),
+                    queryText: snippet,
+                    dismissalContext: LearningEchoModel.readingContext(snapshot.id)
+                )
+            )
+        }
+
+        for writing in recentWritings.prefix(2) {
+            guard let markdown = try? writingLibrary.markdown(for: writing.id),
+                  let queryText = HomeFeedBuilder.writingEchoQueryText(from: markdown) else {
+                continue
+            }
+            let title = writing.title.isEmpty
+                ? String(localized: "Untitled Writing", bundle: bundle)
+                : writing.title
+            sources.append(
+                HomeEchoSource(
+                    kind: .writing(id: writing.id, title: title, fullText: markdown),
+                    queryText: queryText,
+                    dismissalContext: LearningEchoModel.writingContext(writing.id)
+                )
+            )
+        }
+
+        guard !sources.isEmpty else {
+            homeEchoes = []
             return
         }
-        let loaded = await HomeFeedBuilder.loadLatestOpenQuestion(for: paperIDs)
+
+        let loaded = await echoModel.homeEchoes(for: sources, limit: HomeFeedBuilder.homeEchoLimit)
         guard !Task.isCancelled else { return }
-        openQuestion = loaded
+        homeEchoes = loaded
     }
 }
 
@@ -1123,6 +1198,223 @@ private struct HomeInteractiveRow<Content: View>: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
         #endif
+    }
+}
+
+private struct HomeEchoCard: View {
+    @Environment(\.localizationBundle) private var bundle
+    @State private var isHovered = false
+
+    let item: HomeEchoItem
+    let sourcePaperTitle: String
+    let isPaperAppearance: Bool
+    let colorScheme: ColorScheme
+    let displayLocale: Locale
+    let isOpened: Bool
+    let onOpen: () -> Void
+    let onDismiss: () -> Void
+    let onRequestDelete: () -> Void
+
+    private var event: LearningEvent { item.echo.event }
+
+    private var showsAccessory: Bool {
+        #if os(macOS)
+        isHovered
+        #else
+        true
+        #endif
+    }
+
+    private var anchorSystemImage: String {
+        switch item.anchor {
+        case .paper:
+            return "doc.text"
+        case .writing:
+            return "square.and.pencil"
+        }
+    }
+
+    private var anchorLabel: String {
+        AppLocalization.format("Related to “%@”", bundle: bundle, item.anchor.title)
+    }
+
+    private var locationLabel: String {
+        var parts: [String] = []
+        if let pageIndex = event.pageIndex {
+            parts.append(String(format: String(localized: "p. %lld", bundle: bundle), pageIndex + 1))
+        }
+        parts.append(
+            event.occurredAt.formatted(
+                Date.RelativeFormatStyle(presentation: .named).locale(displayLocale)
+            )
+        )
+        return "· " + parts.joined(separator: " · ")
+    }
+
+    private var reasonText: String? {
+        if let concept = item.echo.conceptName {
+            return AppLocalization.format("Concept: %@", bundle: bundle, concept)
+        }
+        guard item.echo.sharedTerms.isEmpty == false else { return nil }
+        return AppLocalization.format(
+            "Both mention %@",
+            bundle: bundle,
+            item.echo.sharedTerms.joined(separator: ", ")
+        )
+    }
+
+    private var tooltipText: String {
+        [event.kind.echoTitle(bundle: bundle), reasonText].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private var accessibilityLabelText: String {
+        [event.kind.echoTitle(bundle: bundle), event.text, event.quote, sourcePaperTitle, locationLabel, anchorLabel]
+            .compactMap { $0 }
+            .joined(separator: ". ")
+    }
+
+    var body: some View {
+        cardContent
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                if isHovered {
+                    Color.primary.opacity(isPaperAppearance ? 0.025 : 0.035)
+                }
+            }
+            .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+            .opacity(isOpened ? 0.78 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .onTapGesture(perform: onOpen)
+            .contextMenu {
+                menuActions
+            }
+            #if os(macOS)
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.14), value: isHovered)
+            .help(tooltipText)
+            #endif
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabelText)
+            .accessibilityHint(reasonText ?? "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen() }
+            .accessibilityAction(named: Text("Not Related", bundle: bundle), onDismiss)
+    }
+
+    private var cardContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            bodySnippet
+            Spacer(minLength: 0)
+            footerSection
+        }
+    }
+
+    @ViewBuilder
+    private var bodySnippet: some View {
+        if let words = event.text {
+            Text(NoteMarkdownRenderer.preview(words))
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .lineLimit(3)
+        }
+
+        if let quote = event.quote {
+            Text(quote)
+                .font(.caption)
+                .foregroundStyle(event.text == nil ? .primary : .secondary)
+                .lineLimit(event.text == nil ? 3 : 2)
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 2)
+                }
+        }
+
+        if event.text == nil, event.quote == nil, let response = event.response {
+            Text(NoteMarkdownRenderer.preview(response))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+    }
+
+    private var footerSection: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: event.kind.systemImage)
+                    .accessibilityHidden(true)
+
+                Text(sourcePaperTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Text(locationLabel)
+                    .lineLimit(1)
+                    .fixedSize()
+
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+            .overlay(alignment: .trailing) {
+                moreMenuButton
+            }
+
+            Divider()
+                .opacity(0.45)
+
+            HStack(spacing: 5) {
+                Image(systemName: anchorSystemImage)
+                    .accessibilityHidden(true)
+                Text(anchorLabel)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
+        }
+    }
+
+    private var moreMenuButton: some View {
+        Menu {
+            menuActions
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: 20, height: 16)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.leading, 6)
+        .background(accessoryBackdrop)
+        .opacity(showsAccessory ? 1 : 0)
+        .accessibilityLabel(String(localized: "More", bundle: bundle))
+    }
+
+    @ViewBuilder
+    private var menuActions: some View {
+        Button(String(localized: "Open in Paper", bundle: bundle), action: onOpen)
+        Divider()
+        Button(String(localized: "Not Related", bundle: bundle), action: onDismiss)
+        Button(String(localized: "Delete Record…", bundle: bundle), role: .destructive, action: onRequestDelete)
+    }
+
+    private var accessoryBackdrop: some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(
+                isPaperAppearance
+                    ? ReadPaperTheme.cardColor(scheme: colorScheme)
+                    : Color.clear
+            )
+            .background(.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 

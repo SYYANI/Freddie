@@ -23,10 +23,28 @@ struct LibrarySidebarView: View {
     @State private var folderErrorMessage: String?
     @State private var dropTarget: FolderDropTarget?
     @State private var paperUpdateErrorMessage: String?
-    @State private var isHoveringHome = false
 
     private var isPaperAppearance: Bool {
         displayAppearance == .paper
+    }
+
+    private var sidebarSelectionBinding: Binding<SidebarSelection?> {
+        Binding(
+            get: {
+                if let selectedPaper {
+                    return .paper(selectedPaper.id)
+                }
+                return .home
+            },
+            set: { newSelection in
+                switch newSelection {
+                case .paper(let paperID):
+                    selectedPaperID = paperID
+                case .home, nil:
+                    selectedPaperID = nil
+                }
+            }
+        )
     }
 
     var body: some View {
@@ -38,15 +56,13 @@ struct LibrarySidebarView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                homeNavigationRow
+                List(selection: sidebarSelectionBinding) {
+                    Section {
+                        homeNavigationRow
+                    }
 
-                if papers.isEmpty && !grouping.hasFolders {
-                    emptyLibraryState
-                } else {
-                    if filter.isActive, visiblePaperCount == 0 {
-                        noMatchingPapersState
-                    } else {
-                        List(selection: $selectedPaperID) {
+                    if !papers.isEmpty || grouping.hasFolders {
+                        if !(filter.isActive && visiblePaperCount == 0) {
                             if grouping.hasFolders {
                                 ForEach(displayedFolderSections) { section in
                                     folderSection(section)
@@ -60,17 +76,29 @@ struct LibrarySidebarView: View {
                                     }
                                 }
                             } else {
-                                paperRows(grouping.unfiledPapers)
+                                Section {
+                                    paperRows(grouping.unfiledPapers)
+                                }
                             }
                         }
-                        .listStyle(.sidebar)
-                        .modifier(SidebarListBackgroundModifier())
                     }
-
-                    #if os(macOS)
-                    filterBar
-                    #endif
                 }
+                .listStyle(.sidebar)
+                .modifier(SidebarListBackgroundModifier())
+                .overlay {
+                    if papers.isEmpty && !grouping.hasFolders {
+                        emptyLibraryState
+                            .allowsHitTesting(false)
+                    } else if filter.isActive && visiblePaperCount == 0 {
+                        noMatchingPapersState
+                    }
+                }
+
+                #if os(macOS)
+                if !papers.isEmpty || grouping.hasFolders {
+                    filterBar
+                }
+                #endif
             }
         }
         // A third toolbar item would overflow the sidebar at its minimum width,
@@ -219,7 +247,7 @@ struct LibrarySidebarView: View {
                 onDelete: onDeletePaper
             )
             .equatable()
-            .tag(paper.id)
+            .tag(SidebarSelection.paper(paper.id))
             #if os(iOS)
             .listRowBackground(SidebarRowSelectionBackground(isSelected: paper.id == selectedPaperID))
             .listRowSeparator(.hidden)
@@ -413,7 +441,6 @@ struct LibrarySidebarView: View {
             .controlSize(.small)
         }
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Types present in the library, plus any selected type that no longer has
@@ -572,49 +599,24 @@ struct LibrarySidebarView: View {
 
     private var homeNavigationRow: some View {
         let isSelected = selectedPaper == nil
-        #if os(macOS)
-        let cornerRadius: CGFloat = 8
-        #else
-        let cornerRadius: CGFloat = 12
-        #endif
-
-        return Button {
-            selectedPaperID = nil
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isSelected ? "house.fill" : "house")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    .frame(width: 18, alignment: .center)
-
-                Text("Home", bundle: bundle)
-                    .font(.body.weight(isSelected ? .medium : .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
+        return Text("Home", bundle: bundle)
+            .font(.body.weight(.medium))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(macOS)
+            // Sidebar rows sit ~2pt further right than section headers; pull Home flush with the headers below.
+            .padding(.leading, -2)
+            #endif
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedPaperID = nil
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? Color.accentColor.opacity(0.16)
-                            : (isHoveringHome ? Color.primary.opacity(0.05) : .clear)
-                    )
-            }
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
-        #if os(macOS)
-        .onHover { isHoveringHome = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHoveringHome)
-        #endif
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .tag(SidebarSelection.home)
+            #if os(iOS)
+            .listRowBackground(SidebarRowSelectionBackground(isSelected: isSelected))
+            .listRowSeparator(.hidden)
+            .foregroundStyle(Color(uiColor: .label))
+            #endif
     }
 
     @ViewBuilder
@@ -627,6 +629,11 @@ struct LibrarySidebarView: View {
                 .allowsHitTesting(false)
         }
     }
+}
+
+private enum SidebarSelection: Hashable {
+    case home
+    case paper(UUID)
 }
 
 private enum FolderNamePrompt {

@@ -1007,4 +1007,249 @@ final class HomeImportModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(model.notice)
     }
+
+    // MARK: - Home Aggregated Echoes
+
+    func testWritingEchoQueryTextExtractsTrailingParagraphAndStripsLinksAndFences() {
+        let markdown = """
+        # Long Context Notes
+
+        PagedAttention partitions KV cache blocks into virtual memory pages for efficient serving.
+
+        ```python
+        block_table = allocate_blocks()
+        ```
+
+        See [Kwon et al., 2023](readpaper://paper/11111111-1111-1111-1111-111111111111 "KV cache") for details.
+        """
+
+        let query = HomeFeedBuilder.writingEchoQueryText(from: markdown)
+        XCTAssertNotNil(query)
+        XCTAssertTrue(query?.contains("PagedAttention partitions KV cache blocks") == true)
+        XCTAssertTrue(query?.contains("See [Kwon et al., 2023] for details.") == true)
+        XCTAssertFalse(query?.contains("readpaper://") == true)
+        XCTAssertFalse(query?.contains("allocate_blocks") == true)
+
+        XCTAssertNil(HomeFeedBuilder.writingEchoQueryText(from: "# Short"))
+    }
+
+    func testAggregateHomeEchoesCombinesPapersAndWritingsAndFiltersSamePaperAndQuotedPassages() {
+        let activePaperID = UUID()
+        let otherPaperA = UUID()
+        let otherPaperB = UUID()
+        let writingID = UUID()
+
+        let samePaperEvent = LearningEvent(
+            id: "evt-same-paper",
+            subject: "note:same",
+            paperID: activePaperID,
+            kind: .note,
+            occurredAt: Date(timeIntervalSince1970: 1_000),
+            isBackfilled: false,
+            pageIndex: 1,
+            quote: "Scaled dot-product softmax saturation vanishes gradients when dimension grows.",
+            text: "Same paper note should stay in reader echoes, not home echoes."
+        )
+        let crossPaperEvent = LearningEvent(
+            id: "evt-cross-paper",
+            subject: "note:cross",
+            paperID: otherPaperA,
+            kind: .note,
+            occurredAt: Date(timeIntervalSince1970: 2_000),
+            isBackfilled: false,
+            pageIndex: 6,
+            quote: "Scaled dot-product softmax saturation causes vanishing gradients at large dimensions.",
+            text: "Dividing by sqrt(dk) prevents softmax saturation and vanishing gradients."
+        )
+        let alreadyQuotedEvent = LearningEvent(
+            id: "evt-quoted-in-writing",
+            subject: "hl:quoted",
+            paperID: otherPaperB,
+            kind: .highlight,
+            occurredAt: Date(timeIntervalSince1970: 2_500),
+            isBackfilled: false,
+            pageIndex: 3,
+            quote: "PagedAttention partitions each sequence KV cache into fixed-size virtual blocks."
+        )
+        let writingEchoEvent = LearningEvent(
+            id: "evt-writing-match",
+            subject: "q:kvcache",
+            paperID: otherPaperB,
+            kind: .question,
+            occurredAt: Date(timeIntervalSince1970: 3_000),
+            isBackfilled: false,
+            pageIndex: 4,
+            quote: "Non-contiguous KV cache blocks are fetched directly by the custom attention kernel.",
+            text: "Why does the attention kernel avoid copying non-contiguous KV cache blocks?"
+        )
+
+        let index = LearningEchoIndex(
+            events: [samePaperEvent, crossPaperEvent, alreadyQuotedEvent, writingEchoEvent],
+            records: []
+        )
+
+        let writingFullText = """
+        # Serving Notes
+
+        > PagedAttention partitions each sequence KV cache into fixed-size virtual blocks.
+
+        Custom attention kernels fetch non-contiguous KV cache blocks directly without copying memory.
+        """
+
+        let sources: [HomeEchoSource] = [
+            HomeEchoSource(
+                kind: .paper(id: activePaperID, title: "Attention Is All You Need", pageIndex: 3),
+                queryText: "For large values of dk, scaled dot-product pushes softmax saturation into regions with vanishing gradients.",
+                dismissalContext: LearningEchoModel.readingContext(activePaperID)
+            ),
+            HomeEchoSource(
+                kind: .writing(id: writingID, title: "Serving Notes", fullText: writingFullText),
+                queryText: "Custom attention kernels fetch non-contiguous KV cache blocks directly without copying memory.",
+                dismissalContext: LearningEchoModel.writingContext(writingID)
+            )
+        ]
+
+        let results = HomeFeedBuilder.aggregateHomeEchoes(
+            from: sources,
+            index: index,
+            openedSubjects: [crossPaperEvent.subject]
+        )
+
+        XCTAssertEqual(results.map(\.id), [writingEchoEvent.subject, crossPaperEvent.subject])
+        XCTAssertEqual(results.first?.anchor, .writing(id: writingID, title: "Serving Notes"))
+        XCTAssertEqual(results.last?.anchor, .paper(id: activePaperID, title: "Attention Is All You Need"))
+
+        let filtered = HomeFeedBuilder.aggregateHomeEchoes(
+            from: sources,
+            index: index,
+            dismissedByContext: [LearningEchoModel.writingContext(writingID): [writingEchoEvent.subject]]
+        )
+        XCTAssertEqual(filtered.map(\.id), [crossPaperEvent.subject])
+    }
+
+    func testAggregateHomeEchoesCapsPerAnchorAndTotalLimit() {
+        let activePaperA = UUID()
+        let activePaperB = UUID()
+        let sourcePaper1 = UUID()
+        let sourcePaper2 = UUID()
+        let sourcePaper3 = UUID()
+        let sourcePaper4 = UUID()
+
+        let events = [
+            LearningEvent(
+                id: "e1",
+                subject: "s1",
+                paperID: sourcePaper1,
+                kind: .note,
+                occurredAt: Date(timeIntervalSince1970: 1_000),
+                isBackfilled: false,
+                pageIndex: 1,
+                quote: "Rotary position embedding applies orthogonal rotation matrices to query vectors.",
+                text: "Orthogonal rotation matrices preserve relative inner product."
+            ),
+            LearningEvent(
+                id: "e2",
+                subject: "s2",
+                paperID: sourcePaper2,
+                kind: .note,
+                occurredAt: Date(timeIntervalSince1970: 2_000),
+                isBackfilled: false,
+                pageIndex: 2,
+                quote: "Rotary position embedding uses orthogonal rotation matrices for relative token shifts.",
+                text: "Rotation matrices keep relative position invariance."
+            ),
+            LearningEvent(
+                id: "e3",
+                subject: "s3",
+                paperID: sourcePaper3,
+                kind: .note,
+                occurredAt: Date(timeIntervalSince1970: 3_000),
+                isBackfilled: false,
+                pageIndex: 3,
+                quote: "Orthogonal rotation matrices in rotary position embedding help extrapolation.",
+                text: "Rotary position embedding extrapolation with rotation matrices."
+            ),
+            LearningEvent(
+                id: "e4",
+                subject: "s4",
+                paperID: sourcePaper4,
+                kind: .note,
+                occurredAt: Date(timeIntervalSince1970: 4_000),
+                isBackfilled: false,
+                pageIndex: 4,
+                quote: "Speculative decoding verifies draft tokens in parallel using the target verifier.",
+                text: "Draft tokens verified in parallel accelerate speculative decoding."
+            )
+        ]
+
+        let index = LearningEchoIndex(events: events, records: [])
+        let sources: [HomeEchoSource] = [
+            HomeEchoSource(
+                kind: .paper(id: activePaperA, title: "RoFormer", pageIndex: 0),
+                queryText: "Rotary position embedding encodes relative token shifts via orthogonal rotation matrices on query vectors.",
+                dismissalContext: LearningEchoModel.readingContext(activePaperA)
+            ),
+            HomeEchoSource(
+                kind: .paper(id: activePaperB, title: "Speculative Decoding", pageIndex: 0),
+                queryText: "Speculative decoding verifies draft tokens in parallel with the target verifier.",
+                dismissalContext: LearningEchoModel.readingContext(activePaperB)
+            )
+        ]
+
+        let results = HomeFeedBuilder.aggregateHomeEchoes(
+            from: sources,
+            index: index,
+            limit: 3,
+            perAnchorLimit: 2
+        )
+
+        XCTAssertEqual(results.count, 3)
+        let paperACount = results.filter { $0.anchor == .paper(id: activePaperA, title: "RoFormer") }.count
+        let paperBCount = results.filter { $0.anchor == .paper(id: activePaperB, title: "Speculative Decoding") }.count
+        XCTAssertEqual(paperACount, 2)
+        XCTAssertEqual(paperBCount, 1)
+    }
+
+    func testLearningEchoModelHomeEchoesRespectsDismissal() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HomeEchoModelTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let activePaperID = UUID()
+        let pastPaperID = UUID()
+        let event = LearningEvent(
+            id: "evt-model-1",
+            subject: "note:model-1",
+            paperID: pastPaperID,
+            kind: .note,
+            occurredAt: Date(timeIntervalSince1970: 5_000),
+            isBackfilled: false,
+            pageIndex: 2,
+            quote: "Sparse mixture of experts routes each token to top-k specialized feedforward networks.",
+            text: "Load balancing auxiliary loss prevents router collapse in sparse mixture of experts."
+        )
+
+        let model = LearningEchoModel(
+            load: { ([], [event]) },
+            revision: { 1 },
+            similarity: nil,
+            dismissals: LearningEchoDismissalStore(rootDirectory: tempDir),
+            delay: .zero
+        )
+
+        let source = HomeEchoSource(
+            kind: .paper(id: activePaperID, title: "DeepSeek-V3", pageIndex: 1),
+            queryText: "Sparse mixture of experts uses auxiliary loss to prevent router collapse when routing each token.",
+            dismissalContext: LearningEchoModel.readingContext(activePaperID)
+        )
+
+        let initial = await model.homeEchoes(for: [source])
+        XCTAssertEqual(initial.map(\.id), [event.subject])
+
+        let first = try XCTUnwrap(initial.first)
+        await model.dismiss(first.echo, context: first.dismissalContext)
+
+        let afterDismiss = await model.homeEchoes(for: [source])
+        XCTAssertTrue(afterDismiss.isEmpty)
+    }
 }

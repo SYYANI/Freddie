@@ -789,6 +789,33 @@ final class LearningEchoModel {
         updateUnacknowledged()
     }
 
+    /// Aggregates echoes for the home page's active papers and writings without creating
+    /// observable state that would redraw the reader or inspector.
+    func homeEchoes(
+        for sources: [HomeEchoSource],
+        limit: Int = HomeFeedBuilder.homeEchoLimit
+    ) async -> [HomeEchoItem] {
+        guard sources.isEmpty == false, limit > 0, let index = await index(), index.isEmpty == false else {
+            return []
+        }
+        var dismissedByContext: [String: Set<String>] = [:]
+        for source in sources where dismissedByContext[source.dismissalContext] == nil {
+            dismissedByContext[source.dismissalContext] = await dismissedSubjects(context: source.dismissalContext)
+        }
+        let opened = openedSubjects
+        let similarity = similarity
+        return await Task.detached(priority: .utility) {
+            HomeFeedBuilder.aggregateHomeEchoes(
+                from: sources,
+                index: index,
+                dismissedByContext: dismissedByContext,
+                openedSubjects: opened,
+                similarity: similarity,
+                limit: limit
+            )
+        }.value
+    }
+
     func markOpened(_ echo: LearningEcho) {
         acknowledgedSubjects.insert(echo.id)
         guard openedSubjects.insert(echo.id).inserted else { return }

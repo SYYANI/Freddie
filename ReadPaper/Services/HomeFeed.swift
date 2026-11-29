@@ -167,6 +167,46 @@ struct HomeOpenQuestion: Identifiable, Equatable, Sendable {
     }
 }
 
+struct HomeEchoSource: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case paper(id: UUID, title: String, pageIndex: Int?)
+        case writing(id: UUID, title: String, fullText: String)
+    }
+
+    var kind: Kind
+    var queryText: String
+    var dismissalContext: String
+
+    var anchor: HomeEchoItem.Anchor {
+        switch kind {
+        case .paper(let id, let title, _):
+            return .paper(id: id, title: title)
+        case .writing(let id, let title, _):
+            return .writing(id: id, title: title)
+        }
+    }
+}
+
+struct HomeEchoItem: Identifiable, Equatable, Sendable {
+    enum Anchor: Hashable, Sendable {
+        case paper(id: UUID, title: String)
+        case writing(id: UUID, title: String)
+
+        var title: String {
+            switch self {
+            case .paper(_, let title), .writing(_, let title):
+                return title
+            }
+        }
+    }
+
+    var echo: LearningEcho
+    var anchor: Anchor
+    var dismissalContext: String
+
+    var id: String { echo.id }
+}
+
 enum HomeSetupNoticePreference: Sendable {
     static let dismissedUserDefaultsKey = "ReadPaper.Home.DidDismissTranslationSetupNotice"
 }
@@ -174,6 +214,8 @@ enum HomeSetupNoticePreference: Sendable {
 enum HomeFeedBuilder {
     /// More cards than this no longer read as a hand at the home page's width.
     static let handLimit = 6
+    static let homeEchoLimit = 3
+    static let homeEchoPerAnchorLimit = 2
     private static let candidateQuestionPaperLimit = 10
 
     private static let markdownImageExpression = try! NSRegularExpression(
@@ -526,6 +568,198 @@ enum HomeFeedBuilder {
         }
 
         return newestQuestion
+    }
+
+    /// Extracts the trailing prose paragraph(s) of a writing to use as an echo query,
+    /// stripping code fences, horizontal rules, and Markdown link targets.
+    static func writingEchoQueryText(from markdown: String) -> String? {
+        var activeFenceMarker: Character?
+        var activeFenceLength = 0
+        var paragraphs: [String] = []
+        var currentLines: [String] = []
+
+        func flushParagraph() {
+            guard !currentLines.isEmpty else { return }
+            let joined = currentLines.joined(separator: " ")
+            currentLines.removeAll(keepingCapacity: true)
+            let withoutTargets = WritingEchoFocus.withoutLinkTargets(joined)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !withoutTargets.isEmpty {
+                paragraphs.append(withoutTargets)
+            }
+        }
+
+        for rawLine in markdown.components(separatedBy: .newlines) {
+            let leadingTrimmed = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+
+            if let fenceMarker = activeFenceMarker {
+                if let closingLength = fenceRunLength(in: leadingTrimmed, marker: fenceMarker),
+                   closingLength >= activeFenceLength,
+                   leadingTrimmed.dropFirst(closingLength).trimmingCharacters(in: .whitespaces).isEmpty {
+                    activeFenceMarker = nil
+                    activeFenceLength = 0
+                }
+                continue
+            }
+
+            if let backtickCount = fenceRunLength(in: leadingTrimmed, marker: "`"), backtickCount >= 3 {
+                flushParagraph()
+                activeFenceMarker = "`"
+                activeFenceLength = backtickCount
+                continue
+            }
+            if let tildeCount = fenceRunLength(in: leadingTrimmed, marker: "~"), tildeCount >= 3 {
+                flushParagraph()
+                activeFenceMarker = "~"
+                activeFenceLength = tildeCount
+                continue
+            }
+
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || isHorizontalRule(trimmed) {
+                flushParagraph()
+                continue
+            }
+
+            currentLines.append(trimmed)
+        }
+        flushParagraph()
+
+        guard let last = paragraphs.last else { return nil }
+        var focus = last
+        if focus.count < WritingEchoFocus.shortParagraph, paragraphs.count >= 2 {
+            focus = paragraphs[paragraphs.count - 2] + "\n" + focus
+        }
+        let result = focus.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.count >= 12 ? result : nil
+    }
+
+    /// Aggregates echoes across multiple active home sources (recent papers and writings),
+    /// preferring cross-paper connections, deduplicating by subject/passage, and capping
+    /// how many cards any single source can occupy.
+    static func aggregateHomeEchoes(
+        from sources: [HomeEchoSource],
+        index: LearningEchoIndex,
+        dismissedByContext: [String: Set<String>] = [:],
+        openedSubjects: Set<String> = [],
+        similarity: LearningEchoSimilarity? = nil,
+        limit: Int = homeEchoLimit,
+        perAnchorLimit: Int = homeEchoPerAnchorLimit
+    ) -> [HomeEchoItem] {
+        guard !sources.isEmpty, limit > 0, perAnchorLimit > 0, !index.isEmpty else {
+            return []
+        }
+
+        struct Candidate {
+            var item: HomeEchoItem
+            var sourceOrder: Int
+        }
+
+        var bestBySubject: [String: Candidate] = [:]
+
+        for (sourceOrder, source) in sources.enumerated() {
+            let trimmedText = source.queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmedText.count >= 12 else { continue }
+
+            let excluded = dismissedByContext[source.dismissalContext] ?? []
+            let query: LearningEchoIndex.Query
+            let compactWriting: String?
+
+            switch source.kind {
+            case .paper(let paperID, _, let pageIndex):
+                query = LearningEchoIndex.Query(text: trimmedText, paperID: paperID, pageIndex: pageIndex)
+                compactWriting = nil
+            case .writing(let writingID, _, let fullText):
+                query = LearningEchoIndex.Query(text: trimmedText, writingID: writingID)
+                compactWriting = LearningEchoIndex.compact(fullText)
+            }
+
+            let matches = index.echoes(
+                for: query,
+                excludingSubjects: excluded,
+                similarity: similarity,
+                limit: 8
+            )
+
+            for echo in matches {
+                switch source.kind {
+                case .paper(let paperID, _, _):
+                    // Home echoes highlight cross-paper connections; same-paper echoes live in the reader.
+                    if echo.event.paperID == paperID { continue }
+                case .writing:
+                    if let compactWriting, let quote = echo.event.quote {
+                        let compactQuote = LearningEchoIndex.compact(quote)
+                        if compactQuote.count >= 12, compactWriting.contains(compactQuote) {
+                            continue
+                        }
+                    }
+                }
+
+                let candidate = Candidate(
+                    item: HomeEchoItem(
+                        echo: echo,
+                        anchor: source.anchor,
+                        dismissalContext: source.dismissalContext
+                    ),
+                    sourceOrder: sourceOrder
+                )
+
+                if let existing = bestBySubject[echo.id] {
+                    if candidate.item.echo.score > existing.item.echo.score {
+                        bestBySubject[echo.id] = candidate
+                    }
+                } else {
+                    bestBySubject[echo.id] = candidate
+                }
+            }
+        }
+
+        // One card per source passage across all anchors.
+        var bestByPassage: [String: Candidate] = [:]
+        for candidate in bestBySubject.values {
+            let event = candidate.item.echo.event
+            let passageKey = event.quote.map { event.paperID.uuidString + "\n" + LearningEchoIndex.compact($0) } ?? event.subject
+            if let existing = bestByPassage[passageKey] {
+                if candidate.item.echo.score > existing.item.echo.score
+                    || (candidate.item.echo.score == existing.item.echo.score && candidate.sourceOrder < existing.sourceOrder) {
+                    bestByPassage[passageKey] = candidate
+                }
+            } else {
+                bestByPassage[passageKey] = candidate
+            }
+        }
+
+        let sorted = bestByPassage.values.sorted { lhs, rhs in
+            let lhsUnopened = !openedSubjects.contains(lhs.item.id)
+            let rhsUnopened = !openedSubjects.contains(rhs.item.id)
+            if lhsUnopened != rhsUnopened {
+                return lhsUnopened
+            }
+            if lhs.item.echo.score != rhs.item.echo.score {
+                return lhs.item.echo.score > rhs.item.echo.score
+            }
+            if lhs.item.echo.event.occurredAt != rhs.item.echo.event.occurredAt {
+                return lhs.item.echo.event.occurredAt > rhs.item.echo.event.occurredAt
+            }
+            if lhs.sourceOrder != rhs.sourceOrder {
+                return lhs.sourceOrder < rhs.sourceOrder
+            }
+            return lhs.item.id < rhs.item.id
+        }
+
+        var selected: [HomeEchoItem] = []
+        var countsByAnchor: [HomeEchoItem.Anchor: Int] = [:]
+        selected.reserveCapacity(min(limit, sorted.count))
+
+        for candidate in sorted {
+            guard selected.count < limit else { break }
+            let count = countsByAnchor[candidate.item.anchor, default: 0]
+            guard count < perAnchorLimit else { continue }
+            countsByAnchor[candidate.item.anchor] = count + 1
+            selected.append(candidate.item)
+        }
+
+        return selected
     }
 
     // MARK: - Private Helpers
