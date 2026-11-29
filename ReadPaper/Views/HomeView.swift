@@ -1428,7 +1428,9 @@ private struct HomeReadingHand: View {
     static let detailWidth: CGFloat = 368
     /// Cards turn about a point below them, as a hand of cards does.
     static let rotationAnchor = CGPoint(x: 0.5, y: 1.3)
-    static let translationColor = Color(red: 0.82, green: 0.48, blue: 0.17)
+    /// Translation is drawn in the accent hue, lighter, like the buffered part of a player's
+    /// bar: reading runs over it. A second hue beside the accent clashes on every card.
+    static let translatedOpacity = 0.28
 
     private struct ThumbnailKey: Hashable {
         var url: URL
@@ -1625,10 +1627,10 @@ private struct HomeReadingHand: View {
                 HomeCardPlaceholderLines()
             }
 
-            VStack(spacing: 2) {
-                progressBar(item.readFraction(pageCount: count) ?? 0, color: .accentColor)
-                progressBar(item.translatedFraction(pageCount: count) ?? 0, color: Self.translationColor)
-            }
+            progressBar(
+                read: item.readFraction(pageCount: count) ?? 0,
+                translated: item.translatedFraction(pageCount: count) ?? 0
+            )
         }
         .padding(EdgeInsets(top: 10, leading: 9, bottom: 8, trailing: 9))
         .frame(width: Self.cardSize.width, height: Self.cardSize.height, alignment: .topLeading)
@@ -1644,14 +1646,22 @@ private struct HomeReadingHand: View {
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
-    private func progressBar(_ fraction: Double, color: Color) -> some View {
-        let clamped = min(max(fraction, 0), 1)
+    private func progressBar(read: Double, translated: Double) -> some View {
+        let read = min(max(read, 0), 1)
+        let translated = min(max(translated, 0), 1)
         return GeometryReader { geometry in
-            Capsule()
-                .fill(color)
-                .frame(width: geometry.size.width * clamped)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.black.opacity(0.06))
+                Capsule()
+                    .fill(Color.accentColor.opacity(Self.translatedOpacity))
+                    .frame(width: geometry.size.width * translated)
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: geometry.size.width * read)
+            }
         }
-        .frame(height: 2)
+        .frame(height: 3)
     }
 
     @ViewBuilder
@@ -1707,7 +1717,6 @@ private struct HomeReadingHand: View {
                             }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
-                            .tint(Self.translationColor)
                             .fixedSize()
                         }
                     }
@@ -1801,9 +1810,9 @@ private struct HomeCardPlaceholderLines: View {
     }
 }
 
-/// A tick per page: read pages light, the page left at tall and dark, unread pages grey,
-/// and a mark under every translated page. Web pages, and PDFs too long for ticks, get a
-/// bar instead.
+/// A tick per page: the page left at tall and solid, read pages in the accent, unread
+/// translated pages a light tint of it, the rest grey. Web pages, and PDFs too long for
+/// ticks, get one bar with reading drawn over translation.
 private struct HomePageStrip: View {
     let item: HomeContinueReadingItem
     let pageCount: Int?
@@ -1835,40 +1844,36 @@ private struct HomePageStrip: View {
         for page in 1...pageCount {
             let x = CGFloat(page - 1) * (tickWidth + gap)
             let isCurrent = page == current
-            let height: CGFloat = isCurrent ? size.height - 5 : 11
+            let height: CGFloat = isCurrent ? size.height : 12
             let color: Color = isCurrent
                 ? .accentColor
                 : page < current
-                    ? Color.accentColor.opacity(0.4)
-                    : Color.primary.opacity(0.12)
+                    ? Color.accentColor.opacity(0.55)
+                    : page <= translatedPages
+                        ? Color.accentColor.opacity(HomeReadingHand.translatedOpacity)
+                        : Color.primary.opacity(0.1)
             context.fill(
-                Path(roundedRect: CGRect(x: x, y: size.height - 5 - height, width: tickWidth, height: height), cornerRadius: 1),
+                Path(roundedRect: CGRect(x: x, y: size.height - height, width: tickWidth, height: height), cornerRadius: 1),
                 with: .color(color)
             )
-            if page <= translatedPages {
-                context.fill(
-                    Path(roundedRect: CGRect(x: x, y: size.height - 2, width: tickWidth, height: 2), cornerRadius: 1),
-                    with: .color(HomeReadingHand.translationColor)
-                )
-            }
         }
     }
 
     private func drawBar(in context: inout GraphicsContext, size: CGSize) {
         let read = min(max(item.readFraction(pageCount: pageCount) ?? 0, 0), 1)
         let translated = min(max(item.translatedFraction(pageCount: pageCount) ?? 0, 0), 1)
-        let track = CGRect(x: 0, y: size.height - 9, width: size.width, height: 4)
-        context.fill(Path(roundedRect: track, cornerRadius: 2), with: .color(Color.primary.opacity(0.1)))
-        context.fill(
-            Path(roundedRect: CGRect(x: 0, y: track.minY, width: size.width * read, height: 4), cornerRadius: 2),
-            with: .color(.accentColor)
-        )
+        let track = CGRect(x: 0, y: size.height - 5, width: size.width, height: 5)
+        context.fill(Path(roundedRect: track, cornerRadius: 2.5), with: .color(Color.primary.opacity(0.08)))
         if translated > 0 {
             context.fill(
-                Path(roundedRect: CGRect(x: 0, y: size.height - 2, width: size.width * translated, height: 2), cornerRadius: 1),
-                with: .color(HomeReadingHand.translationColor)
+                Path(roundedRect: CGRect(x: 0, y: track.minY, width: size.width * translated, height: 5), cornerRadius: 2.5),
+                with: .color(Color.accentColor.opacity(HomeReadingHand.translatedOpacity))
             )
         }
+        context.fill(
+            Path(roundedRect: CGRect(x: 0, y: track.minY, width: size.width * read, height: 5), cornerRadius: 2.5),
+            with: .color(.accentColor)
+        )
     }
 }
 
