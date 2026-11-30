@@ -12,6 +12,26 @@
         }
       }
     },
+    "Consulted, not cited in the answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查阅过，但回答中未引用"
+          }
+        }
+      }
+    },
+    "The agent stopped planning early and answered from the evidence gathered so far." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent 提前结束了检索规划，已根据目前找到的证据作答。"
+          }
+        }
+      }
+    },
     "“%@” and all of its local files, notes, reading state, and translation cache will be removed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -814,13 +834,12 @@
         }
       }
     },
-    "Allows the agent to use server-side web search when your library has no supporting evidence." : {
-      "extractionState" : "stale",
+    "Allows the agent to use server-side web search when your library has no supporting evidence. The model sees your notes and draft excerpts and may use them in its search queries." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当论文库中没有足够证据时，允许 Agent 使用所选模型的服务端联网搜索。"
+            "value" : "当论文库中没有足够证据时，允许 Agent 使用所选模型的服务端联网搜索。模型能看到你的笔记和写作片段，可能会把它们用在搜索词里。"
           }
         }
       }

@@ -43,11 +43,20 @@ enum HomeInputIntent: Equatable, Sendable {
             "如何", "怎么", "为什么", "为何", "哪些", "哪篇", "区别", "对比", "比较", "总结", "关系", "冲突", "假设", "反例",
             "how ", "why ", "what ", "which ", "compare ", "difference ", "summarize ", "across ", "papers "
         ]
-        if questionCueTerms.contains(where: { lower.contains($0) }) {
-            return true
-        }
-        let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
-        return wordCount >= 6
+        return questionCueTerms.contains(where: { lower.contains($0) })
+    }
+
+    /// Whether pressing Return in the omnibar should start an Agent run (a paid request)
+    /// rather than just filter the library: only for question-like input that is not part of
+    /// a paper title already in the library, so pasting a title never starts a run.
+    static func submitsToAgent<Titles: Sequence<String>>(_ rawQuery: String, libraryTitles: Titles) -> Bool {
+        guard looksLikeAgentQuestion(rawQuery) else { return false }
+        let core = rawQuery
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "?？.。!！"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !core.isEmpty else { return false }
+        return !libraryTitles.contains { $0.localizedCaseInsensitiveContains(core) }
     }
 
     private static func explicitWebURL(from trimmed: String) -> URL? {

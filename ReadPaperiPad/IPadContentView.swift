@@ -347,9 +347,6 @@ struct IPadContentView: View {
             prompt: prompt,
             seed: seed,
             startsNewThread: true,
-            papers: papers,
-            attachments: attachments,
-            notes: notes,
             settings: settings,
             modelContext: modelContext
         )

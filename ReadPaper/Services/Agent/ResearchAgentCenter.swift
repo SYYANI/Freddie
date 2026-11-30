@@ -27,19 +27,27 @@ final class ResearchAgentCenter {
     @ObservationIgnored private let orchestrator: ResearchAgentOrchestrator
     @ObservationIgnored private let routeResolver: LLMRouteResolver
     @ObservationIgnored private let userDefaults: UserDefaults
+    @ObservationIgnored private let makeToolkit: @MainActor ([Paper], [PaperAttachment], [Note]) -> any ResearchAgentToolExecuting
     @ObservationIgnored private var activeTask: Task<Void, Never>?
+    /// The run whose results may still change this center's state. A cancelled run keeps
+    /// unwinding after a new one starts; it checks this before touching anything.
+    @ObservationIgnored private var activeRunID: UUID?
     @ObservationIgnored private var didLoadInitialThreads = false
 
     init(
         store: ResearchAgentStore = ResearchAgentStore(),
         orchestrator: ResearchAgentOrchestrator = ResearchAgentOrchestrator(),
         routeResolver: LLMRouteResolver? = nil,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        makeToolkit: @escaping @MainActor ([Paper], [PaperAttachment], [Note]) -> any ResearchAgentToolExecuting = {
+            DefaultResearchAgentToolkit(papers: $0, attachments: $1, notes: $2)
+        }
     ) {
         self.store = store
         self.orchestrator = orchestrator
         self.routeResolver = routeResolver ?? LLMRouteResolver(userDefaults: userDefaults)
         self.userDefaults = userDefaults
+        self.makeToolkit = makeToolkit
     }
 
     func loadIfNeeded() {
@@ -154,6 +162,7 @@ final class ResearchAgentCenter {
     func cancelRun() {
         activeTask?.cancel()
         activeTask = nil
+        activeRunID = nil
         isRunning = false
         liveProgress = nil
         liveSteps = []
@@ -167,13 +176,15 @@ final class ResearchAgentCenter {
         prompt: String,
         seed: ResearchAgentSeedContext,
         startsNewThread: Bool = true,
-        papers: [Paper],
-        attachments: [PaperAttachment],
-        notes: [Note],
-        settings: AppSettings?,
+        settings: AppSettings? = nil,
         modelContext: ModelContext
     ) {
         loadIfNeeded()
+        // A launch from another surface replaces the running turn instead of being dropped.
+        if isRunning {
+            cancelRun()
+        }
+        errorMessage = nil
         if startsNewThread || currentThread == nil {
             let initialTitle = prompt.isEmpty ? "" : ResearchAgentThread.defaultTitle(from: prompt)
             if let created = try? store.createThread(title: initialTitle, seedContext: seed) {
@@ -191,22 +202,15 @@ final class ResearchAgentCenter {
         }
 
         pendingSeed = seed
-        send(
-            prompt: trimmed,
-            papers: papers,
-            attachments: attachments,
-            notes: notes,
-            settings: settings,
-            modelContext: modelContext
-        )
+        send(prompt: trimmed, settings: settings, modelContext: modelContext)
     }
 
+    /// Runs `prompt` in the current thread. The library is fetched here, once per run, so the
+    /// views that start runs do not need `@Query` for it (each `@Query` refetches and redraws
+    /// on every save).
     func send(
         prompt: String,
-        papers: [Paper],
-        attachments: [PaperAttachment],
-        notes: [Note],
-        settings: AppSettings?,
+        settings: AppSettings? = nil,
         modelContext: ModelContext
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -270,10 +274,10 @@ final class ResearchAgentCenter {
         liveSteps = []
         livePartialMarkdown = ""
 
-        let toolkit = DefaultResearchAgentToolkit(
-            papers: papers,
-            attachments: attachments,
-            notes: notes
+        let toolkit = makeToolkit(
+            (try? modelContext.fetch(FetchDescriptor<Paper>(sortBy: [SortDescriptor(\.modifiedAt, order: .reverse)]))) ?? [],
+            (try? modelContext.fetch(FetchDescriptor<PaperAttachment>(sortBy: [SortDescriptor(\.createdAt)]))) ?? [],
+            (try? modelContext.fetch(FetchDescriptor<Note>(sortBy: [SortDescriptor(\.modifiedAt, order: .reverse)]))) ?? []
         )
         let targetLanguage = TranslationTargetLanguage.supported
             .first(where: { $0.code.caseInsensitiveCompare(ensuredSettings.targetLanguage) == .orderedSame })?
@@ -281,6 +285,8 @@ final class ResearchAgentCenter {
         let externalAllowed = ResearchAgentPreferences.isExternalSearchEnabled(userDefaults)
         let priorTurns = thread.turns
         let threadID = thread.id
+        let runID = UUID()
+        activeRunID = runID
 
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -304,7 +310,8 @@ final class ResearchAgentCenter {
                     }
                 )
 
-                guard !Task.isCancelled else { return }
+                // A cancelled or replaced run leaves the thread and the live state alone.
+                guard !Task.isCancelled, self.activeRunID == runID else { return }
 
                 var latestThread = (try? self.store.loadThread(id: threadID)) ?? thread
                 latestThread.turns.append(completedTurn)
@@ -312,15 +319,23 @@ final class ResearchAgentCenter {
                 if latestThread.title.isEmpty, !latestThread.isTitleEditedByUser {
                     latestThread.title = ResearchAgentThread.defaultTitle(from: trimmed)
                 }
-                _ = try self.store.saveThread(latestThread)
-                self.currentThread = latestThread
+                do {
+                    _ = try self.store.saveThread(latestThread)
+                } catch {
+                    self.errorMessage = error.localizedDescription
+                }
+                if self.currentThread?.id == threadID {
+                    self.currentThread = latestThread
+                }
                 self.threads = self.store.listThreads()
-            } catch is CancellationError {
-                // Keep thread untouched on user cancellation.
             } catch {
-                self.errorMessage = error.localizedDescription
+                guard self.activeRunID == runID else { return }
+                if !ResearchAgentOrchestrator.isCancellation(error) {
+                    self.errorMessage = error.localizedDescription
+                }
             }
 
+            self.activeRunID = nil
             self.isRunning = false
             self.liveProgress = nil
             self.liveSteps = []

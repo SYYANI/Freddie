@@ -18,10 +18,6 @@ struct WritingPaneView: View {
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @Query(sort: \Paper.modifiedAt, order: .reverse) private var papers: [Paper]
-    @Query(sort: \PaperAttachment.createdAt) private var attachments: [PaperAttachment]
-    @Query(sort: \Note.modifiedAt, order: .reverse) private var notes: [Note]
-    @Query private var settingsRows: [AppSettings]
     var center: WritingDocumentCenter = .shared
     var presentation: WritingPanePresentation = .inspector
     var windowState: WritingWindowState = .shared
@@ -472,6 +468,8 @@ struct WritingPaneView: View {
             focusedParagraph = nil
         }
 
+        // Fetched on demand: a `@Query` here would redraw the writing editor on every save.
+        let papers = (try? modelContext.fetch(FetchDescriptor<Paper>())) ?? []
         let lookup = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         let echoSeeds = echoes.map { echo in
             ResearchAgentEchoSeed(
@@ -512,10 +510,6 @@ struct WritingPaneView: View {
             prompt: prompt,
             seed: seed,
             startsNewThread: true,
-            papers: papers,
-            attachments: attachments,
-            notes: notes,
-            settings: settingsRows.first,
             modelContext: modelContext
         )
 

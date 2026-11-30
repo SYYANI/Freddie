@@ -81,10 +81,6 @@ struct ResearchAgentPaneView: View {
     @Environment(\.openSettings) private var openSettings
     #endif
 
-    @Query(sort: \Paper.modifiedAt, order: .reverse) private var papers: [Paper]
-    @Query(sort: \PaperAttachment.createdAt) private var attachments: [PaperAttachment]
-    @Query(sort: \Note.modifiedAt, order: .reverse) private var notes: [Note]
-    @Query private var settingsRows: [AppSettings]
 
     var center: ResearchAgentCenter = .shared
     var presentation: ResearchAgentPresentation = .inspector
@@ -100,10 +96,6 @@ struct ResearchAgentPaneView: View {
     @State private var renameDraft = ""
     @State private var showsHistoryPopover = false
     @State private var paneWidth: CGFloat = 420
-
-    private var settings: AppSettings? {
-        settingsRows.first
-    }
 
     private var showsWindowPlaceholder: Bool {
         #if os(macOS)
@@ -534,10 +526,6 @@ struct ResearchAgentPaneView: View {
                 prompt: prompt,
                 seed: seed,
                 startsNewThread: center.currentThread == nil || !(center.currentThread?.turns.isEmpty ?? true),
-                papers: papers,
-                attachments: attachments,
-                notes: notes,
-                settings: settings,
                 modelContext: modelContext
             )
         } label: {
@@ -733,11 +721,19 @@ struct ResearchAgentPaneView: View {
 
     private func citationsSection(for turn: ResearchAgentTurn) -> some View {
         let citedSet = Set(turn.citedHandles)
-        let displayed = turn.citedHandles.isEmpty
+        // Sources the answer does not cite are only what the agent looked at; say so rather
+        // than presenting them as support for the answer.
+        let showsConsultedOnly = turn.citedHandles.isEmpty
+        let displayed = showsConsultedOnly
             ? Array(turn.citations.prefix(4))
             : turn.citations.filter { citedSet.contains($0.handle) }
 
         return VStack(alignment: .leading, spacing: 6) {
+            if showsConsultedOnly {
+                Text("Consulted, not cited in the answer", bundle: bundle)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
             ForEach(displayed) { item in
                 HStack(alignment: .top, spacing: 8) {
                     Button {
@@ -970,14 +966,7 @@ struct ResearchAgentPaneView: View {
     private func submitDraft() {
         let prompt = center.draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !center.isRunning else { return }
-        center.send(
-            prompt: prompt,
-            papers: papers,
-            attachments: attachments,
-            notes: notes,
-            settings: settings,
-            modelContext: modelContext
-        )
+        center.send(prompt: prompt, modelContext: modelContext)
     }
 
     // MARK: - Display Helpers

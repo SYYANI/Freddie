@@ -1060,7 +1060,7 @@ struct HomeView: View {
         case .webPage(_, let rawInput):
             startWebPageImport(rawInput)
         case .search(let searchQuery):
-            if let onAskAgent, HomeInputIntent.looksLikeAgentQuestion(searchQuery) {
+            if let onAskAgent, HomeInputIntent.submitsToAgent(searchQuery, libraryTitles: papers.lazy.map(\.title)) {
                 query = ""
                 onAskAgent(searchQuery, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
             }

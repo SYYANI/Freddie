@@ -792,9 +792,6 @@ struct ContentView: View {
             prompt: prompt,
             seed: seed,
             startsNewThread: true,
-            papers: papers,
-            attachments: attachments,
-            notes: notes,
             settings: settings,
             modelContext: modelContext
         )
@@ -815,10 +812,15 @@ struct ContentView: View {
                 citation: echo.event.citation
             )
         }
+        // The prompt compares the echoes "with what I am reading now", so hand over the screen.
+        let focus = LearningEchoModel.shared.reading?.focus
+        let onScreen = focus.flatMap { $0.paperID == activePaper?.id ? $0 : nil }
         let seed = ResearchAgentSeedContext(
             entryPoint: .readerEchoes,
             paperID: activePaper?.id,
             paperTitle: activePaper?.title,
+            readingFocusText: onScreen?.text,
+            readingFocusPageIndex: onScreen?.pageIndex,
             echoes: echoSeeds
         )
         let prompt: String

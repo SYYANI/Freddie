@@ -110,9 +110,20 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
     private let outlineService: DocumentOutlineService
     private let writingLibrary: WritingLibrary
 
+    private let papersByID: [UUID: Paper]
+    private let maxIndexBuildsPerTurn: Int
+
     private var cachedEvents: [LearningEvent]?
     private var cachedRecords: [PaperLearningRecord]?
     private var cachedEchoIndex: LearningEchoIndex?
+
+    /// Full-text indexes loaded or built during this turn (the toolkit lives for one turn),
+    /// so repeated searches do not read and decode them again.
+    private var indexByPaperID: [UUID: PaperFullTextIndex] = [:]
+    /// Papers without text to index, or whose index could not be built.
+    private var unindexablePaperIDs: Set<UUID> = []
+    private var didLoadStoredLibraryIndexes = false
+    private var indexBuildCount = 0
 
     init(
         papers: [Paper],
@@ -122,9 +133,12 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
         eventLog: LearningEventLog = .shared,
         recordStore: LearningRecordStore = .shared,
         outlineService: DocumentOutlineService = .shared,
-        writingLibrary: WritingLibrary = .shared
+        writingLibrary: WritingLibrary = .shared,
+        maxIndexBuildsPerTurn: Int = 12
     ) {
         self.papers = papers
+        self.papersByID = Dictionary(papers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.maxIndexBuildsPerTurn = maxIndexBuildsPerTurn
         self.attachmentsByPaperID = Dictionary(grouping: attachments, by: \.paperID)
         self.notesByPaperID = Dictionary(grouping: notes, by: \.paperID)
         self.fileStore = fileStore
@@ -133,10 +147,6 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
         self.recordStore = recordStore
         self.outlineService = outlineService
         self.writingLibrary = writingLibrary
-    }
-
-    private var papersByID: [UUID: Paper] {
-        Dictionary(papers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     func bootstrapSeedObservations(
@@ -169,6 +179,13 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             if let local = seed.selectionLocalContext, !local.isEmpty {
                 lines.append("Nearby context: \(Self.clip(local, limit: 700))")
             }
+        }
+
+        if let focus = seed.readingFocusText?.trimmingCharacters(in: .whitespacesAndNewlines), !focus.isEmpty {
+            let page = seed.readingFocusPageIndex.map { " (p. \($0 + 1))" } ?? ""
+            lines.append(
+                "On the reader's screen now\(page) — context only, not citable; to cite it, search this paper with search_and_read_passages: \"\(Self.clip(focus, limit: 1_500))\""
+            )
         }
 
         if let oq = seed.openQuestion {
@@ -242,7 +259,7 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
         case .readOutline:
             return await executeReadOutline(paperIDString: call.paperID ?? call.query ?? "")
         case .searchPassages:
-            return executeSearchPassages(
+            return await executeSearchPassages(
                 query: call.query ?? "",
                 paperIDFilter: call.paperID,
                 registry: &registry
@@ -321,81 +338,92 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             }
         }
 
-        // 2. Organized record items (open questions, concepts, takeaways) matching query terms.
+        // 2. Organized record items (open questions, concepts, takeaways) matching the query,
+        //    best covered first.
         let latestByID = Dictionary(
             LearningEvent.latestRevisions(of: events).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let queryTerms = Array(LearningEchoText.terms(in: trimmed).keys)
-        let normalizedQuery = trimmed.lowercased()
+        // Evidence may name an older revision of an event; fall back to it.
+        let eventByID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
 
+        struct RecordMatch {
+            var record: PaperLearningRecord
+            var item: LearningRecordItem
+            var event: LearningEvent
+            var score: Double
+        }
+        var recordMatches: [RecordMatch] = []
         for record in records {
-            let paper = lookup[record.paperID]
-            let title = paper?.title ?? "Deleted Paper"
             for item in record.items {
-                let haystack = "\(item.title) \(item.detail ?? "")".lowercased()
-                let matches: Bool
+                let score: Double
                 if trimmed.isEmpty {
-                    matches = item.kind == .question && !item.isResolved
+                    score = item.kind == .question && !item.isResolved ? 1 : 0
                 } else {
-                    matches = (!normalizedQuery.isEmpty && haystack.contains(normalizedQuery))
-                        || queryTerms.contains(where: { haystack.contains($0) })
+                    score = Self.memoryMatchScore(text: "\(item.title) \(item.detail ?? "")", query: trimmed)
                 }
-                guard matches else { continue }
-                if let evID = item.evidence.last, let ev = latestByID[evID] {
-                    let label = Self.citationLabel(paper: paper, fallbackTitle: title, pageIndex: ev.pageIndex)
-                    let handle = registry.register(
-                        kind: item.kind == .question && !item.isResolved ? .openQuestion : .memory,
-                        label: label,
-                        paperTitle: title,
-                        citation: ev.citation,
-                        quote: ev.quote,
-                        noteText: item.detail ?? item.title
-                    )
-                    if !handles.contains(handle) {
-                        handles.append(handle)
-                        let status = item.kind == .question ? (item.isResolved ? "resolved question" : "open question") : item.kind.rawValue
-                        outputLines.append("- [\(handle)] (\(status)) in \"\(title)\" (paper_id: \(record.paperID.uuidString)): \(item.title)\(item.detail.map { " — \($0)" } ?? "")")
-                    }
-                }
-                if outputLines.count >= 10 { break }
+                guard score > 0,
+                      let evidenceID = item.evidence.last,
+                      let event = latestByID[evidenceID] ?? eventByID[evidenceID] else { continue }
+                recordMatches.append(RecordMatch(record: record, item: item, event: event, score: score))
             }
-            if outputLines.count >= 10 { break }
+        }
+        for match in recordMatches.sorted(by: { $0.score > $1.score }) {
+            guard outputLines.count < 10 else { break }
+            let paper = lookup[match.record.paperID]
+            let title = paper?.title ?? "Deleted Paper"
+            let item = match.item
+            let label = Self.citationLabel(paper: paper, fallbackTitle: title, pageIndex: match.event.pageIndex)
+            let handle = registry.register(
+                kind: item.kind == .question && !item.isResolved ? .openQuestion : .memory,
+                label: label,
+                paperTitle: title,
+                citation: match.event.citation,
+                quote: match.event.quote,
+                noteText: item.detail ?? item.title
+            )
+            if !handles.contains(handle) {
+                handles.append(handle)
+                let status = item.kind == .question ? (item.isResolved ? "resolved question" : "open question") : item.kind.rawValue
+                outputLines.append("- [\(handle)] (\(status)) in \"\(title)\" (paper_id: \(match.record.paperID.uuidString)): \(item.title)\(item.detail.map { " — \($0)" } ?? "")")
+            }
         }
 
         // 3. Also check live Note models when event collection has not run for the current session yet.
         if outputLines.count < 8, !trimmed.isEmpty {
-            for (paperID, paperNotes) in notesByPaperID {
+            let noteMatches = notesByPaperID.values
+                .flatMap { $0 }
+                .map { note in (note, Self.memoryMatchScore(text: "\(note.body) \(note.quote)", query: trimmed)) }
+                .filter { $0.1 > 0 }
+                .sorted { lhs, rhs in
+                    if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                    return lhs.0.modifiedAt > rhs.0.modifiedAt
+                }
+            for (note, _) in noteMatches {
+                guard outputLines.count < 10 else { break }
+                let paperID = note.paperID
                 let paper = lookup[paperID]
                 let title = paper?.title ?? "Paper"
-                for note in paperNotes {
-                    let combined = "\(note.body) \(note.quote)".lowercased()
-                    let hit = combined.contains(normalizedQuery)
-                        || queryTerms.contains(where: { combined.contains($0) })
-                    guard hit else { continue }
-                    let citation = PaperCitation(
-                        paperID: paperID,
-                        attachmentID: note.attachmentID,
-                        pageIndex: note.pageIndex,
-                        htmlSelector: note.htmlSelector,
-                        quotePrefix: note.quote
-                    )
-                    let label = Self.citationLabel(paper: paper, fallbackTitle: title, pageIndex: note.pageIndex)
-                    let handle = registry.register(
-                        kind: .memory,
-                        label: label,
-                        paperTitle: title,
-                        citation: citation,
-                        quote: note.quote.isEmpty ? nil : note.quote,
-                        noteText: note.body
-                    )
-                    if !handles.contains(handle) {
-                        handles.append(handle)
-                        outputLines.append("- [\(handle)] (note) in \"\(title)\" (paper_id: \(paperID.uuidString)): \"\(Self.clip(note.body, limit: 240))\"")
-                    }
-                    if outputLines.count >= 10 { break }
+                let citation = PaperCitation(
+                    paperID: paperID,
+                    attachmentID: note.attachmentID,
+                    pageIndex: note.pageIndex,
+                    htmlSelector: note.htmlSelector,
+                    quotePrefix: note.quote
+                )
+                let label = Self.citationLabel(paper: paper, fallbackTitle: title, pageIndex: note.pageIndex)
+                let handle = registry.register(
+                    kind: .memory,
+                    label: label,
+                    paperTitle: title,
+                    citation: citation,
+                    quote: note.quote.isEmpty ? nil : note.quote,
+                    noteText: note.body
+                )
+                if !handles.contains(handle) {
+                    handles.append(handle)
+                    outputLines.append("- [\(handle)] (note) in \"\(title)\" (paper_id: \(paperID.uuidString)): \"\(Self.clip(note.body, limit: 240))\"")
                 }
-                if outputLines.count >= 10 { break }
             }
         }
 
@@ -504,7 +532,7 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
         let attachments = attachmentsByPaperID[paper.id] ?? []
 
         // Prefer HTML headings when an HTML attachment is indexed, otherwise PDF outline.
-        if let index = try? fullTextSearchService.loadOrRebuild(paper: paper, attachments: attachments) {
+        if let index = await fullTextIndex(for: paper) {
             let headings = index.blocks.filter { $0.kind == .heading }
             if !headings.isEmpty {
                 let lines = headings.prefix(40).map { heading in
@@ -569,7 +597,7 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
         query: String,
         paperIDFilter: String?,
         registry: inout ResearchAgentCitationRegistry
-    ) -> ResearchAgentToolExecutionOutput {
+    ) async -> ResearchAgentToolExecutionOutput {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return ResearchAgentToolExecutionOutput(
@@ -583,27 +611,41 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             )
         }
 
-        let candidatePapers: [Paper]
+        var indexes: [PaperFullTextIndex] = []
+        var searchedPaperCount = 0
         if let filter = paperIDFilter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty {
             let requestedIDs = filter
                 .split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace })
                 .compactMap { UUID(uuidString: String($0)) }
+            let candidatePapers: [Paper]
             if !requestedIDs.isEmpty {
-                let lookup = papersByID
-                candidatePapers = requestedIDs.compactMap { lookup[$0] }
+                candidatePapers = requestedIDs.compactMap { papersByID[$0] }
             } else {
                 candidatePapers = papers.filter { $0.title.localizedCaseInsensitiveContains(filter) }
             }
-        } else {
-            // Score papers lightly by metadata first, then include recent papers up to 8 so full-text search stays fast.
-            let terms = Array(LearningEchoText.terms(in: trimmed).keys)
-            let prioritized = papers.sorted { lhs, rhs in
-                let lScore = Self.metadataOverlap(paper: lhs, terms: terms, rawQuery: trimmed)
-                let rScore = Self.metadataOverlap(paper: rhs, terms: terms, rawQuery: trimmed)
-                if lScore != rScore { return lScore > rScore }
-                return lhs.modifiedAt > rhs.modifiedAt
+            searchedPaperCount = candidatePapers.count
+            for paper in candidatePapers {
+                if let index = await fullTextIndex(for: paper) {
+                    indexes.append(index)
+                }
             }
-            candidatePapers = Array(prioritized.prefix(8))
+        } else {
+            // The whole library: every paper whose index is already stored, plus indexes
+            // built now for the papers whose metadata fits best but were never indexed.
+            await loadStoredLibraryIndexes()
+            let terms = Array(LearningEchoText.terms(in: trimmed).keys)
+            let unindexed = papers
+                .filter { indexByPaperID[$0.id] == nil && !unindexablePaperIDs.contains($0.id) }
+                .map { ($0, Self.metadataOverlap(paper: $0, terms: terms, rawQuery: trimmed)) }
+                .sorted { lhs, rhs in
+                    if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                    return lhs.0.modifiedAt > rhs.0.modifiedAt
+                }
+            for (paper, _) in unindexed where indexBuildCount < maxIndexBuildsPerTurn {
+                _ = await fullTextIndex(for: paper)
+            }
+            indexes = papers.compactMap { indexByPaperID[$0.id] }
+            searchedPaperCount = papers.count
         }
 
         struct RankedPassage {
@@ -611,20 +653,15 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             var hit: PaperSearchHit
         }
 
-        var collected: [RankedPassage] = []
-        for paper in candidatePapers {
-            let attachments = attachmentsByPaperID[paper.id] ?? []
-            guard let index = try? fullTextSearchService.loadOrRebuild(paper: paper, attachments: attachments) else {
-                continue
-            }
-            let hits = fullTextSearchService.search(query: trimmed, in: index, topK: 3, adjacentBlockCount: 1)
-            for hit in hits {
-                collected.append(RankedPassage(paper: paper, hit: hit))
-            }
+        let searchIndexes = indexes
+        let rawHits = await Task.detached(priority: .userInitiated) {
+            Self.rankedHits(query: trimmed, in: searchIndexes, limit: 6, perPaperLimit: 3)
+        }.value
+        let collected = rawHits.compactMap { paperID, hit in
+            papersByID[paperID].map { RankedPassage(paper: $0, hit: hit) }
         }
 
-        collected.sort { $0.hit.score > $1.hit.score }
-        let topPassages = Array(collected.prefix(6))
+        let topPassages = collected
 
         var handles: [String] = []
         var lines: [String] = []
@@ -655,15 +692,22 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
 
             let sectionInfo = block.sectionPath.isEmpty ? "" : " (§ \(block.sectionPath.joined(separator: " > ")))"
             let pageInfo = block.pageIndex.map { " p. \($0 + 1)" } ?? ""
-            lines.append("[\(handle)] \"\(entry.paper.title)\"\(pageInfo)\(sectionInfo):\n\"\(Self.clip(entry.hit.contextualText, limit: 750))\"")
+            // Only the hit block is behind the handle; its neighbours are shown as context so
+            // the model does not cite [sN] for a sentence the link would not lead to.
+            var line = "[\(handle)] \"\(entry.paper.title)\"\(pageInfo)\(sectionInfo):\n\"\(Self.clip(block.text, limit: 600))\""
+            let neighbours = (entry.hit.previousBlocks + entry.hit.nextBlocks).map(\.text).joined(separator: " … ")
+            if !neighbours.isEmpty {
+                line += "\n  Surrounding context (not covered by [\(handle)]): \"\(Self.clip(neighbours, limit: 300))\""
+            }
+            lines.append(line)
         }
 
         let summary = topPassages.isEmpty
             ? AppLocalization.localized("No matching passages found.")
             : AppLocalization.format("Verified %lld source passages.", Int64(topPassages.count))
         let observation = topPassages.isEmpty
-            ? "No passages matched \"\(trimmed)\" across \(candidatePapers.count) papers."
-            : "Verified passages:\n\n" + lines.joined(separator: "\n\n")
+            ? "No passages matched \"\(trimmed)\" across \(indexes.count) indexed of \(searchedPaperCount) papers."
+            : "Verified passages (searched \(indexes.count) indexed of \(searchedPaperCount) papers):\n\n" + lines.joined(separator: "\n\n")
 
         return ResearchAgentToolExecutionOutput(
             step: ResearchAgentStep(
@@ -747,6 +791,117 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             ),
             observationText: "Writing \"\(displayTitle)\" (writing_id: \(writing.id.uuidString)):\n\(clippedBody)"
         )
+    }
+
+    // MARK: - Full-Text Indexes
+
+    /// Loads every stored, still-current index off the main thread, once per turn.
+    private func loadStoredLibraryIndexes() async {
+        guard !didLoadStoredLibraryIndexes else { return }
+        didLoadStoredLibraryIndexes = true
+        let sources = papers.compactMap { paper -> PaperFullTextIndexSource? in
+            guard indexByPaperID[paper.id] == nil else { return nil }
+            return fullTextSearchService.indexSource(paper: paper, attachments: attachmentsByPaperID[paper.id] ?? [])
+        }
+        let loaded = await Task.detached(priority: .userInitiated) {
+            sources.compactMap { PaperFullTextSearchService.cachedIndex(for: $0) }
+        }.value
+        for index in loaded {
+            indexByPaperID[index.paperID] = index
+        }
+    }
+
+    /// The paper's index from this turn's cache or disk, otherwise built now; reading,
+    /// building and parsing all happen off the main thread. At most `maxIndexBuildsPerTurn`
+    /// papers are built per turn, since building parses the whole document.
+    private func fullTextIndex(for paper: Paper) async -> PaperFullTextIndex? {
+        if let cached = indexByPaperID[paper.id] { return cached }
+        guard !unindexablePaperIDs.contains(paper.id) else { return nil }
+        guard let source = fullTextSearchService.indexSource(
+            paper: paper,
+            attachments: attachmentsByPaperID[paper.id] ?? []
+        ) else {
+            unindexablePaperIDs.insert(paper.id)
+            return nil
+        }
+        if let stored = await Task.detached(priority: .userInitiated, operation: {
+            PaperFullTextSearchService.cachedIndex(for: source)
+        }).value {
+            indexByPaperID[paper.id] = stored
+            return stored
+        }
+        guard indexBuildCount < maxIndexBuildsPerTurn else { return nil }
+        indexBuildCount += 1
+        if source.kind == .html {
+            // Building writes block IDs into paper.html; let queued region edits land first.
+            await HTMLRegionWriter.shared.waitForQueuedWrites()
+        }
+        let built = await Task.detached(priority: .userInitiated) {
+            try? PaperFullTextSearchService.buildIndex(for: source)
+        }.value
+        if let built {
+            indexByPaperID[paper.id] = built
+        } else {
+            unindexablePaperIDs.insert(paper.id)
+        }
+        return built
+    }
+
+    /// How well `text` covers the query, from 0 to 1: 1 when it contains the whole query,
+    /// otherwise the share of the query's words it contains. One word in common is not enough
+    /// for a query of several words (at least half must match), so a common word such as
+    /// "model" does not pull in every note.
+    nonisolated static func memoryMatchScore(text: String, query: String) -> Double {
+        let haystack = text.lowercased()
+        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedQuery.isEmpty, !haystack.isEmpty else { return 0 }
+        if haystack.contains(normalizedQuery) { return 1 }
+        // Single words only; the word pairs `terms(in:)` also returns would double-count.
+        let words = LearningEchoText.terms(in: query).keys.filter { !$0.contains(" ") }
+        guard !words.isEmpty else { return 0 }
+        let matched = words.filter { haystack.contains($0) }.count
+        let coverage = Double(matched) / Double(words.count)
+        let required = words.count == 1 ? 1.0 : 0.5
+        return coverage >= required ? coverage : 0
+    }
+
+    /// Searches all indexes as one corpus, so term rarity is judged across the library rather
+    /// than inside each paper (a single-paragraph paper would otherwise score every match the
+    /// same), then keeps at most `perPaperLimit` passages per paper. Ties keep library order.
+    nonisolated static func rankedHits(
+        query: String,
+        in indexes: [PaperFullTextIndex],
+        limit: Int,
+        perPaperLimit: Int
+    ) -> [(UUID, PaperSearchHit)] {
+        var paperByAttachment: [UUID: UUID] = [:]
+        var blocks: [PaperSearchBlock] = []
+        for index in indexes {
+            for block in index.blocks {
+                paperByAttachment[block.attachmentID] = index.paperID
+                blocks.append(block)
+            }
+        }
+        guard !blocks.isEmpty else { return [] }
+        let corpus = PaperFullTextIndex(
+            version: PaperFullTextIndex.currentVersion,
+            paperID: UUID(),
+            sourceFingerprint: "",
+            blocks: blocks,
+            createdAt: Date()
+        )
+        // The search caps topK at 12; take the most it gives, then spread across papers.
+        let hits = PaperFullTextSearchService.search(query: query, in: corpus, topK: 12, adjacentBlockCount: 1)
+        var perPaper: [UUID: Int] = [:]
+        var result: [(UUID, PaperSearchHit)] = []
+        for hit in hits {
+            guard let paperID = paperByAttachment[hit.block.attachmentID] else { continue }
+            guard perPaper[paperID, default: 0] < perPaperLimit else { continue }
+            perPaper[paperID, default: 0] += 1
+            result.append((paperID, hit))
+            if result.count == limit { break }
+        }
+        return result
     }
 
     // MARK: - Formatting Helpers

@@ -71,6 +71,11 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
     var selectionQuote: String?
     var selectionLocalContext: String?
     var selectionCitation: PaperCitation?
+    /// The text on screen in the reader when the run was started (e.g. comparing echoes with
+    /// "what I am reading now"); context only, never a citable handle.
+    var readingFocusText: String?
+    /// Zero-based page of `readingFocusText`; nil for HTML.
+    var readingFocusPageIndex: Int?
     var echoes: [ResearchAgentEchoSeed]
     var openQuestion: ResearchAgentOpenQuestionRef?
     var writingID: UUID?
@@ -84,6 +89,8 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
         selectionQuote: String? = nil,
         selectionLocalContext: String? = nil,
         selectionCitation: PaperCitation? = nil,
+        readingFocusText: String? = nil,
+        readingFocusPageIndex: Int? = nil,
         echoes: [ResearchAgentEchoSeed] = [],
         openQuestion: ResearchAgentOpenQuestionRef? = nil,
         writingID: UUID? = nil,
@@ -96,6 +103,8 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
         self.selectionQuote = selectionQuote
         self.selectionLocalContext = selectionLocalContext
         self.selectionCitation = selectionCitation
+        self.readingFocusText = readingFocusText
+        self.readingFocusPageIndex = readingFocusPageIndex
         self.echoes = echoes
         self.openQuestion = openQuestion
         self.writingID = writingID
@@ -321,12 +330,65 @@ enum ResearchAgentProgress: Equatable, Sendable {
 /// Enforces citation grounding on model output:
 /// - Known handles (`[s1]`, `[s1, s2]`, `[s1; s3]`) are rewritten to verified `[Label](readpaper://...)` links.
 /// - Unknown/hallucinated handles (`[s99]`) are stripped so fabricated references never reach the UI.
+/// - `readpaper://` links the model wrote itself are reduced to their text: the only clickable
+///   paper links in an answer are the ones made here from registered handles.
 enum ResearchAgentCitationVerifier {
     struct VerifiedOutput: Equatable, Sendable {
         var markdown: String
         var citedHandles: [String]
         var strippedHandles: [String]
         var orderedCitations: [ResearchAgentCitation]
+        /// `readpaper://` links in the raw text that did not come from a handle.
+        var strippedLinkCount: Int = 0
+    }
+
+    /// `[text](readpaper://…)`, optionally with a link title, case-insensitive.
+    private static let paperInlineLinkExpression = try! NSRegularExpression(
+        pattern: #"\[((?:[^\[\]\\]|\\.)*)\]\(\s*<?\s*readpaper://[^\s)>]*\s*>?(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)"#,
+        options: [.caseInsensitive]
+    )
+
+    /// Reference definitions such as `[1]: readpaper://…`, on their own line.
+    private static let paperReferenceDefinitionExpression = try! NSRegularExpression(
+        pattern: #"^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?readpaper://.*$\n?"#,
+        options: [.caseInsensitive, .anchorsMatchLines]
+    )
+
+    /// Autolinks `<readpaper://…>` and bare `readpaper://…` URLs.
+    private static let paperBareLinkExpression = try! NSRegularExpression(
+        pattern: #"<readpaper://[^>\s]*>|readpaper://[^\s)\]>]*"#,
+        options: [.caseInsensitive]
+    )
+
+    /// Removes every `readpaper://` link from `text`, keeping inline links' text.
+    static func strippingPaperLinks(from text: String) -> (text: String, count: Int) {
+        var result = text
+        var count = 0
+        for (expression, template) in [
+            (paperInlineLinkExpression, "$1"),
+            (paperReferenceDefinitionExpression, ""),
+            (paperBareLinkExpression, "")
+        ] {
+            let range = NSRange(location: 0, length: (result as NSString).length)
+            count += expression.numberOfMatches(in: result, range: range)
+            result = expression.stringByReplacingMatches(in: result, range: range, withTemplate: template)
+        }
+        return (result, count)
+    }
+
+    /// An earlier turn's raw answer, safe to show the model again: its handles belonged to that
+    /// turn's registry and would point at different passages in this one, so each becomes the
+    /// citation's label in parentheses, and unknown handles and paper links are removed.
+    static func neutralizingHandles(in rawAnswer: String, citations: [ResearchAgentCitation]) -> String {
+        let verified = verify(rawText: rawAnswer, registry: citations)
+        let labelLinkExpression = paperInlineLinkExpression
+        let range = NSRange(location: 0, length: (verified.markdown as NSString).length)
+        let parenthesized = labelLinkExpression.stringByReplacingMatches(
+            in: verified.markdown,
+            range: range,
+            withTemplate: "($1)"
+        )
+        return strippingPaperLinks(from: parenthesized).text
     }
 
     /// Matches bracketed handle lists such as `[s1]`, `[s1, s2]`, `[s1; s2]`, or `[s1, s99]`.
@@ -349,18 +411,21 @@ enum ResearchAgentCitationVerifier {
             uniquingKeysWith: { first, _ in first }
         )
 
-        let nsText = rawText as NSString
+        // Before handles become links, so only links made from handles survive.
+        let (sanitizedText, strippedLinkCount) = strippingPaperLinks(from: rawText)
+        let nsText = sanitizedText as NSString
         let matches = bracketGroupExpression.matches(
-            in: rawText,
+            in: sanitizedText,
             range: NSRange(location: 0, length: nsText.length)
         )
 
         guard !matches.isEmpty else {
             return VerifiedOutput(
-                markdown: rawText.trimmingCharacters(in: .whitespacesAndNewlines),
+                markdown: sanitizedText.trimmingCharacters(in: .whitespacesAndNewlines),
                 citedHandles: [],
                 strippedHandles: [],
-                orderedCitations: registry
+                orderedCitations: registry,
+                strippedLinkCount: strippedLinkCount
             )
         }
 
@@ -440,7 +505,8 @@ enum ResearchAgentCitationVerifier {
             markdown: result.trimmingCharacters(in: .whitespacesAndNewlines),
             citedHandles: citedHandles,
             strippedHandles: strippedHandles,
-            orderedCitations: citedEntries + uncitedEntries
+            orderedCitations: citedEntries + uncitedEntries,
+            strippedLinkCount: strippedLinkCount
         )
     }
 }

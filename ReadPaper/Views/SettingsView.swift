@@ -883,7 +883,7 @@ private struct SettingsForm: View {
 
                     infoRow(
                         String(localized: "Allow external search for the research agent", bundle: bundle),
-                        message: String(localized: "Allows the agent to use server-side web search when your library has no supporting evidence.", bundle: bundle)
+                        message: String(localized: "Allows the agent to use server-side web search when your library has no supporting evidence. The model sees your notes and draft excerpts and may use them in its search queries.", bundle: bundle)
                     ) {
                         Toggle(
                             String(localized: "Allow external search for the research agent", bundle: bundle),
