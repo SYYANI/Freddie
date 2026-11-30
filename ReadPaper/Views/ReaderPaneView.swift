@@ -2318,32 +2318,8 @@ struct ReaderPaneView: View {
                     onRenameRecallConcept: renameRecallConcept,
                     autoRun: selectionAssistantAutoRun,
                     deleteConversation: deleteSelectionAssistantConversation,
-                    onAskAgent: onLaunchAgent.map { launch in
-                        { sel, q in
-                            guard let currentPaper = paper else { return }
-                            let seed = ResearchAgentSeedContext(
-                                entryPoint: .readerSelection,
-                                paperID: currentPaper.id,
-                                paperTitle: currentPaper.title,
-                                selectionQuote: sel.trimmedQuote,
-                                selectionLocalContext: sel.localContext,
-                                selectionCitation: PaperCitation(paperID: currentPaper.id, selection: sel)
-                            )
-                            let effectivePrompt: String
-                            if let q, !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                effectivePrompt = q
-                            } else if let quote = sel.trimmedQuote {
-                                effectivePrompt = AppLocalization.format(
-                                    "How does this passage relate to other papers, concepts, and notes in my library?\n\n“%@”",
-                                    bundle: bundle,
-                                    String(quote.prefix(320))
-                                )
-                            } else {
-                                effectivePrompt = ""
-                            }
-                            clearSelectionAssistant()
-                            launch(effectivePrompt, seed)
-                        }
+                    onAskAgent: onLaunchAgent == nil ? nil : { @MainActor selection, question in
+                        askAgentAboutSelection(selection, question: question)
                     }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -4109,6 +4085,32 @@ struct ReaderPaneView: View {
         }
         selectionAssistantHistoryAnchors = (try? SelectionAssistantConversationStore()
             .historyAnchors(paperID: paper.id)) ?? []
+    }
+
+    private func askAgentAboutSelection(_ selection: NoteSelectionContext, question: String?) {
+        guard let onLaunchAgent, let currentPaper = paper else { return }
+        let seed = ResearchAgentSeedContext(
+            entryPoint: .readerSelection,
+            paperID: currentPaper.id,
+            paperTitle: currentPaper.title,
+            selectionQuote: selection.trimmedQuote,
+            selectionLocalContext: selection.localContext,
+            selectionCitation: PaperCitation(paperID: currentPaper.id, selection: selection)
+        )
+        let effectivePrompt: String
+        if let question, !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            effectivePrompt = question
+        } else if let quote = selection.trimmedQuote {
+            effectivePrompt = AppLocalization.format(
+                "How does this passage relate to other papers, concepts, and notes in my library?\n\n“%@”",
+                bundle: bundle,
+                String(quote.prefix(320))
+            )
+        } else {
+            effectivePrompt = ""
+        }
+        clearSelectionAssistant()
+        onLaunchAgent(effectivePrompt, seed)
     }
 
     private func clearSelectionAssistant() {

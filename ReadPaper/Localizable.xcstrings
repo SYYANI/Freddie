@@ -12,26 +12,6 @@
         }
       }
     },
-    "Consulted, not cited in the answer" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查阅过，但回答中未引用"
-          }
-        }
-      }
-    },
-    "The agent stopped planning early and answered from the evidence gathered so far." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent 提前结束了检索规划，已根据目前找到的证据作答。"
-          }
-        }
-      }
-    },
     "“%@” and all of its local files, notes, reading state, and translation cache will be removed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -835,6 +815,7 @@
       }
     },
     "Allows the agent to use server-side web search when your library has no supporting evidence. The model sees your notes and draft excerpts and may use them in its search queries." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2651,6 +2632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已连接 %1$@，耗时 %2$d ms。"
+          }
+        }
+      }
+    },
+    "Consulted, not cited in the answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查阅过，但回答中未引用"
           }
         }
       }
@@ -10738,6 +10729,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到该 Agent 对话。"
+          }
+        }
+      }
+    },
+    "The agent stopped planning early and answered from the evidence gathered so far." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent 提前结束了检索规划，已根据目前找到的证据作答。"
           }
         }
       }
