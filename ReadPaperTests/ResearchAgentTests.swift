@@ -110,6 +110,16 @@ final class ResearchAgentTests: XCTestCase {
 
     // MARK: - Citation Verifier & Anti-Hallucination
 
+    @MainActor
+    func testOnlyConfigurationErrorsOfferSettings() {
+        XCTAssertTrue(ResearchAgentCenter.errorSuggestsSetup(LLMRouteError.agentModelNotSelected))
+        XCTAssertTrue(ResearchAgentCenter.errorSuggestsSetup(LLMProviderError.unauthorized))
+        XCTAssertTrue(ResearchAgentCenter.errorSuggestsSetup(LLMProviderError.invalidConfiguration("bad")))
+        XCTAssertFalse(ResearchAgentCenter.errorSuggestsSetup(LLMProviderError.network("offline")))
+        XCTAssertFalse(ResearchAgentCenter.errorSuggestsSetup(LLMProviderError.timedOut(kind: .request, message: nil)))
+        XCTAssertFalse(ResearchAgentCenter.errorSuggestsSetup(CocoaError(.fileWriteUnknown)))
+    }
+
     func testCitationVerifierRewritesRegisteredHandlesAndStripsHallucinatedHandles() {
         let paperA = UUID()
         let paperB = UUID()

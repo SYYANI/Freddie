@@ -175,7 +175,7 @@ struct WritingPaneView: View {
             }
             .buttonStyle(.borderless)
             .keyboardShortcut("k", modifiers: [.command])
-            .help(String(localized: "Find Supporting or Counter Evidence with Agent", bundle: bundle))
+            .help(String(localized: "Ask Agent (⌘K)", bundle: bundle))
 
             newWritingButton
                 .buttonStyle(.borderless)
@@ -220,7 +220,7 @@ struct WritingPaneView: View {
                         Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
                     }
                     .keyboardShortcut("k", modifiers: [.command])
-                    .help(String(localized: "Find Supporting or Counter Evidence with Agent", bundle: bundle))
+                    .help(String(localized: "Ask Agent (⌘K)", bundle: bundle))
                 }
                 newWritingButton
                 if let writing = library.currentWriting {

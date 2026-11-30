@@ -19,7 +19,10 @@ final class ResearchAgentCenter {
     private(set) var pendingPrompt = ""
     private(set) var pendingSeed: ResearchAgentSeedContext?
     var draftInput = ""
-    var errorMessage: String?
+    private(set) var errorMessage: String?
+    /// Whether the current error is fixed in Settings (no usable route, bad key), so the
+    /// error banner offers Settings only when it would help.
+    private(set) var errorSuggestsSetup = false
     /// Incremented when a caller wants the Agent input field focused.
     private(set) var focusRequest = 0
 
@@ -82,12 +85,34 @@ final class ResearchAgentCenter {
         }
     }
 
+    private func reportError(_ error: Error) {
+        errorMessage = error.localizedDescription
+        errorSuggestsSetup = Self.errorSuggestsSetup(error)
+    }
+
+    private func clearError() {
+        errorMessage = nil
+        errorSuggestsSetup = false
+    }
+
+    static func errorSuggestsSetup(_ error: Error) -> Bool {
+        if error is LLMRouteError {
+            return true
+        }
+        switch error as? LLMProviderError {
+        case .unauthorized, .invalidConfiguration:
+            return true
+        default:
+            return false
+        }
+    }
+
     func selectThread(_ id: UUID) {
         guard currentThread?.id != id else { return }
         if isRunning {
             cancelRun()
         }
-        errorMessage = nil
+        clearError()
         pendingSeed = nil
         if let loaded = try? store.loadThread(id: id) {
             currentThread = loaded
@@ -100,7 +125,7 @@ final class ResearchAgentCenter {
         if isRunning {
             cancelRun()
         }
-        errorMessage = nil
+        clearError()
         pendingSeed = seed
         draftInput = initialDraft
         do {
@@ -111,7 +136,7 @@ final class ResearchAgentCenter {
             requestInputFocus()
             return thread
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return nil
         }
     }
@@ -126,7 +151,7 @@ final class ResearchAgentCenter {
                 currentThread = try? store.loadThread(id: id)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -147,7 +172,7 @@ final class ResearchAgentCenter {
                 }
             }
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -184,7 +209,7 @@ final class ResearchAgentCenter {
         if isRunning {
             cancelRun()
         }
-        errorMessage = nil
+        clearError()
         if startsNewThread || currentThread == nil {
             let initialTitle = prompt.isEmpty ? "" : ResearchAgentThread.defaultTitle(from: prompt)
             if let created = try? store.createThread(title: initialTitle, seedContext: seed) {
@@ -217,7 +242,7 @@ final class ResearchAgentCenter {
         guard !trimmed.isEmpty, !isRunning else { return }
 
         loadIfNeeded()
-        errorMessage = nil
+        clearError()
 
         let ensuredSettings: AppSettings
         if let settings {
@@ -225,7 +250,7 @@ final class ResearchAgentCenter {
         } else if let bootstrapped = try? LLMConfigurationBootstrapper().ensureBootstrap(modelContext: modelContext) {
             ensuredSettings = bootstrapped
         } else {
-            errorMessage = LLMRouteError.agentModelNotSelected.localizedDescription
+            reportError(LLMRouteError.agentModelNotSelected)
             return
         }
 
@@ -236,7 +261,7 @@ final class ResearchAgentCenter {
                 modelContext: modelContext
             )
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return
         }
 
@@ -253,7 +278,7 @@ final class ResearchAgentCenter {
                 threads = store.listThreads()
                 userDefaults.set(thread.id.uuidString, forKey: ResearchAgentPreferences.selectedThreadIDKey)
             } catch {
-                errorMessage = error.localizedDescription
+                reportError(error)
                 return
             }
         }
@@ -322,7 +347,7 @@ final class ResearchAgentCenter {
                 do {
                     _ = try self.store.saveThread(latestThread)
                 } catch {
-                    self.errorMessage = error.localizedDescription
+                    self.reportError(error)
                 }
                 if self.currentThread?.id == threadID {
                     self.currentThread = latestThread
@@ -331,7 +356,7 @@ final class ResearchAgentCenter {
             } catch {
                 guard self.activeRunID == runID else { return }
                 if !ResearchAgentOrchestrator.isCancellation(error) {
-                    self.errorMessage = error.localizedDescription
+                    self.reportError(error)
                 }
             }
 

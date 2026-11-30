@@ -169,16 +169,6 @@
         }
       }
     },
-    "%1$lld search steps · %2$lld verified sources" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld 步检索 · %2$lld 处已核验出处"
-          }
-        }
-      }
-    },
     "%1$lld words · %2$lld citations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -249,16 +239,6 @@
         }
       }
     },
-    "%lld echoes attached as context" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已附带 %lld 条回响作为上下文"
-          }
-        }
-      }
-    },
     "%lld pages translated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -318,12 +298,12 @@
         }
       }
     },
-    "%lld turns" : {
+    "%lld steps" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 轮"
+            "value" : "%lld 步"
           }
         }
       }
@@ -792,39 +772,6 @@
         }
       }
     },
-    "Allow external search for the reading assistant" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许阅读助手检索外部资料"
-          }
-        }
-      }
-    },
-    "Allow external search for the research agent" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许研究 Agent 进行外部联网搜索"
-          }
-        }
-      }
-    },
-    "Allows the agent to use server-side web search when your library has no supporting evidence. The model sees your notes and draft excerpts and may use them in its search queries." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当论文库中没有足够证据时，允许 Agent 使用所选模型的服务端联网搜索。模型能看到你的笔记和写作片段，可能会把它们用在搜索词里。"
-          }
-        }
-      }
-    },
     "An attachment is outside the managed paper library." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -838,16 +785,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "某个附件位于应用管理的论文库之外。"
-          }
-        }
-      }
-    },
-    "Analyze Echoes with Agent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "交给 Agent 综合辨析回响"
           }
         }
       }
@@ -1171,22 +1108,23 @@
         }
       }
     },
-    "Ask across your papers, echoes, and writings…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跨论文库、回响与写作草稿提问求证…"
-          }
-        }
-      }
-    },
     "Ask Agent" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "询问 Agent"
+          }
+        }
+      }
+    },
+    "Ask Agent (⌘K)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问 Agent（⌘K）"
           }
         }
       }
@@ -1223,13 +1161,12 @@
         }
       }
     },
-    "Ask Research Agent Across Library" : {
-      "extractionState" : "stale",
+    "Ask…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "交给研究 Agent 跨论文库求证"
+            "value" : "问点什么…"
           }
         }
       }
@@ -1945,16 +1882,6 @@
         }
       }
     },
-    "Check my open questions and see whether any newer papers in my library address them." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查我留下的未解决问题，看看库里后来导入的论文能否解答它们。"
-          }
-        }
-      }
-    },
     "Checked paper outline" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2463,12 +2390,12 @@
         }
       }
     },
-    "Compare the main assumptions and trade-offs across the papers I read recently." : {
+    "Compare the trade-offs in papers I read recently." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对比我近期阅读的几篇论文的核心假设与取舍。"
+            "value" : "比较我最近读的论文各自的取舍。"
           }
         }
       }
@@ -2663,17 +2590,6 @@
         }
       }
     },
-    "Continue in Research Agent across your library" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "转入研究 Agent 在整个论文库中继续求证"
-          }
-        }
-      }
-    },
     "Continue Reading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2726,16 +2642,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "控制默认翻译目标、HTML 并发数、BabelDOC 请求速率，以及 PDF 增量翻译的每批页数。支持语言：英文和简体中文。"
-          }
-        }
-      }
-    },
-    "Conversations" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部对话"
           }
         }
       }
@@ -3451,6 +3357,16 @@
         }
       }
     },
+    "Do newer papers answer my open questions?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新读的论文回答了我的遗留问题吗？"
+          }
+        }
+      }
+    },
     "Document" : {
       "comment" : "Bibliographic item type (Zotero item type name)",
       "localizations" : {
@@ -4128,16 +4044,6 @@
         }
       }
     },
-    "External Web Sources" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "外部网页来源"
-          }
-        }
-      }
-    },
     "Extracting LaTeX structure for PDF translation..." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4345,17 +4251,6 @@
         }
       }
     },
-    "Find Supporting or Counter Evidence with Agent" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 Agent 查找支持论据或反例（⌘K）"
-          }
-        }
-      }
-    },
     "Find supporting passages and missing perspectives in my library for my writing “%@”." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4374,16 +4269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请在我的论文库中为这段草稿寻找支持原文、隐含前提或潜在反例：\n\n%@"
-          }
-        }
-      }
-    },
-    "Finding relevant papers in library…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在筛选库内相关论文…"
           }
         }
       }
@@ -4602,26 +4487,6 @@
         }
       }
     },
-    "From Echoes" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自回响"
-          }
-        }
-      }
-    },
-    "From Home" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自首页"
-          }
-        }
-      }
-    },
     "From LaTeX source" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4652,26 +4517,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从扫描重建"
-          }
-        }
-      }
-    },
-    "From Selection" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自划词选区"
-          }
-        }
-      }
-    },
-    "From Writing" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自写作稿"
           }
         }
       }
@@ -5028,12 +4873,12 @@
         }
       }
     },
-    "How does “%@” relate to my earlier notes and highlights in other papers?" : {
+    "How does this paper relate to my earlier notes?" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "《%@》与我在其他论文中留下的笔记和高亮有什么关联？"
+            "value" : "这篇论文和我之前的笔记有什么关系？"
           }
         }
       }
@@ -5684,27 +5529,6 @@
         }
       }
     },
-    "Investigates across your papers, echoes, outlines, open questions, and writings. Every claim cites verified library passages." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跨论文库、回响、目录、遗留问题与写作草稿检索求证，每句结论均附核验过的原文出处。"
-          }
-        }
-      }
-    },
-    "Investigates questions across your library, echoes, outlines, and writings with verified citations." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跨论文库、回响、章节目录与写作草稿检索求证，并附上经过核验的原文引用。"
-          }
-        }
-      }
-    },
     "Item Type" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5984,23 +5808,23 @@
         }
       }
     },
-    "Learning Record Model" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "学习记录模型"
-          }
-        }
-      }
-    },
     "Learning record: %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "学习记录：%@"
+          }
+        }
+      }
+    },
+    "Learning Records" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学习记录"
           }
         }
       }
@@ -6914,16 +6738,6 @@
         }
       }
     },
-    "No Conversations Yet" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂无历史对话"
-          }
-        }
-      }
-    },
     "No Deleted Writings" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7630,13 +7444,13 @@
         }
       }
     },
-    "Organize learning records automatically" : {
+    "Organize Automatically" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自动整理学习记录"
+            "value" : "自动整理"
           }
         }
       }
@@ -8235,16 +8049,6 @@
         }
       }
     },
-    "Planning search (%1$lld/%2$lld)…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在规划检索（%1$lld/%2$lld）…"
-          }
-        }
-      }
-    },
     "Please enter a valid Base URL." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8284,16 +8088,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在准备 arXiv LaTeX 源码..."
-          }
-        }
-      }
-    },
-    "Preparing context…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备上下文…"
           }
         }
       }
@@ -8779,23 +8573,13 @@
         }
       }
     },
-    "Reading & verifying source passages…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在读取并核验原文段落…"
-          }
-        }
-      }
-    },
-    "Reading Assistant Model" : {
+    "Reading Assistant" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "阅读助手模型"
+            "value" : "阅读助手"
           }
         }
       }
@@ -8817,16 +8601,6 @@
         }
       }
     },
-    "Reading paper outline…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在读取论文目录骨架…"
-          }
-        }
-      }
-    },
     "Reading scanned pages with the vision model..." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8837,12 +8611,12 @@
         }
       }
     },
-    "Reading writing draft…" : {
+    "Reading your writing…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取写作草稿…"
+            "value" : "正在读写作稿…"
           }
         }
       }
@@ -9033,6 +8807,16 @@
         }
       }
     },
+    "Remove" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
     "Remove BabelDOC" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9201,16 +8985,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "研究 Agent 模型"
-          }
-        }
-      }
-    },
-    "Research Companion" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "研究同行者"
           }
         }
       }
@@ -9666,16 +9440,6 @@
         }
       }
     },
-    "Searching echoes & learning records…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在检索回响与学习记录…"
-          }
-        }
-      }
-    },
     "Searching the full paper..." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9698,12 +9462,12 @@
         }
       }
     },
-    "Searching web & synthesizing answer…" : {
+    "Searching your library…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在联网检索并整理回答…"
+            "value" : "正在检索论文库…"
           }
         }
       }
@@ -10499,16 +10263,6 @@
         }
       }
     },
-    "Synthesizing from %lld verified sources…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在基于 %lld 处已核验出处生成回答…"
-          }
-        }
-      }
-    },
     "System appearance changes automatically select Default for Light Mode and Paper Tone for Dark Mode. You can switch either option manually afterward." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10997,6 +10751,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型拒绝回答此请求。"
+          }
+        }
+      }
+    },
+    "The model may use your notes and draft excerpts in its search queries." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型可能把你的笔记和写作稿片段用作搜索词。"
           }
         }
       }
@@ -11683,6 +11448,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "思考模式控制模型在回答前是否先输出思维链（例如 DeepSeek V4）。思考模式关闭时不会发送思考强度参数。"
+          }
+        }
+      }
+    },
+    "Thinking…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "思考中…"
           }
         }
       }
@@ -13272,6 +13047,17 @@
         }
       }
     },
+    "Web Search" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联网搜索"
+          }
+        }
+      }
+    },
     "Web search test passed in %d ms with %d source URLs." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13413,6 +13199,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写作"
+          }
+        }
+      }
+    },
+    "Writing answer…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在作答…"
           }
         }
       }

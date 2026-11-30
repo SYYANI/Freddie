@@ -444,8 +444,8 @@ struct SelectionAssistantOverlay: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(SelectionAssistantCircleButtonStyle())
-                    .help(String(localized: "Ask Research Agent Across Library", bundle: bundle))
-                    .accessibilityLabel(String(localized: "Ask Research Agent Across Library", bundle: bundle))
+                    .help(String(localized: "Ask Agent", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Ask Agent", bundle: bundle))
                 }
                 if let quoteInWriting {
                     Divider()
@@ -488,11 +488,11 @@ struct SelectionAssistantOverlay: View {
                             String(localized: "Ask Agent", bundle: bundle),
                             systemImage: "sparkles.rectangle.stack"
                         )
-                        .labelStyle(.titleAndIcon)
+                        .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
-                    .help(String(localized: "Continue in Research Agent across your library", bundle: bundle))
+                    .help(String(localized: "Ask Agent", bundle: bundle))
                 }
 
                 if conversation.isEmpty == false {

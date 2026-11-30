@@ -123,7 +123,7 @@ struct ResearchAgentPaneView: View {
                     conversationColumn(showsInlineHeader: false)
                 }
             } else {
-                conversationColumn(showsInlineHeader: presentation == .inspector || !showsWindowSidebar)
+                conversationColumn(showsInlineHeader: presentation == .inspector)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -184,48 +184,15 @@ struct ResearchAgentPaneView: View {
     // MARK: - Window Sidebar & Header
 
     private var threadsSidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Conversations", bundle: bundle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                Button {
-                    _ = center.startNewThread()
-                    isComposerFocused = true
-                } label: {
-                    Label(String(localized: "New Conversation", bundle: bundle), systemImage: "plus.bubble")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-                #if os(macOS)
-                .help(String(localized: "New Conversation", bundle: bundle))
-                #endif
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            if center.threads.isEmpty {
-                VStack(spacing: 8) {
-                    Text("No Conversations Yet", bundle: bundle)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(12)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(center.threads) { summary in
-                            sidebarThreadRow(summary)
-                        }
-                    }
-                    .padding(8)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                ForEach(center.threads) { summary in
+                    sidebarThreadRow(summary)
                 }
             }
+            .padding(8)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func sidebarThreadRow(_ summary: ResearchAgentThreadSummary) -> some View {
@@ -238,14 +205,8 @@ struct ResearchAgentPaneView: View {
                     .font(.callout.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(summary.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                    if summary.turnCount > 0 {
-                        Text(verbatim: "·")
-                        Text(AppLocalization.format("%lld turns", bundle: bundle, summary.turnCount))
-                    }
-                }
-                .font(.caption2)
+                Text(summary.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
@@ -369,8 +330,17 @@ struct ResearchAgentPaneView: View {
     private var windowToolbar: some ToolbarContent {
         if presentation == .window {
             ToolbarItem(placement: .navigation) {
-                threadSwitcherMenu
-                    .padding(.horizontal, 6)
+                Group {
+                    if showsWindowSidebar {
+                        Text(currentHeaderTitle)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else {
+                        threadSwitcherMenu
+                    }
+                }
+                .padding(.horizontal, 6)
             }
             if #available(macOS 26.0, *) {
                 ToolbarSpacer(.flexible)
@@ -478,46 +448,33 @@ struct ResearchAgentPaneView: View {
     }
 
     private var emptyThreadWelcome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                Text("Research Companion", bundle: bundle)
-                    .font(.headline)
-            }
-
-            Text("Investigates across your papers, echoes, outlines, open questions, and writings. Every claim cites verified library passages.", bundle: bundle)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 8) {
-                if let paper = activePaper {
-                    starterPromptButton(
-                        AppLocalization.format(
-                            "How does “%@” relate to my earlier notes and highlights in other papers?",
-                            bundle: bundle,
-                            paper.title
-                        ),
-                        seed: ResearchAgentSeedContext(
-                            entryPoint: .agentPane,
-                            paperID: paper.id,
-                            paperTitle: paper.title
-                        )
-                    )
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            if let paper = activePaper {
                 starterPromptButton(
-                    String(localized: "Check my open questions and see whether any newer papers in my library address them.", bundle: bundle),
+                    String(localized: "How does this paper relate to my earlier notes?", bundle: bundle),
+                    seed: ResearchAgentSeedContext(
+                        entryPoint: .agentPane,
+                        paperID: paper.id,
+                        paperTitle: paper.title
+                    )
+                )
+            } else {
+                starterPromptButton(
+                    String(localized: "Do newer papers answer my open questions?", bundle: bundle),
                     seed: ResearchAgentSeedContext(entryPoint: .agentPane)
                 )
                 starterPromptButton(
-                    String(localized: "Compare the main assumptions and trade-offs across the papers I read recently.", bundle: bundle),
+                    String(localized: "Compare the trade-offs in papers I read recently.", bundle: bundle),
                     seed: ResearchAgentSeedContext(entryPoint: .agentPane)
                 )
             }
         }
         .padding(.vertical, 12)
+        .onAppear {
+            if presentation == .window {
+                isComposerFocused = true
+            }
+        }
     }
 
     private func starterPromptButton(_ prompt: String, seed: ResearchAgentSeedContext) -> some View {
@@ -551,48 +508,56 @@ struct ResearchAgentPaneView: View {
     }
 
     private func pendingSeedCard(_ seed: ResearchAgentSeedContext) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label(seedBadgeTitle(seed.entryPoint), systemImage: "link")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                Spacer()
-                Button {
-                    center.clearPendingSeed()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(seedPreviewLines(seed).enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(3)
                 }
-                .buttonStyle(.plain)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let quote = seed.selectionQuote, !quote.isEmpty {
-                Text(quote)
-                    .font(.caption)
+            Button {
+                center.clearPendingSeed()
+            } label: {
+                Label(String(localized: "Remove", bundle: bundle), systemImage: "xmark")
+                    .labelStyle(.iconOnly)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            } else if !seed.echoes.isEmpty {
-                Text(AppLocalization.format("%lld echoes attached as context", bundle: bundle, seed.echoes.count))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let oq = seed.openQuestion {
-                Text(oq.question)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            } else if let para = seed.writingParagraph, !para.isEmpty {
-                Text(para)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
             }
+            .buttonStyle(.plain)
+            #if os(macOS)
+            .help(String(localized: "Remove", bundle: bundle))
+            #endif
         }
         .padding(10)
         .background {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
         }
+    }
+
+    /// The context itself (quote, echoes, question, paragraph) stands in for a label.
+    private func seedPreviewLines(_ seed: ResearchAgentSeedContext) -> [String] {
+        func nonEmpty(_ text: String?) -> String? {
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return text
+        }
+        if let quote = nonEmpty(seed.selectionQuote) {
+            return [quote]
+        }
+        if !seed.echoes.isEmpty {
+            return seed.echoes.prefix(2).compactMap { nonEmpty($0.userText) ?? nonEmpty($0.quote) ?? nonEmpty($0.conceptName) }
+        }
+        if let question = nonEmpty(seed.openQuestion?.question) {
+            return [question]
+        }
+        if let paragraph = nonEmpty(seed.writingParagraph) {
+            return [paragraph]
+        }
+        return []
     }
 
     // MARK: - Completed Turn View
@@ -605,28 +570,21 @@ struct ResearchAgentPaneView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             // Reader prompt
-            VStack(alignment: .leading, spacing: 4) {
-                if let seed = turn.seed, seed.entryPoint != .agentPane {
-                    Text(seedBadgeTitle(seed.entryPoint))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+            Text(turn.prompt)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(.quaternary.opacity(0.35))
                 }
-                Text(turn.prompt)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.quaternary.opacity(0.35))
-            }
 
             // Bounded tool trace disclosure
             if !turn.steps.isEmpty {
-                stepsDisclosure(turnID: turn.id, steps: turn.steps, citationCount: turn.citations.count)
+                stepsDisclosure(turnID: turn.id, steps: turn.steps)
             }
 
             // Grounded Markdown answer with live `readpaper://` link handler
@@ -667,7 +625,7 @@ struct ResearchAgentPaneView: View {
         }
     }
 
-    private func stepsDisclosure(turnID: UUID, steps: [ResearchAgentStep], citationCount: Int) -> some View {
+    private func stepsDisclosure(turnID: UUID, steps: [ResearchAgentStep]) -> some View {
         let isExpanded = expandedStepTurnIDs.contains(turnID)
         return VStack(alignment: .leading, spacing: 6) {
             Button {
@@ -680,13 +638,8 @@ struct ResearchAgentPaneView: View {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .bold))
-                    Text(AppLocalization.format(
-                        "%1$lld search steps · %2$lld verified sources",
-                        bundle: bundle,
-                        steps.count,
-                        citationCount
-                    ))
-                    .font(.caption)
+                    Text(AppLocalization.format("%lld steps", bundle: bundle, steps.count))
+                        .font(.caption)
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.secondary)
@@ -819,9 +772,6 @@ struct ResearchAgentPaneView: View {
 
     private func externalSourcesSection(_ sources: [ResearchAgentWebSource]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("External Web Sources", bundle: bundle)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
             ForEach(sources) { src in
                 if let url = URL(string: src.urlString) {
                     Link(destination: url) {
@@ -854,32 +804,23 @@ struct ResearchAgentPaneView: View {
                     }
             }
 
-            HStack(spacing: 8) {
-                ProgressView()
-                    .controlSize(.small)
-                Text(progressLabel(center.liveProgress))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-            }
-
-            if !center.liveSteps.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(center.liveSteps) { step in
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.green)
-                            Text("\(step.title): \(step.querySummary)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+            if center.livePartialMarkdown.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    if case .runningTool(_, _, let tool, _) = center.liveProgress {
+                        Image(systemName: iconName(for: tool))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
+                    Text(progressLabel(center.liveProgress))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
                 }
-            }
-
-            if !center.livePartialMarkdown.isEmpty {
+            } else {
                 ReadPaperMarkdownView(markdown: center.livePartialMarkdown)
             }
         }
@@ -893,11 +834,13 @@ struct ResearchAgentPaneView: View {
                 .textSelection(.enabled)
             Spacer(minLength: 4)
             #if os(macOS)
-            Button(String(localized: "Settings…", bundle: bundle)) {
-                TranslationSetupNavigation.showQuickSetup(using: openSettings)
+            if center.errorSuggestsSetup {
+                Button(String(localized: "Settings…", bundle: bundle)) {
+                    TranslationSetupNavigation.showQuickSetup(using: openSettings)
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
             }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
             #endif
         }
         .padding(10)
@@ -912,7 +855,7 @@ struct ResearchAgentPaneView: View {
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField(
-                String(localized: "Ask across your papers, echoes, and writings…", bundle: bundle),
+                String(localized: "Ask…", bundle: bundle),
                 text: Binding(
                     get: { center.draftInput },
                     set: { center.draftInput = $0 }
@@ -984,23 +927,6 @@ struct ResearchAgentPaneView: View {
         return trimmed.isEmpty ? String(localized: "New Conversation", bundle: bundle) : trimmed
     }
 
-    private func seedBadgeTitle(_ entryPoint: ResearchAgentEntryPoint) -> String {
-        switch entryPoint {
-        case .agentPane:
-            return String(localized: "Agent", bundle: bundle)
-        case .homeOmnibar:
-            return String(localized: "From Home", bundle: bundle)
-        case .homeOpenQuestion:
-            return String(localized: "Open Question", bundle: bundle)
-        case .readerEchoes:
-            return String(localized: "From Echoes", bundle: bundle)
-        case .readerSelection:
-            return String(localized: "From Selection", bundle: bundle)
-        case .writingCompanion:
-            return String(localized: "From Writing", bundle: bundle)
-        }
-    }
-
     private func iconName(for tool: ResearchAgentToolKind) -> String {
         switch tool {
         case .recallMemory:
@@ -1016,30 +942,23 @@ struct ResearchAgentPaneView: View {
         }
     }
 
+    /// What the Agent is doing right now, in the reader's terms: the query being looked up,
+    /// not the step counter.
     private func progressLabel(_ progress: ResearchAgentProgress?) -> String {
         switch progress {
-        case .none, .preparingContext:
-            return String(localized: "Preparing context…", bundle: bundle)
-        case .planning(let step, let maxSteps):
-            return AppLocalization.format("Planning search (%1$lld/%2$lld)…", bundle: bundle, step, maxSteps)
-        case .runningTool(_, _, let tool, _):
-            switch tool {
-            case .recallMemory:
-                return String(localized: "Searching echoes & learning records…", bundle: bundle)
-            case .findPapers:
-                return String(localized: "Finding relevant papers in library…", bundle: bundle)
-            case .readOutline:
-                return String(localized: "Reading paper outline…", bundle: bundle)
-            case .searchPassages:
-                return String(localized: "Reading & verifying source passages…", bundle: bundle)
-            case .readWriting:
-                return String(localized: "Reading writing draft…", bundle: bundle)
+        case .none, .preparingContext, .planning:
+            return String(localized: "Thinking…", bundle: bundle)
+        case .runningTool(_, _, let tool, let detail):
+            let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Paper and writing lookups carry an ID, which means nothing to the reader.
+            if !trimmed.isEmpty, UUID(uuidString: trimmed) == nil {
+                return trimmed
             }
-        case .synthesizing(let count, let webSearch):
-            if webSearch {
-                return String(localized: "Searching web & synthesizing answer…", bundle: bundle)
-            }
-            return AppLocalization.format("Synthesizing from %lld verified sources…", bundle: bundle, count)
+            return tool == .readWriting
+                ? String(localized: "Reading your writing…", bundle: bundle)
+                : String(localized: "Searching your library…", bundle: bundle)
+        case .synthesizing:
+            return String(localized: "Writing answer…", bundle: bundle)
         }
     }
 }

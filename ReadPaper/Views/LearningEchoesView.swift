@@ -103,29 +103,6 @@ struct LearningEchoesView: View {
         let seen = reading.echoes.filter { model.openedSubjects.contains($0.id) }
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                if let onAskAgent, !reading.echoes.isEmpty {
-                    Button {
-                        onAskAgent(reading.echoes, paper)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles.rectangle.stack")
-                            Text("Analyze Echoes with Agent", bundle: bundle)
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.up.right")
-                                .font(.caption2)
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.1))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
                 ForEach(fresh) { echo in
                     card(echo, paperID: reading.focus.paperID)
                         .transition(.opacity)

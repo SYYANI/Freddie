@@ -856,8 +856,11 @@ private struct SettingsForm: View {
                         }
                     }
 
+                }
+
+                Section(String(localized: "Reading Assistant", bundle: bundle)) {
                     Picker(
-                        String(localized: "Reading Assistant Model", bundle: bundle),
+                        String(localized: "Model", bundle: bundle),
                         selection: selectedAssistantModelProfileIDBinding
                     ) {
                         Text("Use HTML Model", bundle: bundle).tag(Optional<UUID>.none)
@@ -867,36 +870,11 @@ private struct SettingsForm: View {
                     }
 
                     infoRow(
-                        String(localized: "Research Agent Model", bundle: bundle),
-                        message: String(localized: "Investigates questions across your library, echoes, outlines, and writings with verified citations.", bundle: bundle)
-                    ) {
-                        Picker(
-                            String(localized: "Research Agent Model", bundle: bundle),
-                            selection: selectedAgentModelProfileIDBinding
-                        ) {
-                            Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
-                            ForEach(sortedModels, id: \.id) { model in
-                                Text(modelDisplayName(model)).tag(Optional(model.id))
-                            }
-                        }
-                    }
-
-                    infoRow(
-                        String(localized: "Allow external search for the research agent", bundle: bundle),
-                        message: String(localized: "Allows the agent to use server-side web search when your library has no supporting evidence. The model sees your notes and draft excerpts and may use them in its search queries.", bundle: bundle)
-                    ) {
-                        Toggle(
-                            String(localized: "Allow external search for the research agent", bundle: bundle),
-                            isOn: $externalAgentSearchEnabled
-                        )
-                    }
-
-                    infoRow(
-                        String(localized: "Allow external search for the reading assistant", bundle: bundle),
+                        String(localized: "Web Search", bundle: bundle),
                         message: String(localized: "Uses the selected model's server-side web search (Responses API or Anthropic Messages API).", bundle: bundle)
                     ) {
                         Toggle(
-                            String(localized: "Allow external search for the reading assistant", bundle: bundle),
+                            String(localized: "Web Search", bundle: bundle),
                             isOn: $externalAssistantSearchEnabled
                         )
                     }
@@ -938,12 +916,37 @@ private struct SettingsForm: View {
                         )
                     }
 
+                }
+
+                Section(String(localized: "Research Agent", bundle: bundle)) {
+                    Picker(
+                        String(localized: "Model", bundle: bundle),
+                        selection: selectedAgentModelProfileIDBinding
+                    ) {
+                        Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
+                        ForEach(sortedModels, id: \.id) { model in
+                            Text(modelDisplayName(model)).tag(Optional(model.id))
+                        }
+                    }
+
                     infoRow(
-                        String(localized: "Learning Record Model", bundle: bundle),
+                        String(localized: "Web Search", bundle: bundle),
+                        message: String(localized: "The model may use your notes and draft excerpts in its search queries.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Web Search", bundle: bundle),
+                            isOn: $externalAgentSearchEnabled
+                        )
+                    }
+                }
+
+                Section(String(localized: "Learning Records", bundle: bundle)) {
+                    infoRow(
+                        String(localized: "Model", bundle: bundle),
                         message: String(localized: "Organizing a learning record sends the passages you highlighted, your notes, and your questions with their answers to this model. The paper's full text is not sent.", bundle: bundle)
                     ) {
                         Picker(
-                            String(localized: "Learning Record Model", bundle: bundle),
+                            String(localized: "Model", bundle: bundle),
                             selection: selectedLearningModelProfileIDBinding
                         ) {
                             Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
@@ -954,11 +957,11 @@ private struct SettingsForm: View {
                     }
 
                     infoRow(
-                        String(localized: "Organize learning records automatically", bundle: bundle),
+                        String(localized: "Organize Automatically", bundle: bundle),
                         message: String(localized: "Learning records are organized after you leave a paper, switch away from Freddie or open Echoes, once there are a few new events.", bundle: bundle)
                     ) {
                         Toggle(
-                            String(localized: "Organize learning records automatically", bundle: bundle),
+                            String(localized: "Organize Automatically", bundle: bundle),
                             isOn: $automaticLearningOrganizingEnabled
                         )
                     }

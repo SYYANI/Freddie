@@ -96,9 +96,11 @@ struct WritingEchoStrip: View {
                     onAskAgent(echoes)
                 } label: {
                     Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                        .labelStyle(.iconOnly)
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.borderless)
+                .help(String(localized: "Ask Agent", bundle: bundle))
                 .foregroundStyle(Color.accentColor)
             }
         }
