@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -12,10 +13,15 @@ enum WritingPanePresentation {
 /// One long Markdown writing that can cite any paper, in the inspector's Writing tab or the
 /// separate writing window.
 struct WritingPaneView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.localizationBundle) private var bundle
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Query(sort: \Paper.modifiedAt, order: .reverse) private var papers: [Paper]
+    @Query(sort: \PaperAttachment.createdAt) private var attachments: [PaperAttachment]
+    @Query(sort: \Note.modifiedAt, order: .reverse) private var notes: [Note]
+    @Query private var settingsRows: [AppSettings]
     var center: WritingDocumentCenter = .shared
     var presentation: WritingPanePresentation = .inspector
     var windowState: WritingWindowState = .shared
@@ -73,7 +79,14 @@ struct WritingPaneView: View {
                 } else {
                     unavailableWriting
                 }
-                WritingEchoStrip(writingID: writing.id, center: center, onOpenCitation: onOpenCitation)
+                WritingEchoStrip(
+                    writingID: writing.id,
+                    center: center,
+                    onOpenCitation: onOpenCitation,
+                    onAskAgent: { echoes in
+                        askAgentAboutWriting(writing, echoes: echoes)
+                    }
+                )
                 Divider()
                 footer(writing)
             } else {
@@ -158,6 +171,16 @@ struct WritingPaneView: View {
 
             Spacer(minLength: 8)
 
+            Button {
+                askAgentAboutWriting(writing, echoes: [])
+            } label: {
+                Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .keyboardShortcut("k", modifiers: [.command])
+            .help(String(localized: "Find Supporting or Counter Evidence with Agent", bundle: bundle))
+
             newWritingButton
                 .buttonStyle(.borderless)
 
@@ -194,6 +217,15 @@ struct WritingPaneView: View {
                 ToolbarSpacer(.flexible)
             }
             ToolbarItemGroup {
+                if let writing = library.currentWriting {
+                    Button {
+                        askAgentAboutWriting(writing, echoes: [])
+                    } label: {
+                        Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                    }
+                    .keyboardShortcut("k", modifiers: [.command])
+                    .help(String(localized: "Find Supporting or Counter Evidence with Agent", bundle: bundle))
+                }
                 newWritingButton
                 if let writing = library.currentWriting {
                     moreMenu(writing)
@@ -426,6 +458,70 @@ struct WritingPaneView: View {
             return
         }
         NSWorkspace.shared.open(url)
+    }
+
+    private func askAgentAboutWriting(_ writing: WritingMetadata, echoes: [LearningEcho]) {
+        center.saveAll()
+        let focusedParagraph: String?
+        if let doc = try? center.document(for: writing.id) {
+            let text = doc.textStorage.string
+            let rawFocus = WritingEchoFocus.paragraph(in: text, at: doc.currentSelection.location)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            focusedParagraph = rawFocus.isEmpty ? nil : rawFocus
+        } else {
+            focusedParagraph = nil
+        }
+
+        let lookup = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let echoSeeds = echoes.map { echo in
+            ResearchAgentEchoSeed(
+                eventID: echo.event.id,
+                paperID: echo.event.paperID,
+                paperTitle: lookup[echo.event.paperID] ?? String(localized: "Deleted Paper", bundle: bundle),
+                quote: echo.event.quote,
+                userText: echo.event.text,
+                conceptName: echo.conceptName,
+                citation: echo.event.citation
+            )
+        }
+
+        let seed = ResearchAgentSeedContext(
+            entryPoint: .writingCompanion,
+            echoes: echoSeeds,
+            writingID: writing.id,
+            writingTitle: displayTitle(of: writing),
+            writingParagraph: focusedParagraph
+        )
+
+        let prompt: String
+        if let focusedParagraph, !focusedParagraph.isEmpty {
+            prompt = AppLocalization.format(
+                "Find supporting passages, assumptions, and potential counter-examples in my library for this draft paragraph:\n\n%@",
+                bundle: bundle,
+                focusedParagraph
+            )
+        } else {
+            prompt = AppLocalization.format(
+                "Find supporting passages and missing perspectives in my library for my writing “%@”.",
+                bundle: bundle,
+                displayTitle(of: writing)
+            )
+        }
+
+        ResearchAgentCenter.shared.launch(
+            prompt: prompt,
+            seed: seed,
+            startsNewThread: true,
+            papers: papers,
+            attachments: attachments,
+            notes: notes,
+            settings: settingsRows.first,
+            modelContext: modelContext
+        )
+
+        // Open the separate Agent window so the writing stays visible beside it.
+        AgentWindowState.shared.focusComposerWhenShown()
+        openWindow(id: AgentWindowScene.id)
     }
 }
 

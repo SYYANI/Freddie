@@ -229,6 +229,10 @@ struct ContentView: View {
             onSelectPaper: { selectedPaperID = $0 },
             onOpenWriting: openWritingFromHome,
             onCreateWriting: { createWriting() },
+            onLaunchAgent: launchAgent,
+            onAskAgentWithEchoes: { echoes in
+                askAgentFromEchoes(echoes, activePaper: paper)
+            },
             isLibraryEmpty: papers.isEmpty,
             onAddPaper: { isAddingPaper = true }
         )
@@ -262,7 +266,9 @@ struct ContentView: View {
             onOpenWriting: openWriting,
             onCreateWritingAboutPaper: createWriting(about:),
             onWriteAboutConcept: writeAboutConcept,
-            onQuoteEchoInWriting: quoteEchoInWriting
+            onQuoteEchoInWriting: quoteEchoInWriting,
+            onQuoteAgentCitationInWriting: quoteAgentCitationInWriting,
+            onAskAgentFromEchoes: askAgentFromEchoes
         )
     }
 
@@ -336,6 +342,7 @@ struct ContentView: View {
             selectedPaperID != nil ? GoHomeAction { selectedPaperID = nil } : nil
         )
         .focusedSceneValue(\.newWritingAction, NewWritingAction { createWriting() })
+        .focusedSceneValue(\.openAgentAction, OpenAgentWindowAction { showAgentPane() })
         .alert(String(localized: "Unable to Update Writing", bundle: bundle), isPresented: Binding(
             get: { writingErrorMessage != nil },
             set: { isPresented in
@@ -764,6 +771,89 @@ struct ContentView: View {
         inspectorModeRawValue = InspectorMode.writing.rawValue
         if isInspectorCollapsed {
             inspectorCollapsedBinding.wrappedValue = false
+        }
+    }
+
+    private func showAgentPane() {
+        if selectedPaperID == nil || AgentWindowState.shared.isOpen {
+            AgentWindowState.shared.focusComposerWhenShown()
+            openWindow(id: AgentWindowScene.id)
+            return
+        }
+        inspectorModeRawValue = InspectorMode.agent.rawValue
+        if isInspectorCollapsed {
+            inspectorCollapsedBinding.wrappedValue = false
+        }
+        ResearchAgentCenter.shared.requestInputFocus()
+    }
+
+    private func launchAgent(_ prompt: String, seed: ResearchAgentSeedContext) {
+        ResearchAgentCenter.shared.launch(
+            prompt: prompt,
+            seed: seed,
+            startsNewThread: true,
+            papers: papers,
+            attachments: attachments,
+            notes: notes,
+            settings: settings,
+            modelContext: modelContext
+        )
+        showAgentPane()
+    }
+
+    private func askAgentFromEchoes(_ echoes: [LearningEcho], activePaper: Paper?) {
+        guard !echoes.isEmpty else { return }
+        let titlesByID = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let echoSeeds = echoes.map { echo in
+            ResearchAgentEchoSeed(
+                eventID: echo.event.id,
+                paperID: echo.event.paperID,
+                paperTitle: titlesByID[echo.event.paperID] ?? String(localized: "Deleted Paper", bundle: bundle),
+                quote: echo.event.quote,
+                userText: echo.event.text,
+                conceptName: echo.conceptName,
+                citation: echo.event.citation
+            )
+        }
+        let seed = ResearchAgentSeedContext(
+            entryPoint: .readerEchoes,
+            paperID: activePaper?.id,
+            paperTitle: activePaper?.title,
+            echoes: echoSeeds
+        )
+        let prompt: String
+        if echoes.count == 1 {
+            prompt = String(
+                localized: "Compare this echo with what I am reading now—do they share the same assumptions or diverge?",
+                bundle: bundle
+            )
+        } else {
+            prompt = AppLocalization.format(
+                "Compare these %lld echoes with what I am reading now, and highlight agreements, tensions, or answered questions.",
+                bundle: bundle,
+                echoes.count
+            )
+        }
+        launchAgent(prompt, seed: seed)
+    }
+
+    private func quoteAgentCitationInWriting(_ item: ResearchAgentCitation) {
+        guard papers.contains(where: { $0.id == item.citation.paperID }) else {
+            citationErrorMessage = String(localized: "The cited paper is no longer in your library.", bundle: bundle)
+            return
+        }
+        do {
+            _ = try WritingDocumentCenter.shared.insertCitation(
+                item.citation,
+                label: item.label,
+                quote: item.quote
+            )
+            if WritingWindowState.shared.isOpen {
+                WritingWindowState.shared.focusEditorWhenShown()
+            }
+            showWritingPane()
+        } catch {
+            writingErrorMessage = error.localizedDescription
         }
     }
 

@@ -55,6 +55,8 @@ struct IPadSettingsView: View {
     private var digestExportTemplate = PaperDigestExportPolicy.defaultMarkdownTemplate
     @AppStorage(PaperDigestExportConfiguration.directoryDisplayPathKey)
     private var digestExportDirectoryPath = ""
+    @AppStorage(ResearchAgentPreferences.modelProfileIDKey)
+    private var selectedAgentModelProfileIDRawValue = ""
 
     @State private var selectedProviderID: UUID?
     @State private var providerName = ""
@@ -439,6 +441,22 @@ struct IPadSettingsView: View {
 
                 settingsFormPicker(String(localized: "PDF/BabelDOC Model", bundle: bundle), selection: pdfModelBinding(settings)) {
                     Text("Not Selected", bundle: bundle).tag(Optional<UUID>.none)
+                    ForEach(sortedModels) { model in
+                        Text(modelDisplayName(model)).tag(Optional(model.id))
+                    }
+                }
+
+                Divider()
+                    .opacity(0.35)
+
+                settingsFormPicker(
+                    String(localized: "Research Agent Model", bundle: bundle),
+                    selection: Binding(
+                        get: { UUID(uuidString: selectedAgentModelProfileIDRawValue) },
+                        set: { selectedAgentModelProfileIDRawValue = $0?.uuidString ?? "" }
+                    )
+                ) {
+                    Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
                     ForEach(sortedModels) { model in
                         Text(modelDisplayName(model)).tag(Optional(model.id))
                     }
@@ -1605,6 +1623,10 @@ struct IPadSettingsView: View {
         if let id = settings.selectedPDFModelProfileID, relatedModelIDs.contains(id) {
             settings.selectedPDFModelProfileID = nil
         }
+        if let agentModelID = UUID(uuidString: selectedAgentModelProfileIDRawValue),
+           relatedModelIDs.contains(agentModelID) {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         modelContext.delete(provider)
         apiStyleStore.removeAPIStyle(for: provider.id)
 
@@ -1721,6 +1743,9 @@ struct IPadSettingsView: View {
         let isBuiltInModel = LLMDefaultProfiles.isBuiltInModel(modelID)
         if settings.selectedHTMLModelProfileID == model.id { settings.selectedHTMLModelProfileID = nil }
         if settings.selectedPDFModelProfileID == model.id { settings.selectedPDFModelProfileID = nil }
+        if UUID(uuidString: selectedAgentModelProfileIDRawValue) == model.id {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         modelContext.delete(model)
 
         do {

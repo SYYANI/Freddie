@@ -100,6 +100,8 @@ struct SelectionAssistantOverlay: View {
     var autoRun: SelectionAssistantAutoRun? = nil
     /// Deletes the saved conversation for this selection (and its history underline).
     var deleteConversation: (@MainActor (NoteSelectionContext) -> Void)? = nil
+    /// Escalates the selection (and optional question) into the persistent Research Agent.
+    var onAskAgent: (@MainActor (NoteSelectionContext, String?) -> Void)? = nil
 
     @State private var question = ""
     @State private var isQuickGloss = false
@@ -431,6 +433,20 @@ struct SelectionAssistantOverlay: View {
                     title: String(localized: "Translate Selected Text", bundle: bundle),
                     systemImage: "translate"
                 )
+                if let onAskAgent {
+                    Button {
+                        onInteractionBegan()
+                        onAskAgent(selection, nil)
+                    } label: {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(SelectionAssistantCircleButtonStyle())
+                    .help(String(localized: "Ask Research Agent Across Library", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Ask Research Agent Across Library", bundle: bundle))
+                }
                 if let quoteInWriting {
                     Divider()
                         .frame(height: 18)
@@ -462,6 +478,22 @@ struct SelectionAssistantOverlay: View {
                     .fontWeight(.semibold)
 
                 Spacer(minLength: 8)
+
+                if let onAskAgent, activeAction != .translate {
+                    Button {
+                        let latestQ = conversation.last?.question ?? (question.isEmpty ? nil : question)
+                        onAskAgent(selection, latestQ)
+                    } label: {
+                        Label(
+                            String(localized: "Ask Agent", bundle: bundle),
+                            systemImage: "sparkles.rectangle.stack"
+                        )
+                        .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help(String(localized: "Continue in Research Agent across your library", bundle: bundle))
+                }
 
                 if conversation.isEmpty == false {
                     Button {

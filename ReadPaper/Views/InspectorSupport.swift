@@ -6,6 +6,7 @@ enum InspectorMode: String {
     case paper
     case writing
     case learning
+    case agent
 
     static let userDefaultsKey = "ReadPaper.Inspector.Mode"
 }

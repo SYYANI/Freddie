@@ -130,6 +130,8 @@ struct ReaderPaneView: View {
     var onSelectPaper: (UUID) -> Void = { _ in }
     var onOpenWriting: (UUID) -> Void = { _ in }
     var onCreateWriting: () -> Void = {}
+    var onLaunchAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
+    var onAskAgentWithEchoes: (([LearningEcho]) -> Void)? = nil
     var writingLibrary: WritingLibrary = .shared
     /// Whether the library has no papers yet, for the empty reader's call to action.
     var isLibraryEmpty = false
@@ -2170,7 +2172,8 @@ struct ReaderPaneView: View {
                         },
                         onOpenWriting: onOpenWriting,
                         onCreateWriting: onCreateWriting,
-                        onOpenCitation: onOpenCitation
+                        onOpenCitation: onOpenCitation,
+                        onAskAgent: onLaunchAgent
                     )
                 } else {
                     switch readerMode {
@@ -2290,7 +2293,8 @@ struct ReaderPaneView: View {
                         bundle: bundle,
                         title.isEmpty ? String(localized: "Untitled Writing", bundle: bundle) : title
                     ))
-                }
+                },
+                onAskAgent: onAskAgentWithEchoes
             )
             .zIndex(9)
 
@@ -2313,7 +2317,34 @@ struct ReaderPaneView: View {
                     onOpenRecallEntry: openRecallEntry,
                     onRenameRecallConcept: renameRecallConcept,
                     autoRun: selectionAssistantAutoRun,
-                    deleteConversation: deleteSelectionAssistantConversation
+                    deleteConversation: deleteSelectionAssistantConversation,
+                    onAskAgent: onLaunchAgent.map { launch in
+                        { sel, q in
+                            guard let currentPaper = paper else { return }
+                            let seed = ResearchAgentSeedContext(
+                                entryPoint: .readerSelection,
+                                paperID: currentPaper.id,
+                                paperTitle: currentPaper.title,
+                                selectionQuote: sel.trimmedQuote,
+                                selectionLocalContext: sel.localContext,
+                                selectionCitation: PaperCitation(paperID: currentPaper.id, selection: sel)
+                            )
+                            let effectivePrompt: String
+                            if let q, !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                effectivePrompt = q
+                            } else if let quote = sel.trimmedQuote {
+                                effectivePrompt = AppLocalization.format(
+                                    "How does this passage relate to other papers, concepts, and notes in my library?\n\n“%@”",
+                                    bundle: bundle,
+                                    String(quote.prefix(320))
+                                )
+                            } else {
+                                effectivePrompt = ""
+                            }
+                            clearSelectionAssistant()
+                            launch(effectivePrompt, seed)
+                        }
+                    }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(10)

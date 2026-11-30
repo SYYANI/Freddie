@@ -18,6 +18,7 @@ struct LearningPaneView: View {
     var onWriteAboutConcept: ((String, PaperCitation, String?) -> Void)? = nil
     /// Quotes an echoed passage in the open writing.
     var onQuoteEchoInWriting: ((LearningEvent) -> Void)? = nil
+    var onAskAgent: (([LearningEcho], Paper?) -> Void)? = nil
 
     private struct LoadRequest: Equatable {
         var paperID: UUID?
@@ -31,7 +32,8 @@ struct LearningPaneView: View {
             organizer: organizer,
             onOpenCitation: onOpenCitation,
             onQuoteInWriting: onQuoteEchoInWriting,
-            onWriteAboutConcept: onWriteAboutConcept
+            onWriteAboutConcept: onWriteAboutConcept,
+            onAskAgent: onAskAgent
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: LoadRequest(paperID: paper?.id, revision: recorder.revision)) {

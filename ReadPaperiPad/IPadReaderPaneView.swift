@@ -48,6 +48,7 @@ struct IPadReaderPaneView: View {
     var onCreateWriting: () -> Void = {}
     var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
     var onOpenSettings: () -> Void = {}
+    var onAskAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
 
     @State private var outlineModel = DocumentOutlineModel()
     @State private var outlineNavigationRequest: NoteNavigationRequest?
@@ -226,7 +227,8 @@ struct IPadReaderPaneView: View {
                     onOpenWriting: onOpenWriting,
                     onCreateWriting: onCreateWriting,
                     onOpenCitation: onOpenCitation,
-                    onOpenSettings: onOpenSettings
+                    onOpenSettings: onOpenSettings,
+                    onAskAgent: onAskAgent
                 )
                 .overlay(alignment: .bottom) {
                     translationActivityCapsule

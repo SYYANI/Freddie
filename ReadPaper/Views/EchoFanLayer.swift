@@ -10,6 +10,7 @@ struct EchoFanLayer: View {
     var onOpenCitation: (PaperCitation, String?) -> Void
     /// Reports a passage quoted in the open writing, with the writing's title.
     var onQuoted: (String) -> Void = { _ in }
+    var onAskAgent: (([LearningEcho]) -> Void)? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -31,7 +32,8 @@ struct EchoFanLayer: View {
                             model: model,
                             currentPaperID: currentPaperID,
                             onOpenCitation: onOpenCitation,
-                            onQuoted: onQuoted
+                            onQuoted: onQuoted,
+                            onAskAgent: onAskAgent
                         )
                     }
                     // A popover attaches to its view's layout frame: `offset` would only move
@@ -62,6 +64,7 @@ struct EchoHandView: View {
     var recorder: LearningRecorder = .shared
     var onOpenCitation: (PaperCitation, String?) -> Void
     var onQuoted: (String) -> Void
+    var onAskAgent: (([LearningEcho]) -> Void)? = nil
 
     private var selected: LearningEcho? {
         fan.echoes.first { $0.id == selectedID } ?? fan.echoes.first
@@ -131,6 +134,13 @@ struct EchoHandView: View {
             if echo.event.quote != nil {
                 Button(String(localized: "Quote in Writing", bundle: bundle)) {
                     quote(echo)
+                }
+            }
+            if let onAskAgent {
+                Button(String(localized: "Ask Agent", bundle: bundle)) {
+                    let echoes = fan.echoes
+                    model.closeFan()
+                    onAskAgent(echoes)
                 }
             }
             Spacer(minLength: 0)

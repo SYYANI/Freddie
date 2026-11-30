@@ -170,6 +170,10 @@ private struct SettingsForm: View {
     @AppStorage(PaperDigestExportConfiguration.directoryDisplayPathKey) private var digestExportDirectoryPath = ""
     @AppStorage(SelectionAssistantPreferences.selectedModelProfileIDKey)
     private var selectedAssistantModelProfileIDRawValue = ""
+    @AppStorage(ResearchAgentPreferences.modelProfileIDKey)
+    private var selectedAgentModelProfileIDRawValue = ""
+    @AppStorage(ResearchAgentPreferences.externalSearchEnabledKey)
+    private var externalAgentSearchEnabled = false
     @AppStorage(ScannedPDFTranslationPreferences.transcriptionModelProfileIDKey)
     private var selectedScannedPageModelProfileIDRawValue = ""
     @AppStorage(SelectionAssistantPreferences.externalSearchEnabledKey)
@@ -356,6 +360,13 @@ private struct SettingsForm: View {
         Binding(
             get: { UUID(uuidString: selectedAssistantModelProfileIDRawValue) },
             set: { selectedAssistantModelProfileIDRawValue = $0?.uuidString ?? "" }
+        )
+    }
+
+    private var selectedAgentModelProfileIDBinding: Binding<UUID?> {
+        Binding(
+            get: { UUID(uuidString: selectedAgentModelProfileIDRawValue) },
+            set: { selectedAgentModelProfileIDRawValue = $0?.uuidString ?? "" }
         )
     }
 
@@ -853,6 +864,31 @@ private struct SettingsForm: View {
                         ForEach(sortedModels, id: \.id) { model in
                             Text(modelDisplayName(model)).tag(Optional(model.id))
                         }
+                    }
+
+                    infoRow(
+                        String(localized: "Research Agent Model", bundle: bundle),
+                        message: String(localized: "Investigates questions across your library, echoes, outlines, and writings with verified citations.", bundle: bundle)
+                    ) {
+                        Picker(
+                            String(localized: "Research Agent Model", bundle: bundle),
+                            selection: selectedAgentModelProfileIDBinding
+                        ) {
+                            Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
+                            ForEach(sortedModels, id: \.id) { model in
+                                Text(modelDisplayName(model)).tag(Optional(model.id))
+                            }
+                        }
+                    }
+
+                    infoRow(
+                        String(localized: "Allow external search for the research agent", bundle: bundle),
+                        message: String(localized: "Allows the agent to use server-side web search when your library has no supporting evidence.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Allow external search for the research agent", bundle: bundle),
+                            isOn: $externalAgentSearchEnabled
+                        )
                     }
 
                     infoRow(
@@ -2288,6 +2324,10 @@ private struct SettingsForm: View {
            relatedModelIDs.contains(assistantModelID) {
             selectedAssistantModelProfileIDRawValue = ""
         }
+        if let agentModelID = UUID(uuidString: selectedAgentModelProfileIDRawValue),
+           relatedModelIDs.contains(agentModelID) {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         if let scannedPageModelID = UUID(uuidString: selectedScannedPageModelProfileIDRawValue),
            relatedModelIDs.contains(scannedPageModelID) {
             selectedScannedPageModelProfileIDRawValue = ""
@@ -2475,6 +2515,9 @@ private struct SettingsForm: View {
         }
         if UUID(uuidString: selectedAssistantModelProfileIDRawValue) == model.id {
             selectedAssistantModelProfileIDRawValue = ""
+        }
+        if UUID(uuidString: selectedAgentModelProfileIDRawValue) == model.id {
+            selectedAgentModelProfileIDRawValue = ""
         }
         if UUID(uuidString: selectedScannedPageModelProfileIDRawValue) == model.id {
             selectedScannedPageModelProfileIDRawValue = ""

@@ -101,6 +101,7 @@ struct HomeView: View {
     var onCreateWriting: () -> Void
     var onOpenCitation: (PaperCitation, String?) -> Void
     var onOpenSettings: (() -> Void)? = nil
+    var onAskAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
 
     @State private var query = ""
     @FocusState private var isOmnibarFocused: Bool
@@ -113,6 +114,7 @@ struct HomeView: View {
     @State private var htmlTranslatedPaperIDs: Set<UUID> = []
     @State private var writingExcerpts: [WritingExcerptCacheKey: CachedExcerpt] = [:]
     @State private var homeEchoes: [HomeEchoItem] = []
+    @State private var homeOpenQuestion: HomeOpenQuestion?
     @State private var echoPendingDeletion: HomeEchoItem?
     @State private var contentWidth: CGFloat = 760
 
@@ -231,6 +233,8 @@ struct HomeView: View {
         }
         .task(id: homeEchoLookupKey) {
             await refreshHomeEchoes(for: homeEchoLookupKey)
+            let orderedPaperIDs = continueItems.map(\.id) + papers.map(\.id)
+            homeOpenQuestion = await HomeFeedBuilder.loadLatestOpenQuestion(for: orderedPaperIDs)
         }
         .confirmationDialog(
             String(localized: "Delete Record?", bundle: bundle),
@@ -419,8 +423,19 @@ struct HomeView: View {
             .fixedSize()
             .disabled(isImporting)
 
-        case .search:
-            EmptyView()
+        case .search(let searchQuery):
+            if let onAskAgent, !searchQuery.isEmpty {
+                let isQuestion = HomeInputIntent.looksLikeAgentQuestion(searchQuery)
+                Button(String(localized: "Ask Agent", bundle: bundle)) {
+                    let submitted = searchQuery
+                    query = ""
+                    onAskAgent(submitted, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
+                }
+                .readPaperGlassButtonStyle(prominent: isQuestion)
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(isImporting)
+            }
         }
     }
 
@@ -535,6 +550,10 @@ struct HomeView: View {
 
                 if !homeEchoes.isEmpty {
                     echoesSection
+                }
+
+                if let openQuestion = homeOpenQuestion {
+                    openQuestionSection(openQuestion)
                 }
 
                 lowerWorkspaceSection(
@@ -829,6 +848,84 @@ struct HomeView: View {
         onOpenCitation(item.echo.event.citation, item.echo.event.quote)
     }
 
+    private func openQuestionSection(_ item: HomeOpenQuestion) -> some View {
+        let paperTitle = papers.first(where: { $0.id == item.paperID })?.title
+            ?? String(localized: "Deleted Paper", bundle: bundle)
+        let pageLabel = item.pageNumber.map { AppLocalization.format("p. %lld", bundle: bundle, $0) }
+        let subtitle = [paperTitle, pageLabel].compactMap { $0 }.joined(separator: " · ")
+
+        return VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(Text("Open Question", bundle: bundle))
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(item.question)
+                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let quote = item.quote, !quote.isEmpty {
+                    Text(quote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .padding(.leading, 8)
+                        .overlay(alignment: .leading) {
+                            Rectangle()
+                                .fill(Color.accentColor.opacity(0.45))
+                                .frame(width: 2)
+                        }
+                }
+
+                HStack(spacing: 10) {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    Button(String(localized: "Open in Paper", bundle: bundle)) {
+                        onOpenCitation(item.citation, item.quote)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .font(.caption)
+
+                    if let onAskAgent {
+                        Button(String(localized: "Ask Agent", bundle: bundle)) {
+                            let ref = ResearchAgentOpenQuestionRef(
+                                paperID: item.paperID,
+                                paperTitle: paperTitle,
+                                itemID: item.itemID,
+                                question: item.question,
+                                citation: item.citation,
+                                quote: item.quote
+                            )
+                            let prompt = AppLocalization.format(
+                                "Search my library and notes for evidence addressing my open question: %@",
+                                bundle: bundle,
+                                item.question
+                            )
+                            onAskAgent(
+                                prompt,
+                                ResearchAgentSeedContext(
+                                    entryPoint: .homeOpenQuestion,
+                                    paperID: item.paperID,
+                                    paperTitle: paperTitle,
+                                    openQuestion: ref
+                                )
+                            )
+                        }
+                        .readPaperGlassButtonStyle(prominent: true)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .padding(14)
+            .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+        }
+    }
+
     private func dismissEcho(_ item: HomeEchoItem) {
         withAnimation(.easeOut(duration: 0.2)) {
             homeEchoes.removeAll { $0.id == item.id }
@@ -962,7 +1059,12 @@ struct HomeView: View {
             startArxivImport(rawInput)
         case .webPage(_, let rawInput):
             startWebPageImport(rawInput)
-        case .empty, .search:
+        case .search(let searchQuery):
+            if let onAskAgent, HomeInputIntent.looksLikeAgentQuestion(searchQuery) {
+                query = ""
+                onAskAgent(searchQuery, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
+            }
+        case .empty:
             break
         }
     }

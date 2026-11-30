@@ -30,6 +30,26 @@ enum HomeInputIntent: Equatable, Sendable {
         return .search(trimmed)
     }
 
+    /// Detects whether a search-classified omnibar input reads as a natural-language
+    /// research question for the Agent rather than a bare title/keyword filter.
+    static func looksLikeAgentQuestion(_ rawQuery: String) -> Bool {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 4 else { return false }
+        if trimmed.contains("?") || trimmed.contains("？") {
+            return true
+        }
+        let lower = trimmed.lowercased()
+        let questionCueTerms = [
+            "如何", "怎么", "为什么", "为何", "哪些", "哪篇", "区别", "对比", "比较", "总结", "关系", "冲突", "假设", "反例",
+            "how ", "why ", "what ", "which ", "compare ", "difference ", "summarize ", "across ", "papers "
+        ]
+        if questionCueTerms.contains(where: { lower.contains($0) }) {
+            return true
+        }
+        let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
+        return wordCount >= 6
+    }
+
     private static func explicitWebURL(from trimmed: String) -> URL? {
         let lowercased = trimmed.lowercased()
         guard lowercased.hasPrefix("http://") || lowercased.hasPrefix("https://"),

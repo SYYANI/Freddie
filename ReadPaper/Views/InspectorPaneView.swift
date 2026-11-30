@@ -65,6 +65,8 @@ struct InspectorPaneView: View {
     var onWriteAboutConcept: ((String, PaperCitation, String?) -> Void)? = nil
     /// Quotes a passage offered as an echo in the open writing.
     var onQuoteEchoInWriting: ((LearningEvent) -> Void)? = nil
+    var onQuoteAgentCitationInWriting: ((ResearchAgentCitation) -> Void)? = nil
+    var onAskAgentFromEchoes: (([LearningEcho], Paper?) -> Void)? = nil
     var onQuoteInWriting: (() -> Void)? = nil
 
     var body: some View {
@@ -146,7 +148,14 @@ struct InspectorPaneView: View {
                     notes: notes,
                     onOpenCitation: onOpenCitation,
                     onWriteAboutConcept: onWriteAboutConcept,
-                    onQuoteEchoInWriting: onQuoteEchoInWriting
+                    onQuoteEchoInWriting: onQuoteEchoInWriting,
+                    onAskAgent: onAskAgentFromEchoes
+                )
+            case .agent:
+                ResearchAgentPaneView(
+                    activePaper: paper,
+                    onOpenCitation: onOpenCitation,
+                    onQuoteCitationInWriting: onQuoteAgentCitationInWriting
                 )
             }
         }
@@ -164,11 +173,12 @@ struct InspectorPaneView: View {
                 showsBadge: paper != nil && mode != .learning
                     && LearningEchoModel.shared.hasUnacknowledgedReadingEchoes
             ),
+            .init(value: .agent, title: String(localized: "Agent", bundle: bundle)),
         ]
         #if os(macOS)
         return VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 22) {
+            HStack(spacing: 18) {
                 ForEach(options, id: \.value) { option in
                     let selected = mode == option.value
                     Button {

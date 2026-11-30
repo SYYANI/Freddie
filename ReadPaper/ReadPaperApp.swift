@@ -53,7 +53,21 @@ struct ReadPaperApp: App {
             NavigationCommands()
             LibraryFolderCommands()
             WritingCommands()
+            AgentCommands()
         }
+
+        Window(Text("Research Agent", bundle: bundle), id: AgentWindowScene.id) {
+            AgentWindowView()
+                .environment(\.localizationBundle, bundle)
+                .environment(\.pdfDisplayAppearance, displayAppearance)
+                .preferredColorScheme(.light)
+                .modelContainer(sharedModelContainer)
+        }
+        .defaultSize(
+            width: AgentWindowScene.defaultWidth,
+            height: AgentWindowScene.defaultHeight
+        )
+        .windowResizability(.contentMinSize)
 
         Window(Text("Writing", bundle: bundle), id: WritingWindowScene.id) {
             WritingWindowView()
@@ -173,6 +187,25 @@ private struct WritingCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(quoteInWritingAction == nil)
+        }
+    }
+}
+
+private struct AgentCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.openAgentAction) private var openAgentAction
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button(String(localized: "Open Research Agent", bundle: LanguageManager.shared.bundle)) {
+                if let openAgentAction {
+                    openAgentAction.perform()
+                } else {
+                    AgentWindowState.shared.focusComposerWhenShown()
+                    openWindow(id: AgentWindowScene.id)
+                }
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
         }
     }
 }

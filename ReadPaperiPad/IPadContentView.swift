@@ -233,7 +233,8 @@ struct IPadContentView: View {
             onOpenWriting: openWriting,
             onCreateWriting: createBlankWritingFromHome,
             onOpenCitation: openCitation,
-            onOpenSettings: { isShowingSettings = true }
+            onOpenSettings: { isShowingSettings = true },
+            onAskAgent: launchAgent
         )
     }
 
@@ -254,6 +255,33 @@ struct IPadContentView: View {
             onOpenCitation: openCitation,
             onOpenWriting: openWriting,
             onCreateWritingAboutPaper: createWriting,
+            onAskAgentFromEchoes: { echoes, activePaper in
+                let titlesByID = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+                let seeds = echoes.map { echo in
+                    ResearchAgentEchoSeed(
+                        eventID: echo.event.id,
+                        paperID: echo.event.paperID,
+                        paperTitle: titlesByID[echo.event.paperID] ?? String(localized: "Deleted Paper", bundle: bundle),
+                        quote: echo.event.quote,
+                        userText: echo.event.text,
+                        conceptName: echo.conceptName,
+                        citation: echo.event.citation
+                    )
+                }
+                let prompt = String(
+                    localized: "Compare this echo with what I am reading now—do they share the same assumptions or diverge?",
+                    bundle: bundle
+                )
+                launchAgent(
+                    prompt,
+                    seed: ResearchAgentSeedContext(
+                        entryPoint: .readerEchoes,
+                        paperID: activePaper?.id,
+                        paperTitle: activePaper?.title,
+                        echoes: seeds
+                    )
+                )
+            },
             onQuoteInWriting: quoteInWriting
         )
     }
@@ -311,6 +339,21 @@ struct IPadContentView: View {
         IPadWritingDocumentCenter.shared.saveAll()
         WritingLibrary.shared.selectWriting(id)
         inspectorMode.wrappedValue = .writing
+        effectiveInspectorPresented.wrappedValue = true
+    }
+
+    private func launchAgent(_ prompt: String, seed: ResearchAgentSeedContext) {
+        ResearchAgentCenter.shared.launch(
+            prompt: prompt,
+            seed: seed,
+            startsNewThread: true,
+            papers: papers,
+            attachments: attachments,
+            notes: notes,
+            settings: settings,
+            modelContext: modelContext
+        )
+        inspectorMode.wrappedValue = .agent
         effectiveInspectorPresented.wrappedValue = true
     }
 
