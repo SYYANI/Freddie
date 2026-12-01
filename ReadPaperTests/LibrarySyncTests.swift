@@ -112,6 +112,7 @@ private struct SyncTestTransport: LibrarySyncTransport {
 private final class SyncTestVault: LibrarySyncCredentialStorage {
     var values: [String: String] = [:]
     func save(_ token: String, account: String) throws { values[account] = token }
+    func delete(account: String) throws { values.removeValue(forKey: account) }
     func load(account: String) throws -> String? { values[account] }
 }
 
@@ -122,6 +123,7 @@ final class LibrarySyncTests: XCTestCase {
         var container: ModelContainer
         var vault: SyncTestVault
         var controller: LibrarySyncController
+        var credential: Data
         var context: ModelContext { container.mainContext }
     }
 
@@ -147,7 +149,7 @@ final class LibrarySyncTests: XCTestCase {
         ])
         await controller.connect(credentialData: credential)
         XCTAssertNil(controller.errorMessage)
-        return Device(root: root, container: container, vault: vault, controller: controller)
+        return Device(root: root, container: container, vault: vault, controller: controller, credential: credential)
     }
 
     @discardableResult
@@ -211,6 +213,40 @@ final class LibrarySyncTests: XCTestCase {
         await sync(a); await sync(b)
         let unchangedPushes = await server.pushCount()
         XCTAssertEqual(pushes, unchangedPushes, "Applying remote data must not generate an endless echo")
+    }
+
+    func testRemovingCredentialDisconnectsKeepsLibraryAndResumesOnReconnect() async throws {
+        let server = SyncTestServer(), a = try await device(server: server)
+        let (paper, _) = try addPaper(a)
+        await sync(a)
+        XCTAssertFalse(a.vault.values.isEmpty)
+
+        a.controller.removeCredential()
+        XCTAssertNil(a.controller.configuration)
+        XCTAssertNil(a.controller.errorMessage)
+        XCTAssertTrue(a.vault.values.isEmpty)
+        XCTAssertEqual(a.controller.statusKey, "Sync is not connected.")
+        XCTAssertNil(a.controller.lastSuccess)
+        XCTAssertEqual(a.controller.pendingCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.root.appendingPathComponent("Sync/configuration.json").path))
+        // A restart stays disconnected, and the local library is untouched.
+        XCTAssertNil(LibrarySyncController(root: a.root, vault: a.vault).configuration)
+        XCTAssertEqual(try a.context.fetch(FetchDescriptor<Paper>()).map(\.id), [paper.id])
+
+        // Changes made while disconnected upload after reconnecting, without conflicts.
+        paper.title = "Edited offline"
+        try a.context.save()
+        await a.controller.syncNow()
+        XCTAssertNil(a.controller.lastSuccess)
+        await a.controller.connect(credentialData: a.credential)
+        XCTAssertNil(a.controller.errorMessage)
+        XCTAssertNotNil(a.controller.lastSuccess, "reconnecting keeps the sync state for this library")
+        await sync(a)
+        XCTAssertTrue(a.controller.conflicts.isEmpty)
+        XCTAssertEqual(a.controller.pendingCount, 0)
+        let b = try await device(server: server)
+        await sync(b)
+        XCTAssertEqual(try b.context.fetch(FetchDescriptor<Paper>()).first?.title, "Edited offline")
     }
 
     func testOfflineChangesAreDurableAndFavoriteDoesNotReorderPaper() async throws {
@@ -718,9 +754,10 @@ final class LibrarySyncTests: XCTestCase {
             let container = try ModelContainer(for: schema, configurations: [.init(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
             let controller = LibrarySyncController(root: root, vault: vault)
             controller.start(modelContainer: container, automatically: false)
-            await controller.connect(credentialData: try Data(contentsOf: URL(fileURLWithPath: path)))
+            let credential = try Data(contentsOf: URL(fileURLWithPath: path))
+            await controller.connect(credentialData: credential)
             XCTAssertNil(controller.errorMessage)
-            return .init(root: root, container: container, vault: vault, controller: controller)
+            return .init(root: root, container: container, vault: vault, controller: controller, credential: credential)
         }
         let a = try await liveDevice(pathA), b = try await liveDevice(pathB)
         XCTAssertEqual(a.controller.configuration?.libraryID, b.controller.configuration?.libraryID)

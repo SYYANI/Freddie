@@ -26,6 +26,7 @@ struct LibrarySyncSettingsView: View {
     @State private var importError: String?
     @State private var confirmsHistoryReview = false
     @State private var confirmsDifferentServer = false
+    @State private var confirmsRemoval = false
     @State private var pendingCredential: Data?
     @State private var pendingServer = ""
 
@@ -41,8 +42,14 @@ struct LibrarySyncSettingsView: View {
                         get: { sync.configuration?.isEnabled == true }, set: { sync.setAutomaticSync($0) }
                     ))
                     .disabled(sync.isSyncing)
-                    Button(String(localized: "Change Device Credential…", bundle: bundle)) { isImporting = true }
-                        .disabled(sync.isSyncing)
+                    HStack {
+                        Button(String(localized: "Change Device Credential…", bundle: bundle)) { isImporting = true }
+                        Spacer()
+                        Button(String(localized: "Remove Device Credential…", bundle: bundle), role: .destructive) {
+                            confirmsRemoval = true
+                        }
+                    }
+                    .disabled(sync.isSyncing)
                 } else {
                     Button(String(localized: "Import Device Credential and Connect…", bundle: bundle)) { isImporting = true }
                         .buttonStyle(.borderedProminent)
@@ -150,6 +157,15 @@ struct LibrarySyncSettingsView: View {
             Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
         } message: {
             Text("Your local library will be kept. Freddie will fetch the server history again and ask you to review conflicting changes.", bundle: bundle)
+        }
+        .confirmationDialog(String(localized: "Remove Device Credential?", bundle: bundle), isPresented: $confirmsRemoval) {
+            Button(String(localized: "Remove Credential", bundle: bundle), role: .destructive) {
+                importError = nil
+                sync.removeCredential()
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: {
+            Text("This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential.", bundle: bundle)
         }
         .alert(sync.configuration == nil
                ? String(localized: "Connect to This Server?", bundle: bundle)

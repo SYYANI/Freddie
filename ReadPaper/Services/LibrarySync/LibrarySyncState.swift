@@ -105,6 +105,12 @@ struct LibrarySyncStateStore: Sendable {
         try Self.write(try LibrarySyncCoding.encoder().encode(value), to: configurationURL())
     }
 
+    func removeConfiguration() throws {
+        let url = configurationURL()
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try FileManager.default.removeItem(at: url)
+    }
+
     func stateURL(_ configuration: LibrarySyncConfiguration) -> URL {
         let identity = configuration.baseURL.absoluteString + "|" + configuration.libraryID
         return root.appendingPathComponent("Sync/State-" + Hashing.sha256Hex(identity) + ".json")

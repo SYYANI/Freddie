@@ -324,6 +324,7 @@ private final class InMemorySyncCredentials: LibrarySyncCredentialStorage {
     var values: [String: String] = [:]
     var loadCount = 0
     func save(_ token: String, account: String) throws { values[account] = token }
+    func delete(account: String) throws { values.removeValue(forKey: account) }
     func load(account: String) throws -> String? {
         loadCount += 1
         return values[account]

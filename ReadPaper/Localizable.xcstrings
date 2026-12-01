@@ -12,6 +12,91 @@
         }
       }
     },
+    "Remove Credential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Credential"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除凭证"
+          }
+        }
+      }
+    },
+    "Remove Device Credential?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Device Credential?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除设备凭证？"
+          }
+        }
+      }
+    },
+    "Remove Device Credential…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Device Credential…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除设备凭证…"
+          }
+        }
+      }
+    },
+    "Sync is disconnected, but the device credential could not be removed from this device: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is disconnected, but the device credential could not be removed from this device: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已断开同步，但无法从这台设备上删除设备凭证：%@"
+          }
+        }
+      }
+    },
+    "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台设备将停止同步，并删除其设备凭证。本机和服务器上的论文都会保留。要重新同步，请再次导入设备凭证。"
+          }
+        }
+      }
+    },
     "“%@” and all of its local files, notes, reading state, and translation cache will be removed." : {
       "extractionState" : "stale",
       "localizations" : {
