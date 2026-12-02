@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+readonly APP_NAME="Freddie.app"
+readonly BUNDLE_ID="com.yiyan.ReadPaper"
+readonly WINDOW_STATE_SUITE="${BUNDLE_ID}.window-state"
+readonly HELPER_NAME="babeldoc-readpaper-helper"
+
+keep_data=false
+dry_run=false
+assume_yes=false
+
+usage() {
+    cat <<'EOF'
+Uninstall Freddie.app and remove its macOS application data.
+
+Usage: ./scripts/uninstall [options]
+
+Options:
+  --keep-data  Remove only Freddie.app; keep library, settings, and caches
+  --dry-run    Show what would be stopped and removed without making changes
+  -y, --yes    Skip the confirmation prompt
+  -h, --help   Show this help
+
+Remote usage example:
+  ssh mini 'bash -s -- --yes' < ./scripts/uninstall
+EOF
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+while (($# > 0)); do
+    case "$1" in
+        --keep-data)
+            keep_data=true
+            shift
+            ;;
+        --dry-run)
+            dry_run=true
+            shift
+            ;;
+        -y|--yes)
+            assume_yes=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            fail "unknown option: $1 (run with --help for usage)"
+            ;;
+    esac
+done
+
+[[ "$(uname -s)" == "Darwin" ]] || fail "this script only supports macOS"
+
+app_paths=(
+    "/Applications/${APP_NAME}"
+    "${HOME}/Applications/${APP_NAME}"
+)
+
+data_paths=(
+    "${HOME}/Library/Application Support/ReadPaper"
+    "${HOME}/Library/Preferences/${BUNDLE_ID}.plist"
+    "${HOME}/Library/Preferences/${WINDOW_STATE_SUITE}.plist"
+    "${HOME}/Library/Caches/${BUNDLE_ID}"
+    "${HOME}/Library/Caches/${HELPER_NAME}"
+    "${HOME}/Library/HTTPStorages/${BUNDLE_ID}"
+    "${HOME}/Library/HTTPStorages/${HELPER_NAME}"
+    "${HOME}/Library/WebKit/${BUNDLE_ID}"
+    "${HOME}/Library/Saved Application State/${BUNDLE_ID}.savedState"
+    "${HOME}/Library/Logs/ReadPaper"
+    "${HOME}/Library/Logs/Freddie"
+)
+
+defaults_domains=(
+    "${BUNDLE_ID}"
+    "${WINDOW_STATE_SUITE}"
+)
+
+targets=()
+for path in "${app_paths[@]}"; do
+    if [[ -e "${path}" ]]; then
+        targets+=("${path}")
+    fi
+done
+
+if [[ "${keep_data}" == false ]]; then
+    for path in "${data_paths[@]}"; do
+        if [[ -e "${path}" ]]; then
+            targets+=("${path}")
+        fi
+    done
+fi
+
+existing_domains=()
+if [[ "${keep_data}" == false ]]; then
+    for domain in "${defaults_domains[@]}"; do
+        if defaults read "${domain}" >/dev/null 2>&1; then
+            existing_domains+=("${domain}")
+        fi
+    done
+fi
+
+if ((${#targets[@]} == 0 && ${#existing_domains[@]} == 0)); then
+    echo "Nothing to remove: Freddie is not installed and no matching data was found."
+    exit 0
+fi
+
+echo "The following items will be removed:"
+if ((${#targets[@]} > 0)); then
+    for path in "${targets[@]}"; do
+        echo "  ${path}"
+    done
+fi
+if ((${#existing_domains[@]} > 0)); then
+    for domain in "${existing_domains[@]}"; do
+        echo "  defaults domain: ${domain}"
+    done
+fi
+
+if [[ "${dry_run}" == true ]]; then
+    echo "Dry run complete; no changes were made."
+    exit 0
+fi
+
+if [[ "${assume_yes}" == false ]]; then
+    if [[ ! -t 0 ]]; then
+        fail "refusing to delete without confirmation on a non-interactive stdin (pass --yes)"
+    fi
+    printf "Proceed with removal? [y/N] "
+    read -r reply
+    case "${reply}" in
+        y|Y|yes|YES)
+            ;;
+        *)
+            echo "Aborted."
+            exit 0
+            ;;
+    esac
+fi
+
+# Stop running app and helper processes before deleting files.
+if pgrep -f "/${APP_NAME}/Contents/MacOS/" >/dev/null 2>&1; then
+    osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
+    sleep 1
+    pkill -f "/${APP_NAME}/Contents/MacOS/" >/dev/null 2>&1 || true
+fi
+pkill -x "${HELPER_NAME}" >/dev/null 2>&1 || true
+
+if [[ "${keep_data}" == false ]] && ((${#existing_domains[@]} > 0)); then
+    for domain in "${existing_domains[@]}"; do
+        defaults delete "${domain}" >/dev/null 2>&1 || true
+    done
+fi
+
+if ((${#targets[@]} > 0)); then
+    for path in "${targets[@]}"; do
+        rm -rf "${path}"
+        echo "Removed: ${path}"
+    done
+fi
+
+echo "Freddie uninstall complete."
