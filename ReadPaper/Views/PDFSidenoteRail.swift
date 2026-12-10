@@ -163,7 +163,7 @@ private struct PDFSidenoteCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(verbatim: "\(number)")
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(Self.accentColor)
                 .padding(.top, 1)
 
@@ -246,7 +246,7 @@ private struct PDFSidenoteCard: View {
 
     @ViewBuilder
     private var cardBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
         if isEditing {
             shape
                 .fill(displayAppearance == .paper

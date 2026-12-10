@@ -759,33 +759,22 @@ struct IPadReaderPaneView: View {
         _ title: String,
         systemImage: String
     ) -> some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: title)
-            } icon: {
-                Image(systemName: systemImage)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        ReadPaperEmptyState(title, systemImage: systemImage)
     }
 
     private func missingTranslatedPDFView(systemImage: String) -> some View {
-        ContentUnavailableView {
-            Label {
-                Text("No translated PDF", bundle: bundle)
-            } icon: {
-                Image(systemName: systemImage)
-            }
-        } actions: {
+        ReadPaperEmptyState(
+            String(localized: "No translated PDF", bundle: bundle),
+            systemImage: systemImage
+        ) {
             if pdfAttachment != nil, settings != nil {
                 Button(String(localized: "Translate PDF", bundle: bundle)) {
                     translatePDF()
                 }
-                .readPaperGlassButtonStyle(prominent: true)
+                .readPaperPillButtonStyle(prominent: true)
                 .disabled(isTranslating)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var sourceURL: URL? {
@@ -1173,9 +1162,8 @@ struct IPadReaderPaneView: View {
                 extendPDFTranslation()
             } label: {
                 Text(nextPDFTranslationBatchLabel)
-                    .font(.caption)
             }
-            .buttonStyle(.bordered)
+            .readPaperPillButtonStyle(prominent: true)
             .controlSize(.small)
 
             if shouldOfferTranslateAllPDFPages {
@@ -1183,9 +1171,8 @@ struct IPadReaderPaneView: View {
                     extendPDFTranslation(to: totalPages)
                 } label: {
                     Text("Translate All", bundle: bundle)
-                        .font(.caption)
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
                 .controlSize(.small)
             }
         }

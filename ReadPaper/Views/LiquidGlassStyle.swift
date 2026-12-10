@@ -60,6 +60,215 @@ struct ReadPaperInfoLabel: View {
     }
 }
 
+/// Corner radii for the app's own surfaces. Glyph-scale shapes (keycaps, progress ticks,
+/// icon drawings) keep their own small radii; everything a reader sees as a surface uses one
+/// of these, or a capsule.
+enum ReadPaperRadius {
+    /// Reader labels, chips, compact highlights in lists.
+    static let small: CGFloat = 6
+    /// Text fields and compact cards (notes, sidenotes, card-hand cards).
+    static let control: CGFloat = 8
+    /// Cards, list panels, row selection, bubbles, and the Home entry bar and cards.
+    static let card: CGFloat = 10
+    /// Panels and larger cards (outline panel, chat bubbles).
+    static let panel: CGFloat = 14
+    /// Large floating cards over the document (drop target, selection assistant).
+    static let large: CGFloat = 22
+}
+
+/// The outline of `readPaperPillButtonStyle`. Capsules everywhere except inside the system's
+/// grouped forms (Settings): there the groups have ~10pt corners and the native buttons ~6pt
+/// rounded rectangles, and a capsule is rounder than the group around it.
+enum ReadPaperButtonShape {
+    case capsule
+    case formRounded
+}
+
+extension EnvironmentValues {
+    @Entry var readPaperButtonShape: ReadPaperButtonShape = .capsule
+}
+
+/// The one empty or unavailable state used across the app: an optional quiet icon, one
+/// medium-weight line, an optional helper sentence and a row of pill actions. `.page` is the
+/// large anchor for a whole page (Home's first-paper welcome, the reader); `.pane` fits narrow
+/// columns (the library list, Inspector pages).
+struct ReadPaperEmptyState<Actions: View>: View {
+    enum Prominence {
+        case page
+        case pane
+    }
+
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+
+    private let title: String
+    private let message: String?
+    private let systemImage: String?
+    private let prominence: Prominence
+    private let iconAccessibilityLabel: String?
+    private let actions: Actions
+
+    init(
+        _ title: String,
+        message: String? = nil,
+        systemImage: String? = nil,
+        prominence: Prominence = .page,
+        iconAccessibilityLabel: String? = nil,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.title = title
+        self.message = message
+        self.systemImage = systemImage
+        self.prominence = prominence
+        self.iconAccessibilityLabel = iconAccessibilityLabel
+        self.actions = actions()
+    }
+
+    private var titleSize: CGFloat {
+        switch prominence {
+        case .page:
+            return 24
+        case .pane:
+            #if os(macOS)
+            return 15
+            #else
+            return 17
+            #endif
+        }
+    }
+
+    private var messageSize: CGFloat {
+        #if os(macOS)
+        prominence == .page ? 14 : 13
+        #else
+        prominence == .page ? 16 : 15
+        #endif
+    }
+
+    var body: some View {
+        VStack(spacing: prominence == .page ? 14 : 10) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: prominence == .page ? 30 : 24, weight: .regular))
+                    .foregroundStyle(.tertiary)
+                    .padding(.bottom, 2)
+                    .accessibilityLabel(iconAccessibilityLabel ?? "")
+                    .accessibilityHidden(iconAccessibilityLabel == nil)
+            }
+
+            if !title.isEmpty {
+                Text(verbatim: title)
+                    .font(.system(
+                        size: titleSize,
+                        weight: .medium,
+                        design: displayAppearance == .paper ? .serif : .default
+                    ))
+                    .tracking(prominence == .page ? -0.3 : 0)
+                    .foregroundStyle(prominence == .page ? .primary : .secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let message {
+                Text(verbatim: message)
+                    .font(.system(size: messageSize))
+                    .lineSpacing(3)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                actions
+            }
+            .fixedSize()
+            .padding(.top, 4)
+        }
+        .padding(prominence == .page ? 32 : 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+}
+
+extension ReadPaperEmptyState where Actions == EmptyView {
+    init(
+        _ title: String,
+        message: String? = nil,
+        systemImage: String? = nil,
+        prominence: Prominence = .page,
+        iconAccessibilityLabel: String? = nil
+    ) {
+        self.init(
+            title,
+            message: message,
+            systemImage: systemImage,
+            prominence: prominence,
+            iconAccessibilityLabel: iconAccessibilityLabel
+        ) {
+            EmptyView()
+        }
+    }
+}
+
+extension View {
+    /// Glass, hairline edge and shadow for UI that floats over the document: notices,
+    /// toasts, the outline panel, the selection assistant. Liquid Glass draws its own depth,
+    /// so on macOS/iPadOS 26 the added shadow is lighter than on the material fallback.
+    func readPaperFloatingSurface<S: InsettableShape>(
+        in shape: S,
+        interactive: Bool = false,
+        outlined: Bool = true
+    ) -> some View {
+        modifier(ReadPaperFloatingSurface(shape: shape, interactive: interactive, outlined: outlined))
+    }
+
+    /// Only the floating shadow, for overlays that build their own glass layers.
+    func readPaperFloatingShadow() -> some View {
+        modifier(ReadPaperFloatingShadow())
+    }
+}
+
+private struct ReadPaperFloatingSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+    let outlined: Bool
+
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .readPaperGlassEffect(in: shape, interactive: interactive)
+            .overlay {
+                if outlined {
+                    shape
+                        .strokeBorder(
+                            displayAppearance == .paper
+                                ? ReadPaperTheme.cardBorderColor(scheme: colorScheme)
+                                : Color.primary.opacity(0.1),
+                            lineWidth: 0.5
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .readPaperFloatingShadow()
+    }
+}
+
+private struct ReadPaperFloatingShadow: ViewModifier {
+    private var usesLiquidGlass: Bool {
+        if #available(macOS 26.0, iOS 26.0, *) {
+            return true
+        }
+        return false
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: .black.opacity(usesLiquidGlass ? 0.08 : 0.14), radius: usesLiquidGlass ? 10 : 12, y: 4)
+            .shadow(color: .black.opacity(usesLiquidGlass ? 0.04 : 0.06), radius: 2, y: 1)
+    }
+}
+
 extension View {
     /// Uses the native Liquid Glass button artwork when it is available.
     /// Reserve this for controls that genuinely float over document content.
@@ -85,9 +294,9 @@ extension View {
         buttonStyle(ReadPaperPillButtonStyle(isProminent: prominent))
     }
 
-    /// Capsule input well for primary entry bars (Home omnibar, Add Paper sheet).
-    func readPaperCapsuleWell(isFocused: Bool = false) -> some View {
-        modifier(ReadPaperCapsuleWell(isFocused: isFocused))
+    /// Rounded entry well for primary single-line bars (Home omnibar, Add Paper sheet).
+    func readPaperEntryWell(isFocused: Bool = false) -> some View {
+        modifier(ReadPaperEntryWell(isFocused: isFocused))
     }
 
     func readPaperInspectorBackground() -> some View {
@@ -124,12 +333,12 @@ private struct ReadPaperFieldWell: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                     .fill(fieldBackground.opacity(0.55))
             )
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                     .strokeBorder(
                         borderColor,
                         lineWidth: isFocused ? 2 : 0.5
@@ -139,7 +348,7 @@ private struct ReadPaperFieldWell: ViewModifier {
     }
 }
 
-private struct ReadPaperCapsuleWell: ViewModifier {
+private struct ReadPaperEntryWell: ViewModifier {
     let isFocused: Bool
 
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
@@ -150,7 +359,7 @@ private struct ReadPaperCapsuleWell: ViewModifier {
             return ReadPaperTheme.cardColor(scheme: colorScheme)
         }
         #if os(macOS)
-        return Color(nsColor: .textBackgroundColor).opacity(0.78)
+        return Color(nsColor: .textBackgroundColor).opacity(0.74)
         #else
         return Color(uiColor: .secondarySystemGroupedBackground)
         #endif
@@ -159,9 +368,9 @@ private struct ReadPaperCapsuleWell: ViewModifier {
     private var borderColor: Color {
         if isFocused {
             #if os(macOS)
-            return Color(nsColor: .keyboardFocusIndicatorColor)
+            return Color(nsColor: .keyboardFocusIndicatorColor).opacity(0.75)
             #else
-            return Color.accentColor
+            return Color.accentColor.opacity(0.75)
             #endif
         }
         if displayAppearance == .paper {
@@ -171,12 +380,13 @@ private struct ReadPaperCapsuleWell: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
         content
-            .background(Capsule().fill(fillColor))
-            .clipShape(Capsule())
+            .background(shape.fill(fillColor))
+            .clipShape(shape)
             .overlay(
-                Capsule()
-                    .strokeBorder(borderColor, lineWidth: isFocused ? 1.75 : 0.75)
+                shape
+                    .strokeBorder(borderColor, lineWidth: isFocused ? 1.25 : 0.75)
             )
             .animation(.easeOut(duration: 0.12), value: isFocused)
     }
@@ -189,9 +399,20 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
     @Environment(\.controlSize) private var controlSize
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @Environment(\.readPaperButtonShape) private var buttonShape
     @State private var isHovered = false
 
+    private var shape: AnyShape {
+        switch buttonShape {
+        case .capsule:
+            AnyShape(Capsule())
+        case .formRounded:
+            AnyShape(RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
+        }
+    }
+
     private var fontSize: CGFloat {
+        #if os(macOS)
         switch controlSize {
         case .mini, .small:
             return 12
@@ -202,12 +423,47 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
         @unknown default:
             return 13
         }
+        #else
+        switch controlSize {
+        case .mini, .small:
+            return 15
+        case .large, .extraLarge:
+            return 17
+        case .regular:
+            return 16
+        @unknown default:
+            return 16
+        }
+        #endif
+    }
+
+    /// Touch needs a taller target than the pointer: on iPad even a small pill is at least
+    /// 38pt tall (regular 44pt), so the Home actions shared with macOS stay easy to hit.
+    private var minimumHeight: CGFloat {
+        #if os(macOS)
+        return 0
+        #else
+        switch controlSize {
+        case .mini, .small:
+            return 38
+        case .large, .extraLarge:
+            return 50
+        case .regular:
+            return 44
+        @unknown default:
+            return 44
+        }
+        #endif
     }
 
     private var horizontalPadding: CGFloat {
         switch controlSize {
         case .mini, .small:
+            #if os(macOS)
             return 12
+            #else
+            return 14
+            #endif
         case .large, .extraLarge:
             return 18
         case .regular:
@@ -245,7 +501,10 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
         return Color.primary.opacity(isPressed ? 0.11 : (isHovered ? 0.08 : 0.048))
     }
 
-    private var foregroundColor: Color {
+    private func foregroundColor(role: ButtonRole?) -> Color {
+        if !isProminent, role == .destructive {
+            return .red
+        }
         if isProminent {
             if displayAppearance == .paper {
                 return Color(red: 0.992, green: 0.984, blue: 0.965)
@@ -260,20 +519,21 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: fontSize, weight: .medium))
-            .foregroundStyle(foregroundColor)
+            .foregroundStyle(foregroundColor(role: configuration.role))
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
+            .frame(minHeight: minimumHeight)
             .background(
-                Capsule()
+                shape
                     .fill(fillColor(isPressed: configuration.isPressed))
             )
             .overlay {
                 if !isProminent {
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
+                    shape
+                        .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(shape)
             .opacity(isEnabled ? 1.0 : 0.42)
             #if os(macOS)
             .onHover { isHovered = $0 }

@@ -335,10 +335,10 @@ struct LearningEchoCard<Accessory: View>: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .fill(Color.primary.opacity(isHovered ? 0.06 : 0.035))
         )
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .help(tooltip)

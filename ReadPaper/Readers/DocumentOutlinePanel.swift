@@ -35,7 +35,7 @@ struct DocumentOutlinePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Contents", bundle: bundle).font(.headline)
+                Text("Contents", bundle: bundle).font(.headline.weight(.medium))
                 Spacer()
                 if allowsPinning {
                     Button { model.isPinned.toggle() } label: {
@@ -183,7 +183,7 @@ struct DocumentOutlinePanel: View {
         }
         .padding(.leading, CGFloat(min(6, max(0, entry.level - 1))) * 12)
         .padding(.vertical, 6).padding(.trailing, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(
+        .background(RoundedRectangle(cornerRadius: ReadPaperRadius.small).fill(
             entry.id == selection ? Color.accentColor.opacity(0.18) : entry.id == currentID ? Color.accentColor.opacity(0.09) : .clear
         ))
         .accessibilityElement(children: .contain)

@@ -879,9 +879,7 @@ struct ReaderPaneView: View {
                                 onOrganize: organizeOutline
                             )
                             .frame(width: width)
-                            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(.primary.opacity(0.08)))
-                            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                            .readPaperFloatingSurface(in: RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous))
                             .padding(8)
                             .transition(.move(edge: .leading).combined(with: .opacity))
                         }
@@ -939,7 +937,7 @@ struct ReaderPaneView: View {
                     .font(.system(
                         .subheadline,
                         design: pdfDisplayAppearance == .paper ? .serif : .default
-                    ).weight(.semibold))
+                    ).weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -2084,8 +2082,7 @@ struct ReaderPaneView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .readPaperGlassEffect(in: Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .readPaperFloatingSurface(in: Capsule())
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
     }
@@ -3492,8 +3489,7 @@ struct ReaderPaneView: View {
         .padding(.leading, 14)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
-        .readPaperGlassEffect(in: Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .readPaperFloatingSurface(in: Capsule())
     }
 
     private func revealPDFTranslationErrorLog() {
@@ -3536,31 +3532,27 @@ struct ReaderPaneView: View {
         let lastPage = translatedPDFAttachment?.translatedLastPage ?? 0
         let total = originalPDFPageCount ?? 0
         let nextEnd = min(lastPage + pdfTranslationBatchSize, total)
-        return ReadPaperGlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(AppLocalization.format("Translated pages 1–%@ of %@.", "\(lastPage)", "\(total)"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button {
-                    continuePDFTranslation()
-                } label: {
-                    Text(AppLocalization.format("Translate pages %@–%@", "\(lastPage + 1)", "\(nextEnd)"))
-                        .font(.caption)
-                }
-                .readPaperGlassButtonStyle(prominent: true)
-                .controlSize(.small)
+        return HStack(spacing: 8) {
+            Text(AppLocalization.format("Translated pages 1–%@ of %@.", "\(lastPage)", "\(total)"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button {
+                continuePDFTranslation()
+            } label: {
+                Text(AppLocalization.format("Translate pages %@–%@", "\(lastPage + 1)", "\(nextEnd)"))
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .controlSize(.small)
 
-                if nextEnd < total {
-                    Button {
-                        continuePDFTranslation(to: total)
-                    } label: {
-                        Text("Translate All", bundle: bundle)
-                            .font(.caption)
-                    }
-                    .readPaperGlassButtonStyle()
-                    .controlSize(.small)
+            if nextEnd < total {
+                Button {
+                    continuePDFTranslation(to: total)
+                } label: {
+                    Text("Translate All", bundle: bundle)
                 }
+                .readPaperPillButtonStyle()
+                .controlSize(.small)
             }
         }
         .padding(.horizontal, 12)
@@ -3672,47 +3664,38 @@ struct ReaderPaneView: View {
         _ title: String,
         systemImage: String
     ) -> some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: title)
-            } icon: {
-                Image(systemName: systemImage)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        ReadPaperEmptyState(title, systemImage: systemImage)
     }
 
     private func missingTranslatedPDFView(systemImage: String) -> some View {
-        ContentUnavailableView {
-            Label {
-                Text("No translated PDF", bundle: bundle)
-            } icon: {
-                Image(systemName: systemImage)
-            }
-        } actions: {
+        ReadPaperEmptyState(
+            String(localized: "No translated PDF", bundle: bundle),
+            systemImage: systemImage
+        ) {
             if canTranslateTextPDF {
                 Button(String(localized: "Translate PDF", bundle: bundle)) {
                     translatePDF()
                 }
-                .readPaperGlassButtonStyle(prominent: true)
+                .readPaperPillButtonStyle(prominent: true)
+                .controlSize(.large)
                 .disabled(isWorking)
             } else if canTranslatePDF, originalPDFPageCount != nil {
                 Button(String(localized: "Translate Scanned PDF…", bundle: bundle)) {
                     offerScannedPDFTranslation(hasNoTextLayer: true)
                 }
-                .readPaperGlassButtonStyle(prominent: true)
+                .readPaperPillButtonStyle(prominent: true)
+                .controlSize(.large)
                 .disabled(isWorking)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private func readerLabel(_ value: String) -> some View {
         Text(value)
-            .font(.caption.weight(.semibold))
+            .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
             .padding(8)
     }
 
@@ -3734,12 +3717,12 @@ struct ReaderPaneView: View {
             HStack(spacing: 3) {
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 8, weight: .semibold))
             }
-            .font(.caption.weight(.semibold))
+            .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -4030,8 +4013,7 @@ struct ReaderPaneView: View {
         .padding(.leading, 14)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
-        .readPaperGlassEffect(in: Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .readPaperFloatingSurface(in: Capsule())
         .task(id: isOpenQuestionListPresented) {
             // Leaves by itself unless the reader is looking at the list.
             guard isOpenQuestionListPresented == false else { return }

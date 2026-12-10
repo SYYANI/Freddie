@@ -255,7 +255,7 @@ struct PDFDropOverlay: View {
     }
 
     private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ReadPaperRadius.large, style: .continuous)
 
         return VStack(spacing: 14) {
             Image(systemName: isImporting ? "doc.badge.ellipsis" : "arrow.down.doc.fill")
@@ -266,7 +266,7 @@ struct PDFDropOverlay: View {
                 .frame(width: 56, height: 56)
                 .background(
                     ReadPaperTheme.accentColor.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous)
                 )
                 .accessibilityHidden(true)
 
@@ -277,7 +277,7 @@ struct PDFDropOverlay: View {
                     Text("Drop PDFs to Import", bundle: bundle)
                 }
             }
-            .font(.system(.title3, design: isPaperAppearance ? .serif : .rounded, weight: .semibold))
+            .font(.system(.title3, design: isPaperAppearance ? .serif : .rounded, weight: .medium))
             .multilineTextAlignment(.center)
             .contentTransition(.opacity)
         }
@@ -285,17 +285,7 @@ struct PDFDropOverlay: View {
         .padding(.top, 26)
         .padding(.bottom, 24)
         .frame(minWidth: 240)
-        .readPaperGlassEffect(in: shape)
-        .overlay {
-            shape.strokeBorder(
-                isPaperAppearance
-                    ? ReadPaperTheme.cardBorderColor(scheme: colorScheme)
-                    : Color.primary.opacity(0.12),
-                lineWidth: 0.5
-            )
-        }
-        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
-        .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+        .readPaperFloatingSurface(in: shape)
         .accessibilityElement(children: .combine)
     }
 }

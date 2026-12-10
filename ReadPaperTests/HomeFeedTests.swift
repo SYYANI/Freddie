@@ -4,6 +4,7 @@ import XCTest
 #if os(iOS)
 @testable import ReadPaperiPad
 #else
+import AppKit
 @testable import ReadPaper
 #endif
 
@@ -1252,4 +1253,39 @@ final class HomeImportModelTests: XCTestCase {
         let afterDismiss = await model.homeEchoes(for: [source])
         XCTAssertTrue(afterDismiss.isEmpty)
     }
+
+    #if os(macOS)
+    func testHomeOmnibarRefusesUnsolicitedInitialFocusAndAcceptsExplicitFocus() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 120),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        var isFocused = false
+        let textField = HomeOmnibarAppKitTextField(frame: NSRect(x: 24, y: 40, width: 520, height: 28))
+        textField.isEditable = true
+        textField.isSelectable = true
+        textField.onFocusChange = { isFocused = $0 }
+        window.contentView?.addSubview(textField)
+
+        // AppKit's automatic initial focus / key-view pass must leave the window as first responder
+        // and never install the field editor or light up the omnibar focus ring on open.
+        window.recalculateKeyViewLoop()
+        window.selectNextKeyView(nil)
+        _ = window.makeFirstResponder(textField)
+        XCTAssertTrue(window.firstResponder === window)
+        XCTAssertNil(textField.currentEditor())
+        XCTAssertFalse(isFocused)
+
+        // Explicit user/programmatic focus request focuses the omnibar normally.
+        textField.focusProgrammatically()
+        XCTAssertNotNil(textField.currentEditor())
+        XCTAssertTrue(window.firstResponder === textField.currentEditor())
+        XCTAssertTrue(isFocused)
+    }
+    #endif
 }

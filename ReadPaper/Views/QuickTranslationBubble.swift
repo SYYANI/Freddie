@@ -272,7 +272,7 @@ private struct QuickTranslationBubble: View {
     let presentation: QuickTranslationModel.Presentation
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
     }
 
     private var isPaperAppearance: Bool {
@@ -294,17 +294,7 @@ private struct QuickTranslationBubble: View {
                     : Color(nsColor: .windowBackgroundColor).opacity(0.84),
                 in: shape
             )
-            .readPaperGlassEffect(in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    isPaperAppearance
-                        ? ReadPaperTheme.cardBorderColor(scheme: colorScheme)
-                        : Color.primary.opacity(0.12),
-                    lineWidth: 0.5
-                )
-            }
-            .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
-            .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1)
+            .readPaperFloatingSurface(in: shape)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityLabel)
     }

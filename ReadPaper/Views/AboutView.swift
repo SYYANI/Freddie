@@ -66,7 +66,7 @@ struct AboutView: View {
                 .frame(width: 85, height: 85)
 
             Text(verbatim: appName)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 16, weight: .medium))
                 .padding(.top, 8)
 
             Text(verbatim: versionDescription)
@@ -95,7 +95,7 @@ struct AboutView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Credits", bundle: bundle)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
 
                 creditSection(String(localized: "Development", bundle: bundle)) {
                     externalLink("SYYANI", urlString: "https://github.com/SYYANI")

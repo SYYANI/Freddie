@@ -65,6 +65,7 @@ struct HomeView: View {
 
     private enum LayoutMetrics {
         static let maxContentWidth: CGFloat = 860
+        static let omnibarMaxWidth: CGFloat = 580
         static let horizontalPaddingWide: CGFloat = 48
         static let horizontalPaddingCompact: CGFloat = 24
         static let topPadding: CGFloat = 44
@@ -72,7 +73,7 @@ struct HomeView: View {
         static let twoColumnBreakpoint: CGFloat = 620
         static let echoGridBreakpoint: CGFloat = 680
         static let sectionSpacing: CGFloat = 32
-        static let columnSpacing: CGFloat = 24
+        static let columnSpacing: CGFloat = 40
         static let leftColumnRatio: CGFloat = 0.58
     }
 
@@ -107,7 +108,12 @@ struct HomeView: View {
     var onAskAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
 
     @State private var query = ""
+    #if os(macOS)
+    @State private var isOmnibarFocused = false
+    @State private var omnibarFocusRequestID = 0
+    #else
     @FocusState private var isOmnibarFocused: Bool
+    #endif
     @State private var includeArxivHTML = false
     #if os(iOS)
     @State private var isPickingPDF = false
@@ -187,14 +193,14 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LayoutMetrics.sectionSpacing) {
                 omnibarSection(intent: intent)
+                    .frame(maxWidth: LayoutMetrics.omnibarMaxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
                 if case .search(let searchQuery) = intent, !isImporting {
                     searchResultsSection(query: searchQuery)
+                        .frame(maxWidth: LayoutMetrics.omnibarMaxWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 } else {
-                    if !didDismissSetupNotice && !hasUsableTranslationRoute {
-                        translationSetupBanner
-                    }
-
                     workspaceSection
                 }
             }
@@ -295,32 +301,58 @@ struct HomeView: View {
     }
 
     private func omnibarSection(intent: HomeInputIntent) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        let placeholder = String(
+            localized: "Search papers and writings, or paste a link to add…",
+            bundle: bundle
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
 
-                TextField(
-                    String(localized: "Search papers and writings, or paste a link to add…", bundle: bundle),
-                    text: $query
+                #if os(macOS)
+                HomeOmnibarTextField(
+                    placeholder: placeholder,
+                    text: $query,
+                    isFocused: $isOmnibarFocused,
+                    focusRequestID: omnibarFocusRequestID,
+                    isDisabled: isImporting,
+                    onSubmit: {
+                        submitOmnibar(intent: intent)
+                    },
+                    onEscape: {
+                        if !query.isEmpty && !isImporting {
+                            query = ""
+                            importModel.errorMessage = nil
+                            return true
+                        }
+                        return false
+                    }
                 )
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
+                #else
+                TextField(placeholder, text: $query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .focused($isOmnibarFocused)
+                    .disabled(isImporting)
+                    .onSubmit {
+                        submitOmnibar(intent: intent)
+                    }
                 #endif
-                .focused($isOmnibarFocused)
-                .disabled(isImporting)
-                .onSubmit {
-                    submitOmnibar(intent: intent)
-                }
 
                 if !query.isEmpty && !isImporting {
                     Button {
                         query = ""
                         importModel.errorMessage = nil
+                        #if os(macOS)
+                        omnibarFocusRequestID &+= 1
+                        #else
+                        isOmnibarFocused = true
+                        #endif
                     } label: {
                         Label(String(localized: "Clear Search", bundle: bundle), systemImage: "xmark.circle.fill")
                             .labelStyle(.iconOnly)
@@ -334,11 +366,23 @@ struct HomeView: View {
 
                 omnibarTrailingControls(for: intent)
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.vertical, 7)
-            .frame(minHeight: 44)
-            .readPaperCapsuleWell(isFocused: isOmnibarFocused)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.vertical, 5)
+            #if os(macOS)
+            .frame(minHeight: 38)
+            #else
+            .frame(minHeight: 42)
+            #endif
+            .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
+            #if os(macOS)
+            .onTapGesture {
+                if !isImporting && !isOmnibarFocused {
+                    omnibarFocusRequestID &+= 1
+                }
+            }
+            #endif
+            .readPaperEntryWell(isFocused: isOmnibarFocused)
 
             if isImporting {
                 if let arxivImportProgress = importModel.arxivProgress {
@@ -381,6 +425,14 @@ struct HomeView: View {
                 .padding(.vertical, 10)
                 .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             }
+
+            if !didDismissSetupNotice && !hasUsableTranslationRoute {
+                if case .search = intent, !isImporting {
+                    EmptyView()
+                } else {
+                    translationSetupBanner
+                }
+            }
         }
     }
 
@@ -388,39 +440,47 @@ struct HomeView: View {
     private func omnibarTrailingControls(for intent: HomeInputIntent) -> some View {
         switch intent {
         case .empty:
-            Button(String(localized: "Choose PDF…", bundle: bundle)) {
-                chooseLocalPDF()
+            HStack(spacing: 6) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.11))
+                    .frame(width: 0.75, height: 14)
+                    .accessibilityHidden(true)
+
+                HomeOmnibarInlineAction(
+                    title: String(localized: "Choose PDF…", bundle: bundle),
+                    isDisabled: isImporting,
+                    action: chooseLocalPDF
+                )
             }
-            .readPaperPillButtonStyle()
-            .controlSize(.small)
-            .fixedSize()
-            .disabled(isImporting)
 
         case .arxiv(_, let rawInput):
-            #if os(macOS)
-            Toggle(String(localized: "Include HTML", bundle: bundle), isOn: $includeArxivHTML)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .disabled(isImporting)
-            #else
-            Toggle(String(localized: "Include HTML", bundle: bundle), isOn: $includeArxivHTML)
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .font(.caption)
-                .fixedSize()
-                .disabled(isImporting)
-            #endif
+            HStack(spacing: 8) {
+                #if os(macOS)
+                Toggle(String(localized: "Include HTML", bundle: bundle), isOn: $includeArxivHTML)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .disabled(isImporting)
+                #else
+                Toggle(String(localized: "Include HTML", bundle: bundle), isOn: $includeArxivHTML)
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .font(.caption)
+                    .fixedSize()
+                    .disabled(isImporting)
+                #endif
 
-            Button(String(localized: "Add Paper", bundle: bundle)) {
-                startArxivImport(rawInput)
+                Button(String(localized: "Add Paper", bundle: bundle)) {
+                    startArxivImport(rawInput)
+                }
+                .readPaperPillButtonStyle(prominent: true)
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(isImporting)
             }
-            .readPaperPillButtonStyle(prominent: true)
-            .controlSize(.small)
-            .fixedSize()
-            .disabled(isImporting)
+            .environment(\.readPaperButtonShape, .formRounded)
 
         case .webPage(_, let rawInput):
             Button(String(localized: "Save Page", bundle: bundle)) {
@@ -430,6 +490,7 @@ struct HomeView: View {
             .controlSize(.small)
             .fixedSize()
             .disabled(isImporting)
+            .environment(\.readPaperButtonShape, .formRounded)
 
         case .search(let searchQuery):
             if let onAskAgent, !searchQuery.isEmpty {
@@ -443,6 +504,7 @@ struct HomeView: View {
                 .controlSize(.small)
                 .fixedSize()
                 .disabled(isImporting)
+                .environment(\.readPaperButtonShape, .formRounded)
             }
         }
     }
@@ -603,123 +665,101 @@ struct HomeView: View {
     }
 
     private var emptyLibraryWelcomeCard: some View {
-        VStack(spacing: 16) {
-            Text("Add Your First Paper", bundle: bundle)
-                .font(.system(size: 28, weight: .medium, design: isPaperAppearance ? .serif : .default))
-                .tracking(-0.4)
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-
-            Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
-                .font(.system(size: 15, weight: .regular))
-                .lineSpacing(4)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 460)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 10) {
-                Button(String(localized: "Choose PDF…", bundle: bundle)) {
-                    chooseLocalPDF()
-                }
-                .readPaperPillButtonStyle(prominent: true)
-                .controlSize(.large)
-
-                Button(String(localized: "New Writing", bundle: bundle)) {
-                    onCreateWriting()
-                }
-                .readPaperPillButtonStyle()
-                .controlSize(.large)
+        ReadPaperEmptyState(
+            String(localized: "Add Your First Paper", bundle: bundle),
+            message: String(
+                localized: "Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.",
+                bundle: bundle
+            )
+        ) {
+            Button(String(localized: "Choose PDF…", bundle: bundle)) {
+                chooseLocalPDF()
             }
-            .padding(.top, 4)
+            .readPaperPillButtonStyle(prominent: true)
+            .controlSize(.large)
+
+            Button(String(localized: "New Writing", bundle: bundle)) {
+                onCreateWriting()
+            }
+            .readPaperPillButtonStyle()
+            .controlSize(.large)
         }
-        .padding(.vertical, 56)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 24)
     }
 
     @ViewBuilder
     private func leftPaperColumn(recentItems: [HomeRecentPaperItem]) -> some View {
         if !recentItems.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 sectionHeader(Text("Recently Added", bundle: bundle))
 
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(recentItems.enumerated()), id: \.element.id) { index, item in
                         if index > 0 {
-                            Divider()
-                                .padding(.horizontal, 14)
-                                .opacity(0.55)
+                            homeRowDivider
                         }
                         recentPaperRow(item)
                     }
                 }
-                .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 sectionHeader(Text("Continue Reading", bundle: bundle))
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    Button(String(localized: "Choose PDF…", bundle: bundle)) {
-                        chooseLocalPDF()
-                    }
-                    .readPaperPillButtonStyle()
-                    .controlSize(.small)
+                Button(String(localized: "Choose PDF…", bundle: bundle)) {
+                    chooseLocalPDF()
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+                .readPaperPillButtonStyle()
+                .controlSize(.small)
+                .fixedSize()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var writingSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 sectionHeader(Text("Writing", bundle: bundle))
 
                 Spacer(minLength: 8)
 
-                Button {
-                    onCreateWriting()
-                } label: {
-                    Label(String(localized: "New Writing", bundle: bundle), systemImage: "square.and.pencil")
-                        .font(.caption.weight(.medium))
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                HomeHeaderInlineAction(
+                    title: String(localized: "New Writing", bundle: bundle),
+                    systemImage: "square.and.pencil",
+                    action: onCreateWriting
+                )
             }
 
             if recentWritings.isEmpty {
-                HomeInteractiveCard(
-                    isPaperAppearance: isPaperAppearance,
-                    colorScheme: colorScheme,
-                    action: onCreateWriting
-                ) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "square.and.pencil")
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                        Text("New Writing", bundle: bundle)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-                }
+                Text("No Writings Yet", bundle: bundle)
+                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default))
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(recentWritings) { writing in
-                        writingCard(writing)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(recentWritings.enumerated()), id: \.element.id) { index, writing in
+                        if index > 0 {
+                            homeRowDivider
+                        }
+                        writingRow(writing)
                     }
                 }
             }
         }
+    }
+
+    private var homeRowDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(isPaperAppearance ? 0.09 : 0.07))
+            .frame(height: 0.5)
+            .accessibilityHidden(true)
     }
 
     private func sectionHeader(_ title: Text) -> some View {
@@ -729,8 +769,8 @@ struct HomeView: View {
     }
 
     private func recentPaperRow(_ item: HomeRecentPaperItem) -> some View {
-        HomeInteractiveRow(action: { onSelectPaper(item.paper.id) }) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onSelectPaper(item.paper.id) }) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(item.paper.title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default))
                     .foregroundStyle(.primary)
@@ -758,19 +798,15 @@ struct HomeView: View {
         }
     }
 
-    private func writingCard(_ writing: WritingMetadata) -> some View {
+    private func writingRow(_ writing: WritingMetadata) -> some View {
         let key = WritingExcerptCacheKey(id: writing.id, modifiedAt: writing.modifiedAt)
         let excerpt = writingExcerpts[key]?.text
         let title = writing.title.isEmpty
             ? String(localized: "Untitled Writing", bundle: bundle)
             : writing.title
 
-        return HomeInteractiveCard(
-            isPaperAppearance: isPaperAppearance,
-            colorScheme: colorScheme,
-            action: { onOpenWriting(writing.id) }
-        ) {
-            VStack(alignment: .leading, spacing: 5) {
+        return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onOpenWriting(writing.id) }) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
                     .foregroundStyle(.primary)
@@ -974,44 +1010,37 @@ struct HomeView: View {
                 Text("No matching papers or writings", bundle: bundle)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .center)
             } else {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 22) {
                     if !results.papers.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
                             sectionHeader(Text("Papers", bundle: bundle))
 
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(results.papers.enumerated()), id: \.element.id) { index, paper in
                                     if index > 0 {
-                                        Divider()
-                                            .padding(.horizontal, 14)
-                                            .opacity(0.55)
+                                        homeRowDivider
                                     }
                                     searchPaperRow(paper)
                                 }
                             }
-                            .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
                         }
                     }
 
                     if !results.writings.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
                             sectionHeader(Text("Writings", bundle: bundle))
 
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(results.writings.enumerated()), id: \.element.id) { index, writing in
                                     if index > 0 {
-                                        Divider()
-                                            .padding(.horizontal, 14)
-                                            .opacity(0.55)
+                                        homeRowDivider
                                     }
                                     searchWritingRow(writing)
                                 }
                             }
-                            .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
                         }
                     }
                 }
@@ -1025,7 +1054,7 @@ struct HomeView: View {
             paper.arxivID.map { "arXiv:\($0)" } ?? paper.doi
         ].compactMap { $0 }
 
-        return HomeInteractiveRow(action: { onSelectPaper(paper.id) }) {
+        return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onSelectPaper(paper.id) }) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(paper.title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
@@ -1050,7 +1079,7 @@ struct HomeView: View {
             ? String(localized: "Untitled Writing", bundle: bundle)
             : writing.title
 
-        return HomeInteractiveRow(action: { onOpenWriting(writing.id) }) {
+        return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onOpenWriting(writing.id) }) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
@@ -1246,22 +1275,22 @@ private struct HomeCardModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
         content
             .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(fillColor)
+                shape.fill(fillColor)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(borderColor, lineWidth: 0.5)
+                shape.strokeBorder(borderColor, lineWidth: 0.5)
             }
     }
 }
 
-private struct HomeInteractiveCard<Content: View>: View {
+/// Frameless list row whose text sits flush with its section header at rest and gains a soft
+/// rounded hover cushion without shifting layout bounds.
+private struct HomePlainRow<Content: View>: View {
     let isPaperAppearance: Bool
-    let colorScheme: ColorScheme
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -1270,39 +1299,54 @@ private struct HomeInteractiveCard<Content: View>: View {
     var body: some View {
         Button(action: action) {
             content
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    if isHovered {
-                        Color.primary.opacity(isPaperAppearance ? 0.025 : 0.035)
-                    }
-                }
-                .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background {
+            if isHovered {
+                RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
+                    .fill(Color.primary.opacity(isPaperAppearance ? 0.032 : 0.042))
+                    .padding(.horizontal, -8)
+            }
+        }
         #if os(macOS)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         #endif
     }
 }
 
-private struct HomeInteractiveRow<Content: View>: View {
+/// Quiet inline action in a Home section header that stays flush at rest and gains a subtle
+/// hover fill without shifting the header baseline.
+private struct HomeHeaderInlineAction: View {
+    let title: String
+    let systemImage: String
     let action: () -> Void
-    @ViewBuilder let content: Content
 
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            content
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(isHovered ? Color.primary.opacity(0.035) : .clear)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11.5, weight: .medium))
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(isHovered ? .primary : .secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
+            .padding(.horizontal, -7)
+            .padding(.vertical, -3)
         }
         .buttonStyle(.plain)
         #if os(macOS)
@@ -1311,6 +1355,264 @@ private struct HomeInteractiveRow<Content: View>: View {
         #endif
     }
 }
+
+/// Quiet inline trailing action inside the empty omnibar, avoiding a nested pill-in-field box.
+private struct HomeOmnibarInlineAction: View {
+    let title: String
+    let isDisabled: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isHovered ? .primary : .secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background {
+                    if isHovered {
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.42 : 1)
+        #if os(macOS)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Single-line AppKit text field for the Home omnibar that refuses unsolicited initial
+/// first-responder assignment when Home opens or replaces the reader, while still focusing
+/// normally on direct pointer clicks, Tab navigation, and explicit focus requests.
+final class HomeOmnibarAppKitTextField: NSTextField {
+    var allowProgrammaticFocus = false
+    var onFocusChange: ((Bool) -> Void)?
+
+    override var acceptsFirstResponder: Bool {
+        guard isEnabled else { return false }
+        return shouldAcceptFirstResponder()
+    }
+
+    override var canBecomeKeyView: Bool {
+        guard isEnabled else { return false }
+        if allowProgrammaticFocus {
+            return true
+        }
+        guard let event = NSApp.currentEvent else { return false }
+        return event.type == .keyDown && event.keyCode == 48
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard shouldAcceptFirstResponder() else { return false }
+        let didBecome = super.becomeFirstResponder()
+        if didBecome {
+            onFocusChange?(true)
+        }
+        return didBecome
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if isEnabled, currentEditor() == nil {
+            focusProgrammatically()
+        }
+        super.mouseDown(with: event)
+    }
+
+    func focusProgrammatically() {
+        guard isEnabled, let window else { return }
+        allowProgrammaticFocus = true
+        defer { allowProgrammaticFocus = false }
+        _ = window.makeFirstResponder(self)
+    }
+
+    private func shouldAcceptFirstResponder() -> Bool {
+        if allowProgrammaticFocus {
+            return true
+        }
+        guard let event = NSApp.currentEvent else {
+            return false
+        }
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard event.window === window else { return false }
+            let point = convert(event.locationInWindow, from: nil)
+            return bounds.insetBy(dx: -36, dy: -12).contains(point)
+        case .keyDown:
+            // Tab / Shift-Tab key code on macOS.
+            return event.keyCode == 48
+        default:
+            return false
+        }
+    }
+}
+
+private struct HomeOmnibarTextField: NSViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    let focusRequestID: Int
+    let isDisabled: Bool
+    let onSubmit: () -> Void
+    /// Returns `true` if Escape handled clearing state and should keep focus, `false` to resign focus.
+    let onEscape: () -> Bool
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            text: $text,
+            isFocused: $isFocused,
+            lastFocusRequestID: focusRequestID,
+            onSubmit: onSubmit,
+            onEscape: onEscape
+        )
+    }
+
+    func makeNSView(context: Context) -> HomeOmnibarAppKitTextField {
+        let textField = HomeOmnibarAppKitTextField()
+        textField.delegate = context.coordinator
+        textField.onFocusChange = { [coordinator = context.coordinator] focused in
+            coordinator.setFocused(focused)
+        }
+        textField.placeholderString = placeholder
+        textField.setAccessibilityLabel(placeholder)
+        textField.stringValue = text
+        textField.font = .systemFont(ofSize: 13.5)
+        textField.isBordered = false
+        textField.drawsBackground = false
+        textField.focusRingType = .none
+        textField.isEditable = true
+        textField.isSelectable = true
+        textField.usesSingleLineMode = true
+        textField.cell?.wraps = false
+        textField.cell?.isScrollable = true
+        textField.lineBreakMode = .byTruncatingTail
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textField.isAutomaticTextCompletionEnabled = false
+        textField.allowsCharacterPickerTouchBarItem = false
+        if #available(macOS 15.2, *) {
+            textField.allowsWritingTools = false
+        }
+        if #available(macOS 15.4, *) {
+            textField.allowsWritingToolsAffordance = false
+        }
+        textField.isEnabled = !isDisabled
+        return textField
+    }
+
+    func updateNSView(_ nsView: HomeOmnibarAppKitTextField, context: Context) {
+        context.coordinator.onSubmit = onSubmit
+        context.coordinator.onEscape = onEscape
+        nsView.placeholderString = placeholder
+        nsView.setAccessibilityLabel(placeholder)
+        nsView.isEnabled = !isDisabled
+
+        let hasMarkedText = (nsView.currentEditor() as? NSTextView)?.hasMarkedText() ?? false
+        if !hasMarkedText && nsView.stringValue != text {
+            nsView.stringValue = text
+        }
+
+        context.coordinator.configureEditorIfNeeded(for: nsView)
+
+        if context.coordinator.lastFocusRequestID != focusRequestID {
+            context.coordinator.lastFocusRequestID = focusRequestID
+            nsView.focusProgrammatically()
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        @Binding private var text: String
+        @Binding private var isFocused: Bool
+        var lastFocusRequestID: Int
+        var onSubmit: () -> Void
+        var onEscape: () -> Bool
+
+        init(
+            text: Binding<String>,
+            isFocused: Binding<Bool>,
+            lastFocusRequestID: Int,
+            onSubmit: @escaping () -> Void,
+            onEscape: @escaping () -> Bool
+        ) {
+            _text = text
+            _isFocused = isFocused
+            self.lastFocusRequestID = lastFocusRequestID
+            self.onSubmit = onSubmit
+            self.onEscape = onEscape
+        }
+
+        func setFocused(_ focused: Bool) {
+            guard isFocused != focused else { return }
+            isFocused = focused
+        }
+
+        func controlTextDidBeginEditing(_ notification: Notification) {
+            setFocused(true)
+            if let textField = notification.object as? NSTextField {
+                configureEditorIfNeeded(for: textField)
+            }
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            setFocused(false)
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let textField = notification.object as? NSTextField else { return }
+            text = textField.stringValue
+        }
+
+        func control(_ control: NSControl, textShouldEndEditing fieldEditor: NSText) -> Bool {
+            if let textView = fieldEditor as? NSTextView {
+                textView.unmarkText()
+                textView.inputContext?.discardMarkedText()
+            }
+            return true
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+                guard !textView.hasMarkedText() else { return false }
+                onSubmit()
+                return true
+            }
+            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+                guard !textView.hasMarkedText() else { return false }
+                if !onEscape() {
+                    control.window?.makeFirstResponder(nil)
+                    setFocused(false)
+                }
+                return true
+            }
+            return false
+        }
+
+        @MainActor
+        func configureEditorIfNeeded(for textField: NSTextField) {
+            guard let editor = textField.currentEditor() as? NSTextView else { return }
+            editor.isAutomaticQuoteSubstitutionEnabled = false
+            editor.isAutomaticDashSubstitutionEnabled = false
+            editor.isAutomaticTextReplacementEnabled = false
+            editor.isAutomaticSpellingCorrectionEnabled = false
+            editor.isContinuousSpellCheckingEnabled = false
+            editor.isGrammarCheckingEnabled = false
+            editor.isAutomaticTextCompletionEnabled = false
+            editor.smartInsertDeleteEnabled = false
+            if #available(macOS 15.0, *) {
+                editor.writingToolsBehavior = .none
+            }
+        }
+    }
+}
+#endif
 
 private struct HomeEchoCard: View {
     @Environment(\.localizationBundle) private var bundle
@@ -1388,7 +1690,7 @@ private struct HomeEchoCard: View {
             }
             .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             .opacity(isOpened ? 0.78 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
             .onTapGesture(perform: onOpen)
             .contextMenu {
                 menuActions
@@ -1721,15 +2023,15 @@ private struct HomeReadingHand: View {
         .padding(EdgeInsets(top: 10, leading: 9, bottom: 8, trailing: 9))
         .frame(width: Self.cardSize.width, height: Self.cardSize.height, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(sheetFill)
                 .shadow(color: .black.opacity(isSelected ? 0.2 : 0.1), radius: isSelected ? 10 : 4, y: isSelected ? 6 : 2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .strokeBorder(isSelected ? Color.accentColor : Color.black.opacity(0.08), lineWidth: isSelected ? 2 : 0.5)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
     }
 
     private func progressBar(read: Double, translated: Double) -> some View {
@@ -1762,7 +2064,7 @@ private struct HomeReadingHand: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.paper.title)
-                            .font(.system(.title3, design: isPaperAppearance ? .serif : .default).weight(.semibold))
+                            .font(.system(.title3, design: isPaperAppearance ? .serif : .default).weight(.medium))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .lineLimit(3)
@@ -2013,7 +2315,6 @@ struct HomeImportNoticeView: View {
         .padding(.trailing, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: 520)
-        .readPaperGlassEffect(in: Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .readPaperFloatingSurface(in: Capsule())
     }
 }

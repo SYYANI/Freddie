@@ -230,18 +230,18 @@ struct EchoHandView: View {
         .padding(7)
         .frame(width: 74, height: 96, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(.background)
                 .shadow(color: .black.opacity(isSelected ? 0.16 : 0.08), radius: isSelected ? 6 : 3, y: 2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .strokeBorder(
                     isSelected ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08),
                     lineWidth: isSelected ? 1.5 : 0.5
                 )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
     }
 
     private func quote(_ echo: LearningEcho) {

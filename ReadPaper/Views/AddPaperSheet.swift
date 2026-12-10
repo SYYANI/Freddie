@@ -97,10 +97,10 @@ struct AddPaperSheet: View {
                         .help(String(localized: "Clear", bundle: bundle))
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .frame(minHeight: 40)
-                .readPaperCapsuleWell(isFocused: isInputFocused)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(minHeight: 38)
+                .readPaperEntryWell(isFocused: isInputFocused)
 
                 if isArxivCandidate {
                     HStack(spacing: 4) {
@@ -324,7 +324,7 @@ struct AddPaperSheet: View {
         }
         .padding(14)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous)
                 .fill(Color.primary.opacity(0.035))
         }
     }

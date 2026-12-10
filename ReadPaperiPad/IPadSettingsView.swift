@@ -351,7 +351,7 @@ struct IPadSettingsView: View {
                     .frame(minHeight: 110)
                     .padding(8)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                             .stroke(Color.secondary.opacity(0.16), lineWidth: 0.5)
                     }
 
@@ -422,7 +422,7 @@ struct IPadSettingsView: View {
                         readerAppearanceSegment(String(localized: "Paper Tone", bundle: bundle), appearance: .paper)
                     }
                     .fixedSize(horizontal: true, vertical: false)
-                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
+                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: ReadPaperRadius.control))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text("Reader Appearance", bundle: bundle))
                 }
@@ -479,10 +479,10 @@ struct IPadSettingsView: View {
                 .padding(.vertical, 6)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 9).fill(Color.accentColor)
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.control).fill(Color.accentColor)
                     }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 9))
+                .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -1092,7 +1092,7 @@ struct IPadSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 18)
             }
@@ -1121,7 +1121,7 @@ struct IPadSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let title {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
             }
 
             content()
@@ -1199,10 +1199,10 @@ struct IPadSettingsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
 
                 Text("\(count)")
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -1326,14 +1326,14 @@ struct IPadSettingsView: View {
     }
 
     private func settingsEntityRowBackground(isSelected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
             .fill(
                 isSelected
                     ? Color.accentColor.opacity(0.14)
                     : Color(uiColor: .systemBackground)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                     .stroke(
                         isSelected
                             ? Color.accentColor.opacity(0.24)
@@ -1355,20 +1355,20 @@ struct IPadSettingsView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Button(primaryTitle, action: primaryAction)
-                .buttonStyle(.borderedProminent)
+                .readPaperPillButtonStyle(prominent: true)
 
             Button(String(localized: "Reset", bundle: bundle), action: resetAction)
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
 
             Button(testTitle, action: testAction)
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
                 .disabled(isTesting)
 
             if let deleteAction {
                 Button(String(localized: "Delete", bundle: bundle), role: .destructive) {
                     deleteAction()
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
             }
 
             Spacer(minLength: 0)

@@ -1062,7 +1062,7 @@ private struct ArxivLinkImportStatusSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Importing from arXiv", bundle: bundle)
-                .font(.title2.weight(.semibold))
+                .font(.title2.weight(.medium))
 
             Text(AppLocalization.format("arXiv %@", bundle: bundle, identifier))
                 .font(.subheadline)
@@ -1084,7 +1084,7 @@ private struct ArxivLinkImportStatusSheet: View {
                         .progressViewStyle(.linear)
 
                     Text(progress.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
 
                     if let detail = progress.detail {
                         Text(detail)
@@ -1095,7 +1095,7 @@ private struct ArxivLinkImportStatusSheet: View {
                 }
                 .padding(14)
                 .background {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                         .fill(.quaternary.opacity(0.35))
                 }
             } else if isImporting {
@@ -1105,7 +1105,7 @@ private struct ArxivLinkImportStatusSheet: View {
             if let errorMessage {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Unable to Import Paper", bundle: bundle)
-                        .font(.headline)
+                        .font(.headline.weight(.medium))
                     Text(errorMessage)
                         .foregroundStyle(.red)
                         .textSelection(.enabled)

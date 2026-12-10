@@ -7,7 +7,7 @@ import SwiftUI
 /// Keep metadata compact in the iPad's narrow inspector while retaining Dynamic Type.
 private enum InspectorTypography {
     #if os(iOS)
-    static let title: Font = .headline
+    static let title: Font = .headline.weight(.medium)
     static let authors: Font = .subheadline
     static let abstract: Font = .footnote
     static let section: Font = .footnote.weight(.medium)
@@ -389,9 +389,8 @@ struct InspectorPaneView: View {
                 if currentSelectionContext != nil {
                     Button(action: onCreateNote) {
                         Label(String(localized: "Note Selection", bundle: bundle), systemImage: "plus")
-                            .font(.caption.weight(.medium))
                     }
-                    .buttonStyle(.bordered)
+                    .readPaperPillButtonStyle()
                     .controlSize(.small)
                     .help(String(localized: "Add Note to Current Selection", bundle: bundle))
                     .accessibilityLabel(String(localized: "Add Note to Current Selection", bundle: bundle))
@@ -913,15 +912,15 @@ private struct NoteEditor: View {
             notePreviewContent
         }
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(noteBackground)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .stroke(Color.primary.opacity(0.08))
                 .allowsHitTesting(false)
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
         .onTapGesture {
             beginEditing()
         }

@@ -147,7 +147,7 @@ struct SelectionAssistantOverlay: View {
                             height: userResultCardSize == nil ? nil : cardSize.height,
                             alignment: .topLeading
                         )
-                        .selectionAssistantMaterial(cornerRadius: 14)
+                        .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
                         .measureSelectionAssistantResultCardSize()
                         .overlay {
                             resizeCornerHitAreas(cardSize: cardSize, availableSize: availableSize)
@@ -221,7 +221,7 @@ struct SelectionAssistantOverlay: View {
             if let concept = recall.concepts.first(where: { $0.id == expandedRecallConceptID }) {
                 recallCard(concept)
                     .frame(width: SelectionAssistantLayout.questionFieldWidth + 40, alignment: .leading)
-                    .selectionAssistantMaterial(cornerRadius: 14)
+                    .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
             }
             HStack(spacing: 6) {
@@ -248,7 +248,7 @@ struct SelectionAssistantOverlay: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .selectionAssistantMaterial(cornerRadius: 15)
+                    .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
                     .help(String(localized: "Show what your learning record says about this", bundle: bundle))
                     .accessibilityLabel(
                         AppLocalization.format("In your learning record: %@", bundle: bundle, concept.name)
@@ -279,7 +279,7 @@ struct SelectionAssistantOverlay: View {
                 HStack(spacing: 7) {
                     Image(systemName: "text.book.closed")
                     Text(concept.name)
-                        .fontWeight(.semibold)
+                        .fontWeight(.medium)
                         .lineLimit(2)
                     Spacer(minLength: 8)
                     if onRenameRecallConcept != nil {
@@ -415,7 +415,7 @@ struct SelectionAssistantOverlay: View {
             .padding(.trailing, 6)
             .padding(.vertical, 6)
             .frame(width: SelectionAssistantLayout.questionFieldWidth)
-            .selectionAssistantMaterial(cornerRadius: 24)
+            .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         } else {
             HStack(spacing: 4) {
                 actionButton(
@@ -466,7 +466,7 @@ struct SelectionAssistantOverlay: View {
                 }
             }
             .padding(6)
-            .selectionAssistantMaterial(cornerRadius: 22)
+            .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         }
     }
 
@@ -1196,7 +1196,7 @@ struct SelectionAssistantConversationView: View {
                                 } else if let pendingQuestion {
                                     if shouldShowQuestion(at: index) {
                                         Text(AppLocalization.format("Question: %@", bundle: bundle, pendingQuestion))
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                             .foregroundStyle(.secondary)
                                     }
 
@@ -1314,7 +1314,7 @@ struct SelectionAssistantConversationView: View {
     ) -> some View {
         if shouldShowQuestion(at: index) {
             Text(AppLocalization.format("Question: %@", bundle: bundle, turn.question))
-                .font(.caption.weight(.semibold))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
         }
 
@@ -1483,16 +1483,9 @@ private extension View {
     }
 
     func selectionAssistantMaterial(cornerRadius: CGFloat) -> some View {
-        readPaperGlassEffect(
+        readPaperFloatingSurface(
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
             interactive: true
         )
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: Color.black.opacity(0.12), radius: 12, y: 6)
-            .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
     }
 }

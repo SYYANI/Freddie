@@ -202,7 +202,7 @@ struct ResearchAgentPaneView: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(displayTitle(of: summary))
-                    .font(.callout.weight(isSelected ? .semibold : .regular))
+                    .font(.callout.weight(isSelected ? .medium : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(summary.updatedAt.formatted(date: .abbreviated, time: .shortened))
@@ -215,7 +215,7 @@ struct ResearchAgentPaneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                         .fill(Color.accentColor.opacity(0.14))
                 }
             }
@@ -299,7 +299,7 @@ struct ResearchAgentPaneView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(currentHeaderTitle)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
@@ -333,7 +333,7 @@ struct ResearchAgentPaneView: View {
                 Group {
                     if showsWindowSidebar {
                         Text(currentHeaderTitle)
-                            .font(.headline)
+                            .font(.headline.weight(.medium))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     } else {
@@ -367,26 +367,21 @@ struct ResearchAgentPaneView: View {
     }
 
     private var windowPlaceholder: some View {
-        ContentUnavailableView {
-            Image(systemName: "sparkles.rectangle.stack")
-                .font(.system(size: 32, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .padding(.bottom, 4)
-                .accessibilityLabel(String(localized: "Agent in a Separate Window", bundle: bundle))
-        } actions: {
-            HStack(spacing: 8) {
-                Button(String(localized: "Show Window", bundle: bundle)) {
-                    openWindow(id: AgentWindowScene.id)
-                }
-                .readPaperPillButtonStyle(prominent: true)
-                Button(String(localized: "Move Back Here", bundle: bundle)) {
-                    dismissWindow(id: AgentWindowScene.id)
-                }
-                .readPaperPillButtonStyle()
+        ReadPaperEmptyState(
+            "",
+            systemImage: "sparkles.rectangle.stack",
+            prominence: .pane,
+            iconAccessibilityLabel: String(localized: "Agent in a Separate Window", bundle: bundle)
+        ) {
+            Button(String(localized: "Show Window", bundle: bundle)) {
+                openWindow(id: AgentWindowScene.id)
             }
-            .fixedSize()
+            .readPaperPillButtonStyle(prominent: true)
+            Button(String(localized: "Move Back Here", bundle: bundle)) {
+                dismissWindow(id: AgentWindowScene.id)
+            }
+            .readPaperPillButtonStyle()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     #endif
 
@@ -540,7 +535,7 @@ struct ResearchAgentPaneView: View {
         }
         .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
         }
     }
@@ -583,7 +578,7 @@ struct ResearchAgentPaneView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous)
                         .fill(Color.primary.opacity(0.055))
                 }
 
@@ -689,7 +684,7 @@ struct ResearchAgentPaneView: View {
         return VStack(alignment: .leading, spacing: 6) {
             if showsConsultedOnly {
                 Text("Consulted, not cited in the answer", bundle: bundle)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
             }
             ForEach(displayed) { item in
@@ -700,7 +695,7 @@ struct ResearchAgentPaneView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(item.label)
-                                    .font(.caption.weight(.semibold))
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(Color.accentColor)
                                 Text(item.paperTitle)
                                     .font(.caption)
@@ -742,7 +737,7 @@ struct ResearchAgentPaneView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                         .strokeBorder(Color.secondary.opacity(0.18), lineWidth: 1)
                 }
             }
@@ -803,7 +798,7 @@ struct ResearchAgentPaneView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .background {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous)
                             .fill(Color.primary.opacity(0.055))
                     }
             }
@@ -849,7 +844,7 @@ struct ResearchAgentPaneView: View {
         }
         .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(Color.red.opacity(0.08))
         }
     }

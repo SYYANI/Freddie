@@ -44,15 +44,17 @@ struct LibrarySyncSettingsView: View {
                     .disabled(sync.isSyncing)
                     HStack {
                         Button(String(localized: "Change Device Credential…", bundle: bundle)) { isImporting = true }
+                            .readPaperPillButtonStyle()
                         Spacer()
                         Button(String(localized: "Remove Device Credential…", bundle: bundle), role: .destructive) {
                             confirmsRemoval = true
                         }
+                        .readPaperPillButtonStyle()
                     }
                     .disabled(sync.isSyncing)
                 } else {
                     Button(String(localized: "Import Device Credential and Connect…", bundle: bundle)) { isImporting = true }
-                        .buttonStyle(.borderedProminent)
+                        .readPaperPillButtonStyle(prominent: true)
                         .disabled(sync.isSyncing)
                 }
             } header: {
@@ -99,7 +101,7 @@ struct LibrarySyncSettingsView: View {
                 Section {
                     ForEach(sync.conflicts) { conflict in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(conflict.title).font(.headline)
+                            Text(conflict.title).font(.headline.weight(.medium))
                             if conflict.remote.deleted {
                                 Text("This item was deleted on another device.", bundle: bundle).foregroundStyle(.secondary)
                             } else if conflict.local == nil {
@@ -217,7 +219,7 @@ struct LibrarySyncSettingsView: View {
     private func unavailableAttachmentRow(_ item: LibrarySyncUnavailableAttachment) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.filename).font(.headline)
+                Text(item.filename).font(.headline.weight(.medium))
                 if !item.paperTitle.isEmpty {
                     Text(item.paperTitle).foregroundStyle(.secondary).lineLimit(1)
                 }

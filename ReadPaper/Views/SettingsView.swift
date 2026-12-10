@@ -509,6 +509,7 @@ private struct SettingsForm: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .environment(\.readPaperButtonShape, .formRounded)
         .task {
             loadInitialSelectionIfNeeded()
             revealRequestedModelIfNeeded()
@@ -1129,11 +1130,12 @@ private struct SettingsForm: View {
                         Button(String(localized: "Choose Folder", bundle: bundle)) {
                             chooseDigestExportDirectory()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .readPaperPillButtonStyle(prominent: true)
 
                         Button(String(localized: "Clear", bundle: bundle)) {
                             clearDigestExportDirectory()
                         }
+                        .readPaperPillButtonStyle()
                         .disabled(digestExportDirectoryPath.isEmpty)
                     }
 
@@ -1297,7 +1299,7 @@ private struct SettingsForm: View {
                     Button(String(localized: "Save", bundle: bundle)) {
                         saveProvider()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .readPaperPillButtonStyle(prominent: true)
 
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedProvider == nil {
@@ -1306,6 +1308,7 @@ private struct SettingsForm: View {
                             applySelectedProvider()
                         }
                     }
+                    .readPaperPillButtonStyle()
 
                     Button(
                         isTestingProvider
@@ -1314,6 +1317,7 @@ private struct SettingsForm: View {
                     ) {
                         testProvider()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(isTestingProvider || isTestingProviderWebSearch)
 
                     Button(
@@ -1323,6 +1327,7 @@ private struct SettingsForm: View {
                     ) {
                         testProviderWebSearch()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(
                         isTestingProvider
                             || isTestingProviderWebSearch
@@ -1563,7 +1568,7 @@ private struct SettingsForm: View {
                     Button(String(localized: "Save", bundle: bundle)) {
                         saveModel()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .readPaperPillButtonStyle(prominent: true)
 
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedModel == nil {
@@ -1572,6 +1577,7 @@ private struct SettingsForm: View {
                             applySelectedModel()
                         }
                     }
+                    .readPaperPillButtonStyle()
 
                     Button(
                         isTestingModel
@@ -1580,6 +1586,7 @@ private struct SettingsForm: View {
                     ) {
                         testModel()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(isTestingModel)
                 }
 
@@ -1661,7 +1668,7 @@ private struct SettingsForm: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(panelBackground)
             .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                     .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
             }
     }
@@ -1675,10 +1682,10 @@ private struct SettingsForm: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
 
                 Text("\(count)")
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -1709,15 +1716,15 @@ private struct SettingsForm: View {
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.28))
         }
         .background(panelBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
         }
     }
 
     private var panelBackground: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
             .fill(Color(nsColor: .controlBackgroundColor).opacity(0.3))
     }
 
@@ -1729,10 +1736,10 @@ private struct SettingsForm: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                         .fill(Color(nsColor: .selectedContentBackgroundColor).opacity(0.18))
                 }
             }

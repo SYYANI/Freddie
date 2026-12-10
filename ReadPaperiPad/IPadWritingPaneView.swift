@@ -153,26 +153,28 @@ struct IPadWritingPaneView: View {
                             .id(writing.id)
                     }
                 } else {
-                    ContentUnavailableView {
-                        Label(String(localized: "Writing Unavailable", bundle: bundle), systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text("The writing’s file could not be read.", bundle: bundle)
-                    }
+                    ReadPaperEmptyState(
+                        String(localized: "Writing Unavailable", bundle: bundle),
+                        message: String(localized: "The writing’s file could not be read.", bundle: bundle),
+                        systemImage: "exclamationmark.triangle",
+                        prominence: .pane
+                    )
                 }
                 Divider()
                 footer(writing)
             } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 32)).foregroundStyle(.tertiary)
-                    Text("No Writings Yet", bundle: bundle).foregroundStyle(.secondary)
+                ReadPaperEmptyState(
+                    String(localized: "No Writings Yet", bundle: bundle),
+                    systemImage: "square.and.pencil",
+                    prominence: .pane
+                ) {
                     Button(String(localized: "New Writing", bundle: bundle), action: createWriting)
+                        .readPaperPillButtonStyle(prominent: true)
                     Button(String(localized: "Recently Deleted", bundle: bundle)) {
                         isShowingRecentlyDeleted = true
                     }
-                    .foregroundStyle(.secondary)
+                    .readPaperPillButtonStyle()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear { library.loadIfNeeded() }
@@ -341,9 +343,11 @@ private struct IPadDeletedWritingsView: View {
         NavigationStack {
             Group {
                 if writings.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "No Deleted Writings", bundle: bundle), systemImage: "trash")
-                    }
+                    ReadPaperEmptyState(
+                        String(localized: "No Deleted Writings", bundle: bundle),
+                        systemImage: "trash",
+                        prominence: .pane
+                    )
                 } else {
                     List {
                         Section {
@@ -358,7 +362,8 @@ private struct IPadDeletedWritingsView: View {
                                             dismiss()
                                         } catch { errorMessage = error.localizedDescription }
                                     }
-                                    .buttonStyle(.bordered)
+                                    .readPaperPillButtonStyle()
+                                    .controlSize(.small)
                                 }
                             }
                         }

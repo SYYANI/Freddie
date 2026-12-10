@@ -48,7 +48,7 @@ struct IPadReaderModeControl<Format: Hashable, Display: Hashable>: View {
         } label: {
             HStack(spacing: 5) {
                 Text(formatTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)

@@ -249,7 +249,7 @@ struct WritingPaneView: View {
         } label: {
             HStack(spacing: 4) {
                 Text(displayTitle(of: writing))
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
@@ -320,58 +320,44 @@ struct WritingPaneView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 32, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-
-            Text("No Writings Yet", bundle: bundle)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
+        ReadPaperEmptyState(
+            String(localized: "No Writings Yet", bundle: bundle),
+            systemImage: "square.and.pencil",
+            prominence: .pane
+        ) {
             Button(String(localized: "New Writing", bundle: bundle)) {
                 createWriting()
             }
             .readPaperPillButtonStyle(prominent: true)
-            .controlSize(.regular)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var windowPlaceholder: some View {
-        ContentUnavailableView {
-            // Only the icon: the buttons say what the placeholder is for.
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 32, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .padding(.bottom, 4)
-                .accessibilityLabel(String(localized: "Writing in a Separate Window", bundle: bundle))
-        } actions: {
-            HStack(spacing: 8) {
-                Button(String(localized: "Show Window", bundle: bundle)) {
-                    openWindow(id: WritingWindowScene.id)
-                }
-                .readPaperPillButtonStyle(prominent: true)
-                Button(String(localized: "Move Back Here", bundle: bundle)) {
-                    dismissWindow(id: WritingWindowScene.id)
-                }
-                .readPaperPillButtonStyle()
+        // Only the icon: the buttons say what the placeholder is for.
+        ReadPaperEmptyState(
+            "",
+            systemImage: "square.and.pencil",
+            prominence: .pane,
+            iconAccessibilityLabel: String(localized: "Writing in a Separate Window", bundle: bundle)
+        ) {
+            Button(String(localized: "Show Window", bundle: bundle)) {
+                openWindow(id: WritingWindowScene.id)
             }
-            .fixedSize()
+            .readPaperPillButtonStyle(prominent: true)
+            Button(String(localized: "Move Back Here", bundle: bundle)) {
+                dismissWindow(id: WritingWindowScene.id)
+            }
+            .readPaperPillButtonStyle()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var unavailableWriting: some View {
-        ContentUnavailableView {
-            Label(String(localized: "Writing Unavailable", bundle: bundle), systemImage: "exclamationmark.triangle")
-        } description: {
-            Text("The writing’s file could not be read.", bundle: bundle)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ReadPaperEmptyState(
+            String(localized: "Writing Unavailable", bundle: bundle),
+            message: String(localized: "The writing’s file could not be read.", bundle: bundle),
+            systemImage: "exclamationmark.triangle",
+            prominence: .pane
+        )
     }
 
     private func displayTitle(of writing: WritingMetadata) -> String {

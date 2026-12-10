@@ -426,21 +426,17 @@ struct LibrarySidebarView: View {
     #endif
 
     private var noMatchingPapersState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 28, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-
-            Text("No Matching Papers", bundle: bundle)
-                .font(.headline)
-
+        ReadPaperEmptyState(
+            String(localized: "No Matching Papers", bundle: bundle),
+            systemImage: "line.3.horizontal.decrease.circle",
+            prominence: .pane
+        ) {
             Button(String(localized: "Clear Filter", bundle: bundle)) {
                 filter = PaperLibraryFilter()
             }
+            .readPaperPillButtonStyle()
             .controlSize(.small)
         }
-        .padding(24)
     }
 
     /// Types present in the library, plus any selected type that no longer has
@@ -589,12 +585,10 @@ struct LibrarySidebarView: View {
     /// Just a quiet line: the reader beside it holds the "Add Your First Paper" action,
     /// and the toolbar's add button is right above.
     private var emptyLibraryState: some View {
-        Text("No papers yet", bundle: bundle)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        ReadPaperEmptyState(
+            String(localized: "No papers yet", bundle: bundle),
+            prominence: .pane
+        )
     }
 
     private var homeNavigationRow: some View {
@@ -735,11 +729,11 @@ private extension View {
         padding(.horizontal, 4)
             .padding(.vertical, 2)
             .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                     .fill(Color.accentColor.opacity(isActive ? 0.22 : 0))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(isActive ? 0.7 : 0), lineWidth: 1.5)
             }
             .padding(.horizontal, -4)
@@ -755,7 +749,7 @@ private struct SidebarRowSelectionBackground: View {
     let isSelected: Bool
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
             .fill(isSelected ? Color.accentColor.opacity(0.16) : .clear)
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
@@ -900,7 +894,7 @@ private struct PaperRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(paper.title)
-                .font(.system(.headline, design: titleDesign).weight(.semibold))
+                .font(.system(.headline, design: titleDesign).weight(.medium))
                 .lineLimit(2)
             HStack(spacing: 4) {
                 if paper.isFavorite {

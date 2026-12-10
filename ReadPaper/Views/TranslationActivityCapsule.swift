@@ -63,7 +63,7 @@ struct TranslationActivityCapsule: View {
             }
         }
         .frame(width: Self.width, height: Self.height)
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .readPaperFloatingShadow()
         .animation(.spring(duration: 0.5, bounce: 0.2), value: phase)
         .animation(.easeInOut(duration: 0.6), value: displayedFraction)
         .animation(.easeInOut(duration: 0.25), value: summary)
