@@ -313,8 +313,12 @@ struct IPadSidebarContainer<Selection: Equatable, Sidebar: View, Detail: View, I
             from: progress(of: edge), to: target, velocityX: velocityX,
             panelWidth: metrics.width(of: edge), edge: edge
         )
+        // Reduce Motion: a short ease instead of carrying on with the finger's velocity.
         withAnimation(
-            .interpolatingSpring(duration: 0.34, bounce: 0, initialVelocity: velocity),
+            ReadPaperMotion.animation(
+                .interpolatingSpring(duration: 0.34, bounce: 0, initialVelocity: velocity),
+                reduced: .easeOut(duration: 0.15)
+            ),
             completionCriteria: .removed
         ) {
             setProgress(target, of: edge)

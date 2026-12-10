@@ -88,7 +88,7 @@ struct DocumentFindBar: View {
     ) -> some View {
         Toggle(isOn: isOn) {
             label()
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: ReadPaperFontSize.footnote, weight: .semibold))
                 .frame(minWidth: 18)
         }
         .toggleStyle(.button)

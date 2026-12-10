@@ -168,12 +168,12 @@ struct IPadWritingPaneView: View {
                     systemImage: "square.and.pencil",
                     prominence: .pane
                 ) {
-                    Button(String(localized: "New Writing", bundle: bundle), action: createWriting)
-                        .readPaperPillButtonStyle(prominent: true)
                     Button(String(localized: "Recently Deleted", bundle: bundle)) {
                         isShowingRecentlyDeleted = true
                     }
                     .readPaperPillButtonStyle()
+                    Button(String(localized: "New Writing", bundle: bundle), action: createWriting)
+                        .readPaperPillButtonStyle(prominent: true)
                 }
             }
         }

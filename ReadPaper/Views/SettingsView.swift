@@ -1127,16 +1127,16 @@ private struct SettingsForm: View {
                     }
 
                     HStack(spacing: 10) {
-                        Button(String(localized: "Choose Folder", bundle: bundle)) {
-                            chooseDigestExportDirectory()
-                        }
-                        .readPaperPillButtonStyle(prominent: true)
-
                         Button(String(localized: "Clear", bundle: bundle)) {
                             clearDigestExportDirectory()
                         }
                         .readPaperPillButtonStyle()
                         .disabled(digestExportDirectoryPath.isEmpty)
+
+                        Button(String(localized: "Choose Folder", bundle: bundle)) {
+                            chooseDigestExportDirectory()
+                        }
+                        .readPaperPillButtonStyle(prominent: true)
                     }
 
                 }
@@ -1296,11 +1296,6 @@ private struct SettingsForm: View {
 
             llmDetailSection {
                 HStack(spacing: 10) {
-                    Button(String(localized: "Save", bundle: bundle)) {
-                        saveProvider()
-                    }
-                    .readPaperPillButtonStyle(prominent: true)
-
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedProvider == nil {
                             resetProviderForm()
@@ -1338,6 +1333,11 @@ private struct SettingsForm: View {
                             ? String(localized: "Test server-side web search and capture its complete trace.", bundle: bundle)
                             : String(localized: "Web search testing requires the Responses API or the Anthropic Messages API.", bundle: bundle)
                     )
+
+                    Button(String(localized: "Save", bundle: bundle)) {
+                        saveProvider()
+                    }
+                    .readPaperPillButtonStyle(prominent: true)
                 }
 
                 if let providerStatusMessage {
@@ -1565,11 +1565,6 @@ private struct SettingsForm: View {
 
             llmDetailSection {
                 HStack(spacing: 10) {
-                    Button(String(localized: "Save", bundle: bundle)) {
-                        saveModel()
-                    }
-                    .readPaperPillButtonStyle(prominent: true)
-
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedModel == nil {
                             resetModelForm()
@@ -1588,6 +1583,11 @@ private struct SettingsForm: View {
                     }
                     .readPaperPillButtonStyle()
                     .disabled(isTestingModel)
+
+                    Button(String(localized: "Save", bundle: bundle)) {
+                        saveModel()
+                    }
+                    .readPaperPillButtonStyle(prominent: true)
                 }
 
                 if let selectedModelLastTestedAt {
@@ -2007,6 +2007,16 @@ private struct SettingsForm: View {
             }
 
             HStack(spacing: 10) {
+                if isTranslationRouteReady {
+                    Button(String(localized: "Cancel", bundle: bundle)) {
+                        quickSetupAPIKey = ""
+                        quickSetupStatusMessage = nil
+                        showsQuickSetupForm = false
+                    }
+                    .readPaperPillButtonStyle()
+                    .disabled(isRunningQuickSetup)
+                }
+
                 Button(
                     isRunningQuickSetup
                         ? String(localized: "Testing connection...", bundle: bundle)
@@ -2020,16 +2030,6 @@ private struct SettingsForm: View {
                 if isRunningQuickSetup {
                     ProgressView()
                         .controlSize(.small)
-                }
-
-                if isTranslationRouteReady {
-                    Button(String(localized: "Cancel", bundle: bundle)) {
-                        quickSetupAPIKey = ""
-                        quickSetupStatusMessage = nil
-                        showsQuickSetupForm = false
-                    }
-                    .readPaperPillButtonStyle()
-                    .disabled(isRunningQuickSetup)
                 }
             }
 

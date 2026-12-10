@@ -956,6 +956,47 @@ final class HTMLTranslationPipelineTests: XCTestCase {
         let job = try XCTUnwrap(environment.modelContext.fetch(FetchDescriptor<TranslationJob>()).first)
         XCTAssertEqual(job.state, .completed)
         XCTAssertNotNil(job.lastError)
+
+        // The reader steps through skipped paragraphs by the marker left on the page.
+        let skippedID = try XCTUnwrap(outcome.skippedSegmentIDs.first)
+        XCTAssertEqual(outcome.skippedSegmentIDs.count, 1)
+        let document = try SwiftSoup.parse(translatedHTML)
+        let marked = try document.select(SkippedTranslationSegments.selector(for: skippedID))
+        XCTAssertEqual(try marked.first()?.text(), source)
+    }
+
+    @MainActor
+    func testSkippedSegmentsAreListedInDocumentOrder() async throws {
+        let environment = try makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: environment.rootURL) }
+        let paragraphs = [
+            "The first paragraph is long enough to be translated by the pipeline.",
+            "The second paragraph is also long enough to be translated by it.",
+            "The third paragraph is long enough as well, and it closes the page."
+        ]
+        let sourceHTML = "<html><body>" + paragraphs.map { "<p>\($0)</p>" }.joined() + "</body></html>"
+        try sourceHTML.write(to: environment.attachment.fileURL, atomically: true, encoding: .utf8)
+        // Every answer echoes the source, so every paragraph is skipped; several run at once.
+        let outcome = try await HTMLTranslationPipeline(client: EchoingTranslationLLMClient()).translateHTML(
+            attachment: environment.attachment,
+            paper: environment.paper,
+            preferences: TranslationPreferencesSnapshot(
+                targetLanguage: "zh-CN",
+                htmlTranslationConcurrency: 3,
+                babelDocQPS: 4,
+                babelDocVersion: "0.5.24"
+            ),
+            route: makeRoute(modelID: UUID(), providerID: UUID(), modelName: "echo-model"),
+            apiKey: "sk-test",
+            modelContext: environment.modelContext
+        )
+
+        XCTAssertEqual(outcome.failedSegments, 3)
+        let document = try SwiftSoup.parse(try String(contentsOf: environment.attachment.fileURL, encoding: .utf8))
+        let texts = try outcome.skippedSegmentIDs.map { id in
+            try document.select(SkippedTranslationSegments.selector(for: id)).first()?.text()
+        }
+        XCTAssertEqual(texts, paragraphs)
     }
 
     @MainActor
@@ -1139,5 +1180,20 @@ private actor MockTranslationLLMClient: TranslationLLMClientProtocol {
 
     func currentRequests() -> [Request] {
         requests
+    }
+}
+
+/// Answers every request with its own source text, so every segment is skipped. The first
+/// paragraph answers last, so skipped segments finish out of document order.
+private struct EchoingTranslationLLMClient: TranslationLLMClientProtocol {
+    func translate(
+        _ text: String,
+        targetLanguage _: String,
+        route _: LLMModelRouteSnapshot,
+        apiKey _: String,
+        context _: AcademicTranslationContext
+    ) async throws -> String {
+        try await Task.sleep(for: .milliseconds(text.contains("first paragraph") ? 80 : 5))
+        return text
     }
 }

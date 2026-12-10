@@ -64,6 +64,33 @@ struct ResearchAgentOpenQuestionRef: Codable, Equatable, Sendable {
     var quote: String?
 }
 
+/// A passage the reader set aside for the Agent (Option-click Ask Agent in the selection
+/// bar). Several can be collected, from different papers, before asking one question.
+struct ResearchAgentSelectionSeed: Codable, Equatable, Sendable, Identifiable {
+    var id: UUID
+    var paperID: UUID
+    var paperTitle: String
+    var quote: String
+    var localContext: String?
+    var citation: PaperCitation
+
+    init(
+        id: UUID = UUID(),
+        paperID: UUID,
+        paperTitle: String,
+        quote: String,
+        localContext: String? = nil,
+        citation: PaperCitation
+    ) {
+        self.id = id
+        self.paperID = paperID
+        self.paperTitle = paperTitle
+        self.quote = quote
+        self.localContext = localContext
+        self.citation = citation
+    }
+}
+
 struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
     var entryPoint: ResearchAgentEntryPoint
     var paperID: UUID?
@@ -81,6 +108,16 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
     var writingID: UUID?
     var writingTitle: String?
     var writingParagraph: String?
+    /// Passages collected from the reader before asking; each becomes a citable passage.
+    /// Optional so conversations saved before it existed still decode.
+    var collectedSelections: [ResearchAgentSelectionSeed]?
+    /// The part of an earlier answer the reader is following up on (right-click
+    /// "Follow Up on This"); context only, never a citable handle.
+    var followUpExcerpt: String?
+
+    var selections: [ResearchAgentSelectionSeed] {
+        collectedSelections ?? []
+    }
 
     init(
         entryPoint: ResearchAgentEntryPoint,
@@ -95,7 +132,9 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
         openQuestion: ResearchAgentOpenQuestionRef? = nil,
         writingID: UUID? = nil,
         writingTitle: String? = nil,
-        writingParagraph: String? = nil
+        writingParagraph: String? = nil,
+        collectedSelections: [ResearchAgentSelectionSeed]? = nil,
+        followUpExcerpt: String? = nil
     ) {
         self.entryPoint = entryPoint
         self.paperID = paperID
@@ -110,6 +149,8 @@ struct ResearchAgentSeedContext: Codable, Equatable, Sendable {
         self.writingID = writingID
         self.writingTitle = writingTitle
         self.writingParagraph = writingParagraph
+        self.collectedSelections = collectedSelections
+        self.followUpExcerpt = followUpExcerpt
     }
 }
 
@@ -255,6 +296,63 @@ struct ResearchAgentThreadSummary: Codable, Equatable, Sendable, Identifiable {
     var entryPoint: ResearchAgentEntryPoint
     var createdAt: Date
     var updatedAt: Date
+    /// The paper or writing the conversation started from, for grouping the list.
+    var paperID: UUID? = nil
+    var paperTitle: String? = nil
+    var writingID: UUID? = nil
+    var writingTitle: String? = nil
+}
+
+/// Conversations grouped by what they started from, like projects: one group per paper,
+/// one per writing, and one for questions about the whole library. Groups are ordered by
+/// their most recent conversation; conversations keep the list's order.
+struct ResearchAgentThreadGroup: Equatable, Identifiable {
+    enum Kind: Hashable {
+        case library
+        case paper(UUID)
+        case writing(UUID)
+    }
+
+    var kind: Kind
+    /// The stored title of the paper or writing; nil for the library group.
+    var title: String?
+    var threads: [ResearchAgentThreadSummary]
+
+    var id: Kind { kind }
+
+    static func groups(from summaries: [ResearchAgentThreadSummary]) -> [ResearchAgentThreadGroup] {
+        var order: [Kind] = []
+        var byKind: [Kind: ResearchAgentThreadGroup] = [:]
+        for summary in summaries {
+            let kind: Kind
+            let title: String?
+            if let paperID = summary.paperID {
+                kind = .paper(paperID)
+                title = summary.paperTitle
+            } else if let writingID = summary.writingID {
+                kind = .writing(writingID)
+                title = summary.writingTitle
+            } else {
+                kind = .library
+                title = nil
+            }
+            if byKind[kind] == nil {
+                order.append(kind)
+                byKind[kind] = ResearchAgentThreadGroup(kind: kind, title: nil, threads: [])
+            }
+            byKind[kind]?.threads.append(summary)
+            // The first non-empty title wins: the list is newest first.
+            if byKind[kind]?.title == nil, let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                byKind[kind]?.title = title
+            }
+        }
+        let groups = order.compactMap { byKind[$0] }
+        return groups.sorted { lhs, rhs in
+            let left = lhs.threads.map(\.updatedAt).max() ?? .distantPast
+            let right = rhs.threads.map(\.updatedAt).max() ?? .distantPast
+            return left > right
+        }
+    }
 }
 
 struct ResearchAgentThread: Codable, Equatable, Sendable, Identifiable {
@@ -303,7 +401,11 @@ struct ResearchAgentThread: Codable, Equatable, Sendable, Identifiable {
             turnCount: turns.count,
             entryPoint: seedContext?.entryPoint ?? .agentPane,
             createdAt: createdAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            paperID: seedContext?.paperID,
+            paperTitle: seedContext?.paperTitle,
+            writingID: seedContext?.writingID,
+            writingTitle: seedContext?.writingTitle
         )
     }
 

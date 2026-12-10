@@ -309,7 +309,7 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.body, weight: .medium))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
 
@@ -672,16 +672,16 @@ struct HomeView: View {
                 bundle: bundle
             )
         ) {
-            Button(String(localized: "Choose PDF…", bundle: bundle)) {
-                chooseLocalPDF()
-            }
-            .readPaperPillButtonStyle(prominent: true)
-            .controlSize(.large)
-
             Button(String(localized: "New Writing", bundle: bundle)) {
                 onCreateWriting()
             }
             .readPaperPillButtonStyle()
+            .controlSize(.large)
+
+            Button(String(localized: "Choose PDF…", bundle: bundle)) {
+                chooseLocalPDF()
+            }
+            .readPaperPillButtonStyle(prominent: true)
             .controlSize(.large)
         }
         .padding(.vertical, 24)
@@ -764,7 +764,7 @@ struct HomeView: View {
 
     private func sectionHeader(_ title: Text) -> some View {
         title
-            .font(.system(size: 13, weight: .medium, design: isPaperAppearance ? .serif : .default))
+            .font(.system(size: ReadPaperFontSize.body, weight: .medium, design: isPaperAppearance ? .serif : .default))
             .foregroundStyle(.secondary)
     }
 
@@ -1331,9 +1331,9 @@ private struct HomeHeaderInlineAction: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.caption, weight: .medium))
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.footnote, weight: .medium))
             }
             .foregroundStyle(isHovered ? .primary : .secondary)
             .padding(.horizontal, 7)
@@ -1367,7 +1367,7 @@ private struct HomeOmnibarInlineAction: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.footnote, weight: .medium))
                 .foregroundStyle(isHovered ? .primary : .secondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -1485,7 +1485,7 @@ private struct HomeOmnibarTextField: NSViewRepresentable {
         textField.placeholderString = placeholder
         textField.setAccessibilityLabel(placeholder)
         textField.stringValue = text
-        textField.font = .systemFont(ofSize: 13.5)
+        textField.font = .systemFont(ofSize: ReadPaperFontSize.body)
         textField.isBordered = false
         textField.drawsBackground = false
         textField.focusRingType = .none
@@ -1871,7 +1871,7 @@ private struct HomeReadingHand: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selected?.id)
+        .readPaperAnimation(.spring(response: 0.35, dampingFraction: 0.82), value: selected?.id)
         .task(id: items.map { "\($0.id.uuidString):\($0.pageIndex)" }) {
             await loadPages()
         }
@@ -1983,7 +1983,7 @@ private struct HomeReadingHand: View {
                 activate(item)
             }
         })
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
+        .readPaperAnimation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
     }
 
     private func card(_ item: HomeContinueReadingItem, isSelected: Bool) -> some View {
@@ -1995,7 +1995,7 @@ private struct HomeReadingHand: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             Text(item.paper.title)
-                .font(.system(size: 9, weight: .semibold, design: isPaperAppearance ? .serif : .default))
+                .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold, design: isPaperAppearance ? .serif : .default))
                 .foregroundStyle(Color.black.opacity(0.85))
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2084,7 +2084,7 @@ private struct HomeReadingHand: View {
 
                 if let snippet = resumeStore.text(for: item.id) {
                     Text(snippet)
-                        .font(.system(size: 13.5, design: .serif))
+                        .font(.system(size: ReadPaperFontSize.body, design: .serif))
                         .foregroundStyle(.secondary)
                         .lineSpacing(3)
                         .lineLimit(3)

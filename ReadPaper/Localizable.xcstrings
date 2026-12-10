@@ -267,6 +267,16 @@
         }
       }
     },
+    "%lld passages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 段原文"
+          }
+        }
+      }
+    },
     "%lld region changes could not be matched to the saved page and were not saved." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1158,6 +1168,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "询问 Agent（⌘K）"
+          }
+        }
+      }
+    },
+    "Ask Agent (Option-click to set the passage aside for your next question)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问 Agent（按住 Option 点按则先收集这段，留给下一个问题）"
           }
         }
       }
@@ -4384,6 +4405,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随系统"
+          }
+        }
+      }
+    },
+    "Follow Up on This" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追问这段"
+          }
+        }
+      }
+    },
+    "Following up on “%@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追问“%@”"
           }
         }
       }
@@ -7791,6 +7832,16 @@
         }
       }
     },
+    "Passages set aside for the next question. Option-click Ask Agent in the selection bar to add more." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留给下一个问题的原文。在划词浮层里按住 Option 点按“询问 Agent”可以继续添加。"
+          }
+        }
+      }
+    },
     "Paste an API key to use it for HTML and PDF translation." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9467,6 +9518,17 @@
         }
       }
     },
+    "Scroll to the next paragraph this translation skipped." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滚动到这次翻译跳过的下一段。"
+          }
+        }
+      }
+    },
     "Search In" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9806,6 +9868,16 @@
         }
       }
     },
+    "Set Aside for Agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收集给 Agent"
+          }
+        }
+      }
+    },
     "Set the target version to \"latest\" to resolve the newest BabelDOC release from the selected source when installing. You can still enter a specific version to pin it." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10021,6 +10093,17 @@
         }
       }
     },
+    "Show Skipped (%lld/%lld)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看跳过的段落（%1$lld/%2$lld）"
+          }
+        }
+      }
+    },
     "Show what your learning record says about this" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10039,6 +10122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示窗口"
+          }
+        }
+      }
+    },
+    "Shows or hides the collected passages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏收集的原文"
           }
         }
       }
@@ -12848,6 +12941,16 @@
         }
       }
     },
+    "Untitled Paper" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未命名论文"
+          }
+        }
+      }
+    },
     "Untitled PDF" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13256,6 +13359,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要对照阅读译文时，可以先在设置里连接一个模型。"
+          }
+        }
+      }
+    },
+    "Whole Library" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整个论文库"
           }
         }
       }

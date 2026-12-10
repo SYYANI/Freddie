@@ -58,7 +58,7 @@ struct AddPaperSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Add a paper", bundle: bundle)
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.title, weight: .medium))
                     .tracking(-0.3)
 
                 Text("Add an arXiv ID, arXiv URL, web page URL, or a local PDF.", bundle: bundle)
@@ -69,7 +69,7 @@ struct AddPaperSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "link")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: ReadPaperFontSize.body, weight: .medium))
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
 

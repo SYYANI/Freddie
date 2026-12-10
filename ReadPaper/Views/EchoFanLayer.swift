@@ -77,7 +77,7 @@ struct EchoHandView: View {
                     EmptyView()
                 }
                 .id(selected.id)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+                .readPaperTransition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
                 actions(selected)
             }
             if let errorMessage {
@@ -91,7 +91,7 @@ struct EchoHandView: View {
         }
         .padding(14)
         .frame(width: Self.width)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: selected?.id)
+        .readPaperAnimation(.spring(response: 0.32, dampingFraction: 0.86), value: selected?.id)
         .task(id: fan.blockID) {
             loadPapers()
             if let selected {
@@ -126,19 +126,19 @@ struct EchoHandView: View {
 
     private func actions(_ echo: LearningEcho) -> some View {
         HStack(spacing: 8) {
-            Button(String(localized: "Open in Paper", bundle: bundle)) {
-                model.closeFan()
-                onOpenCitation(echo.event.citation, echo.event.quote)
-            }
-            .readPaperPillButtonStyle(prominent: true)
-            .keyboardShortcut(.defaultAction)
-
             if echo.event.quote != nil {
                 Button(String(localized: "Quote in Writing", bundle: bundle)) {
                     quote(echo)
                 }
                 .readPaperPillButtonStyle()
             }
+
+            Button(String(localized: "Open in Paper", bundle: bundle)) {
+                model.closeFan()
+                onOpenCitation(echo.event.citation, echo.event.quote)
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .keyboardShortcut(.defaultAction)
 
             Spacer(minLength: 0)
 
@@ -206,7 +206,7 @@ struct EchoHandView: View {
         .frame(maxWidth: .infinity)
         .frame(height: 118)
         .padding(.top, 6)
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
+        .readPaperAnimation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
     }
 
     /// Wide enough that every card shows most of its text, narrow enough that five fit.
@@ -222,7 +222,7 @@ struct EchoHandView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
             Text(echo.event.text ?? echo.event.quote ?? "")
-                .font(.system(size: 10))
+                .font(.system(size: ReadPaperFontSize.caption))
                 .foregroundStyle(isSeen ? .tertiary : .secondary)
                 .lineLimit(5)
             Spacer(minLength: 0)

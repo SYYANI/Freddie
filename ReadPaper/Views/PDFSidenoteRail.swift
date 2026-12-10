@@ -178,7 +178,7 @@ private struct PDFSidenoteCard: View {
             if isHovered || isEditing {
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold))
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }
@@ -230,14 +230,14 @@ private struct PDFSidenoteCard: View {
             .overlay(alignment: .topLeading) {
                 if note.body.isEmpty {
                     Text("Write a note…", bundle: bundle)
-                        .font(.system(size: 12))
+                        .font(.system(size: ReadPaperFontSize.footnote))
                         .foregroundStyle(.tertiary)
                         .allowsHitTesting(false)
                 }
             }
         } else if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text("Write a note…", bundle: bundle)
-                .font(.system(size: 12))
+                .font(.system(size: ReadPaperFontSize.footnote))
                 .foregroundStyle(.tertiary)
         } else {
             ReadPaperMarkdownView(markdown: note.body, isCompact: true)

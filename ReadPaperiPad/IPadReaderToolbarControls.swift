@@ -48,9 +48,9 @@ struct IPadReaderModeControl<Format: Hashable, Display: Hashable>: View {
         } label: {
             HStack(spacing: 5) {
                 Text(formatTitle)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.caption, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary)
@@ -205,7 +205,7 @@ struct IPadPDFAnnotationPalette: View {
 
     private func toolIcon(_ systemImage: String) -> some View {
         Image(systemName: systemImage)
-            .font(.system(size: 17, weight: .regular))
+            .font(.system(size: ReadPaperFontSize.large, weight: .regular))
             .frame(width: Self.toolSize.width, height: Self.toolSize.height)
             .contentShape(Capsule())
     }

@@ -20,7 +20,9 @@ enum ResearchAgentStoreError: LocalizedError, Equatable {
 /// writes model prose into `LearningEventLog`.
 final class ResearchAgentStore: @unchecked Sendable {
     private struct IndexPayload: Codable {
-        static let currentVersion = 1
+        /// 2: summaries carry the paper or writing a conversation started from. An index
+        /// of another version is rebuilt from the thread files.
+        static let currentVersion = 2
         var version: Int = Self.currentVersion
         var threads: [ResearchAgentThreadSummary]
     }

@@ -230,6 +230,7 @@ struct ContentView: View {
             onOpenWriting: openWritingFromHome,
             onCreateWriting: { createWriting() },
             onLaunchAgent: launchAgent,
+            onCollectForAgent: collectForAgent,
             onAskAgentWithEchoes: { echoes in
                 askAgentFromEchoes(echoes, activePaper: paper)
             },
@@ -785,6 +786,18 @@ struct ContentView: View {
             inspectorCollapsedBinding.wrappedValue = false
         }
         ResearchAgentCenter.shared.requestInputFocus()
+    }
+
+    /// Sets a passage aside for the Agent. The reader keeps reading and selecting, so the
+    /// Agent tab shows the collection without taking the keyboard, and an open Agent window
+    /// is left where it is.
+    private func collectForAgent(_ selection: ResearchAgentSelectionSeed) {
+        ResearchAgentCenter.shared.collect(selection)
+        guard !AgentWindowState.shared.isOpen else { return }
+        inspectorModeRawValue = InspectorMode.agent.rawValue
+        if isInspectorCollapsed {
+            inspectorCollapsedBinding.wrappedValue = false
+        }
     }
 
     private func launchAgent(_ prompt: String, seed: ResearchAgentSeedContext) {

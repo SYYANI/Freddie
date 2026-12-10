@@ -808,6 +808,191 @@ final class ResearchAgentTests: XCTestCase {
         XCTAssertTrue(registry.items.isEmpty)
     }
 
+    // MARK: - Collected Passages, Follow-Ups and Grouping
+
+    func testCollectedPassagesBecomeCitableHandlesAndFollowUpIsContextOnly() {
+        let paperA = UUID()
+        let paperB = UUID()
+        let toolkit = DefaultResearchAgentToolkit(papers: [], attachments: [], notes: [])
+        var registry = ResearchAgentCitationRegistry()
+        let observation = toolkit.bootstrapSeedObservations(
+            seed: ResearchAgentSeedContext(
+                entryPoint: .readerSelection,
+                collectedSelections: [
+                    ResearchAgentSelectionSeed(
+                        paperID: paperA,
+                        paperTitle: "Paper A",
+                        quote: "Heavy hitters dominate attention mass.",
+                        localContext: "Section 3 explains why.",
+                        citation: PaperCitation(paperID: paperA, pageIndex: 2)
+                    ),
+                    ResearchAgentSelectionSeed(
+                        paperID: paperB,
+                        paperTitle: "Paper B",
+                        quote: "Quantized caches lose recall on long inputs.",
+                        citation: PaperCitation(paperID: paperB, pageIndex: 0)
+                    )
+                ],
+                followUpExcerpt: "the second trade-off you listed"
+            ),
+            registry: &registry
+        )
+
+        XCTAssertEqual(registry.items.map(\.handle), ["s1", "s2"])
+        XCTAssertEqual(registry.items.map(\.citation.paperID), [paperA, paperB])
+        XCTAssertTrue(observation.contains("Passages the reader collected for this question (2):"))
+        XCTAssertTrue(observation.contains("Reader selection [s1] (Paper A): \"Heavy hitters dominate attention mass.\""))
+        XCTAssertTrue(observation.contains("Nearby context: Section 3 explains why."))
+        XCTAssertTrue(observation.contains("Reader selection [s2] (Paper B)"))
+        // The follow-up names part of an earlier answer: context, never a source.
+        XCTAssertTrue(observation.contains("following up on this part of your previous answer"))
+        XCTAssertTrue(observation.contains("the second trade-off you listed"))
+        XCTAssertEqual(registry.items.count, 2)
+    }
+
+    func testCollectingKeepsOnePerPassageAndGoesWithTheNextQuestion() throws {
+        let (container, _) = try makeLocalAgentModelStore()
+        let store = ResearchAgentStore(rootDirectoryURL: temporaryDirectoryURL.appendingPathComponent("Agent"))
+        let center = ResearchAgentCenter(
+            store: store,
+            routeResolver: LLMRouteResolver(userDefaults: userDefaults),
+            userDefaults: userDefaults,
+            makeToolkit: { _, _, _ in StubAgentToolkit() }
+        )
+        let paperID = UUID()
+        func passage(_ quote: String) -> ResearchAgentSelectionSeed {
+            ResearchAgentSelectionSeed(
+                paperID: paperID,
+                paperTitle: "Paper",
+                quote: quote,
+                citation: PaperCitation(paperID: paperID, pageIndex: 1)
+            )
+        }
+
+        center.collect(passage("First passage."))
+        center.collect(passage("  First passage.  "))
+        center.collect(passage("Second passage."))
+        center.collect(passage("   "))
+        XCTAssertEqual(center.pendingSeed?.selections.map(\.quote), ["First passage.", "Second passage."])
+
+        // Starting or switching conversations keeps what the reader gathered.
+        let first = try XCTUnwrap(center.startNewThread())
+        XCTAssertEqual(center.pendingSeed?.selections.count, 2)
+        _ = center.startNewThread()
+        center.selectThread(first.id)
+        XCTAssertEqual(center.pendingSeed?.selections.count, 2)
+
+        // A launch from another surface takes the collection along.
+        center.launch(
+            prompt: "",
+            seed: ResearchAgentSeedContext(entryPoint: .readerEchoes, paperID: paperID, paperTitle: "Paper"),
+            modelContext: container.mainContext
+        )
+        XCTAssertEqual(center.pendingSeed?.entryPoint, .readerEchoes)
+        XCTAssertEqual(center.pendingSeed?.selections.count, 2)
+
+        // Removing the launch context leaves the collection and the follow-up.
+        center.followUp(onExcerpt: "  the last point  ")
+        XCTAssertEqual(center.pendingSeed?.followUpExcerpt, "the last point")
+        center.clearLaunchContext()
+        XCTAssertNil(center.pendingSeed?.paperID)
+        XCTAssertEqual(center.pendingSeed?.selections.count, 2)
+        XCTAssertEqual(center.pendingSeed?.followUpExcerpt, "the last point")
+
+        center.clearFollowUp()
+        let ids = try XCTUnwrap(center.pendingSeed?.selections.map(\.id))
+        ids.forEach(center.removeCollectedSelection)
+        XCTAssertNil(center.pendingSeed, "an empty seed is dropped")
+    }
+
+    func testCollectionStopsAtThePromptLimit() {
+        let center = ResearchAgentCenter(
+            store: ResearchAgentStore(rootDirectoryURL: temporaryDirectoryURL.appendingPathComponent("Agent")),
+            userDefaults: userDefaults,
+            makeToolkit: { _, _, _ in StubAgentToolkit() }
+        )
+        let paperID = UUID()
+        for index in 0..<(DefaultResearchAgentToolkit.maxCollectedSelections + 3) {
+            center.collect(ResearchAgentSelectionSeed(
+                paperID: paperID,
+                paperTitle: "Paper",
+                quote: "Passage \(index)",
+                citation: PaperCitation(paperID: paperID)
+            ))
+        }
+        XCTAssertEqual(center.pendingSeed?.selections.count, DefaultResearchAgentToolkit.maxCollectedSelections)
+    }
+
+    func testConversationsGroupByWhatTheyStartedFrom() {
+        let paper = UUID()
+        let writing = UUID()
+        func summary(_ seconds: TimeInterval, paperID: UUID? = nil, paperTitle: String? = nil, writingID: UUID? = nil) -> ResearchAgentThreadSummary {
+            ResearchAgentThreadSummary(
+                id: UUID(),
+                title: "T\(Int(seconds))",
+                isTitleEditedByUser: false,
+                preview: "",
+                turnCount: 1,
+                entryPoint: .agentPane,
+                createdAt: Date(timeIntervalSince1970: seconds),
+                updatedAt: Date(timeIntervalSince1970: seconds),
+                paperID: paperID,
+                paperTitle: paperTitle,
+                writingID: writingID,
+                writingTitle: writingID == nil ? nil : "Draft"
+            )
+        }
+        // Newest first, as the store lists them.
+        let summaries = [
+            summary(50, paperID: paper, paperTitle: "Renamed Later"),
+            summary(40),
+            summary(30, writingID: writing),
+            summary(20, paperID: paper, paperTitle: "Original Title"),
+            summary(10)
+        ]
+        let groups = ResearchAgentThreadGroup.groups(from: summaries)
+
+        XCTAssertEqual(groups.map(\.kind), [.paper(paper), .library, .writing(writing)])
+        XCTAssertEqual(groups[0].title, "Renamed Later")
+        XCTAssertEqual(groups[0].threads.map(\.title), ["T50", "T20"])
+        XCTAssertEqual(groups[1].threads.map(\.title), ["T40", "T10"])
+        XCTAssertNil(groups[1].title)
+        XCTAssertEqual(groups[2].title, "Draft")
+    }
+
+    func testOlderIndexIsRebuiltWithTheStartingPaper() throws {
+        let store = ResearchAgentStore(rootDirectoryURL: temporaryDirectoryURL.appendingPathComponent("Agent"))
+        let paperID = UUID()
+        let thread = try store.createThread(
+            title: "About a paper",
+            seedContext: ResearchAgentSeedContext(entryPoint: .readerSelection, paperID: paperID, paperTitle: "Paper")
+        )
+        // An index written by a build whose summaries had no paper.
+        let indexURL = store.rootDirectoryURL.appendingPathComponent("index.json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var legacy = thread.summary
+        legacy.paperID = nil
+        legacy.paperTitle = nil
+        struct LegacyIndex: Encodable {
+            var version = 1
+            var threads: [ResearchAgentThreadSummary]
+        }
+        try encoder.encode(LegacyIndex(threads: [legacy])).write(to: indexURL)
+
+        let listed = store.listThreads()
+        XCTAssertEqual(listed.map(\.paperID), [paperID])
+        XCTAssertEqual(listed.map(\.paperTitle), ["Paper"])
+    }
+
+    func testSeedsSavedBeforeCollectingStillDecode() throws {
+        let json = #"{"entryPoint":"readerSelection","echoes":[],"selectionQuote":"Old quote"}"#
+        let seed = try JSONDecoder().decode(ResearchAgentSeedContext.self, from: Data(json.utf8))
+        XCTAssertEqual(seed.selectionQuote, "Old quote")
+        XCTAssertTrue(seed.selections.isEmpty)
+        XCTAssertNil(seed.followUpExcerpt)
+    }
+
     // MARK: - Planning and External Search
 
     func testPlanningThatStopsEarlyIsReportedAsAWarning() async throws {

@@ -113,7 +113,7 @@ final class ResearchAgentCenter {
             cancelRun()
         }
         clearError()
-        pendingSeed = nil
+        pendingSeed = carriedOverCollection()
         if let loaded = try? store.loadThread(id: id) {
             currentThread = loaded
             userDefaults.set(id.uuidString, forKey: ResearchAgentPreferences.selectedThreadIDKey)
@@ -126,7 +126,7 @@ final class ResearchAgentCenter {
             cancelRun()
         }
         clearError()
-        pendingSeed = seed
+        pendingSeed = seed ?? carriedOverCollection()
         draftInput = initialDraft
         do {
             let thread = try store.createThread(seedContext: seed)
@@ -184,6 +184,85 @@ final class ResearchAgentCenter {
         pendingSeed = nil
     }
 
+    /// Sets a passage aside for the next question instead of asking right away. Collected
+    /// passages go with the next message in the current conversation, each as a citable
+    /// passage; collecting the same passage twice keeps one.
+    func collect(_ selection: ResearchAgentSelectionSeed) {
+        loadIfNeeded()
+        let quote = selection.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !quote.isEmpty else { return }
+        var seed = pendingSeed ?? ResearchAgentSeedContext(entryPoint: .readerSelection)
+        var collected = seed.selections
+        let isDuplicate = collected.contains {
+            $0.paperID == selection.paperID
+                && $0.quote.trimmingCharacters(in: .whitespacesAndNewlines) == quote
+        }
+        guard !isDuplicate, collected.count < DefaultResearchAgentToolkit.maxCollectedSelections else { return }
+        collected.append(selection)
+        seed.collectedSelections = collected
+        pendingSeed = seed
+    }
+
+    func removeCollectedSelection(_ id: UUID) {
+        guard var seed = pendingSeed else { return }
+        let remaining = seed.selections.filter { $0.id != id }
+        seed.collectedSelections = remaining.isEmpty ? nil : remaining
+        pendingSeed = Self.isEmptySeed(seed) ? nil : seed
+    }
+
+    /// Anchors the next message to part of an earlier answer.
+    func followUp(onExcerpt excerpt: String) {
+        let trimmed = excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var seed = pendingSeed ?? ResearchAgentSeedContext(entryPoint: .agentPane)
+        seed.followUpExcerpt = String(trimmed.prefix(Self.followUpExcerptLimit))
+        pendingSeed = seed
+        requestInputFocus()
+    }
+
+    func clearFollowUp() {
+        guard var seed = pendingSeed else { return }
+        seed.followUpExcerpt = nil
+        pendingSeed = Self.isEmptySeed(seed) ? nil : seed
+    }
+
+    /// Drops the context of the entry the conversation was launched from, keeping the
+    /// passages the reader collected and the follow-up.
+    func clearLaunchContext() {
+        guard let seed = pendingSeed else { return }
+        let kept = ResearchAgentSeedContext(
+            entryPoint: seed.entryPoint,
+            collectedSelections: seed.collectedSelections,
+            followUpExcerpt: seed.followUpExcerpt
+        )
+        pendingSeed = Self.isEmptySeed(kept) ? nil : kept
+    }
+
+    static let followUpExcerptLimit = 600
+
+    /// Collected passages are the reader's own gathering, so they survive switching or
+    /// starting a conversation; the rest of a pending seed belongs to where it was launched.
+    private func carriedOverCollection() -> ResearchAgentSeedContext? {
+        guard let pendingSeed, !pendingSeed.selections.isEmpty else { return nil }
+        return ResearchAgentSeedContext(
+            entryPoint: .readerSelection,
+            collectedSelections: pendingSeed.selections
+        )
+    }
+
+    /// A seed with nothing left to hand over: no paper, selection, echoes, question,
+    /// writing, collected passages or follow-up.
+    static func isEmptySeed(_ seed: ResearchAgentSeedContext) -> Bool {
+        seed.paperID == nil
+            && (seed.selectionQuote?.isEmpty ?? true)
+            && (seed.readingFocusText?.isEmpty ?? true)
+            && seed.echoes.isEmpty
+            && seed.openQuestion == nil
+            && seed.writingID == nil
+            && seed.selections.isEmpty
+            && (seed.followUpExcerpt?.isEmpty ?? true)
+    }
+
     func cancelRun() {
         activeTask?.cancel()
         activeTask = nil
@@ -199,12 +278,20 @@ final class ResearchAgentCenter {
     /// and immediately runs `prompt` if non-empty.
     func launch(
         prompt: String,
-        seed: ResearchAgentSeedContext,
+        seed launchedSeed: ResearchAgentSeedContext,
         startsNewThread: Bool = true,
         settings: AppSettings? = nil,
         modelContext: ModelContext
     ) {
         loadIfNeeded()
+        // Passages the reader collected go with the next question, wherever it is asked.
+        var seed = launchedSeed
+        if let collected = pendingSeed?.selections, !collected.isEmpty {
+            let launched = seed.selections
+            seed.collectedSelections = launched + collected.filter { candidate in
+                !launched.contains { $0.paperID == candidate.paperID && $0.quote == candidate.quote }
+            }
+        }
         // A launch from another surface replaces the running turn instead of being dropped.
         if isRunning {
             cancelRun()

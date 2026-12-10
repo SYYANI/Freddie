@@ -107,14 +107,41 @@ enum ReadPaperMarkdownStyle {
 struct ReadPaperMarkdownView: View {
     let markdown: String
     var isCompact = false
+    /// Extra items in the menu for selected text, reported to `listener`.
+    var textContextMenu: TextContextMenu? = nil
+    var listener: MarkdownListener? = nil
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
 
     var body: some View {
+        let config = isCompact
+            ? ReadPaperMarkdownStyle.compactConfig(for: displayAppearance)
+            : ReadPaperMarkdownStyle.config(for: displayAppearance)
         MarkdownView(
             text: markdown,
-            config: isCompact
-                ? ReadPaperMarkdownStyle.compactConfig(for: displayAppearance)
-                : ReadPaperMarkdownStyle.config(for: displayAppearance)
+            config: textContextMenu.map { config.withTextContextMenu(value: $0) } ?? config,
+            listener: listener
         )
     }
+}
+
+/// Reports the selected-text menu items of a `ReadPaperMarkdownView` to one handler.
+final class ReadPaperMarkdownMenuListener: MarkdownListener, @unchecked Sendable {
+    private let onItem: @MainActor @Sendable (_ id: String, _ selectedText: String) -> Void
+
+    init(onItem: @escaping @MainActor @Sendable (_ id: String, _ selectedText: String) -> Void) {
+        self.onItem = onItem
+    }
+
+    func onContextMenuTap(id: String, selectedContent: String) async {
+        let onItem = onItem
+        await MainActor.run {
+            onItem(id, selectedContent)
+        }
+    }
+
+    func onRender(markdown: RenderableDocument) async {}
+    func onTableCopyTap(content: String) async {}
+    func onTableDownloadTap(content: String) async {}
+    func onContextMenuAppear(id: String, selectedContent: String) async {}
+    func onImageTap(image: MarkdownImage) async {}
 }

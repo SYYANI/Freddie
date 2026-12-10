@@ -259,7 +259,7 @@ struct PDFDropOverlay: View {
 
         return VStack(spacing: 14) {
             Image(systemName: isImporting ? "doc.badge.ellipsis" : "arrow.down.doc.fill")
-                .font(.system(size: 26, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.hero, weight: .medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(ReadPaperTheme.accentColor)
                 .contentTransition(.symbolEffect(.replace))

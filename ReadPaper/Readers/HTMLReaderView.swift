@@ -1089,7 +1089,11 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
                         : target.nextElementSibling;
                     if (translated?.classList.contains('rp-translation-block')) target = translated;
                 }
-                target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                target.scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'center',
+                    inline: 'nearest'
+                });
                 target.classList.add('rp-note-anchor-target');
                 window.setTimeout(() => target.classList.remove('rp-note-anchor-target'), 1400);
                 return true;

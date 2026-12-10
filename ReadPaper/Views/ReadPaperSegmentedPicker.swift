@@ -105,7 +105,7 @@ struct ReadPaperSegmentedPicker<Value: Hashable>: View {
         #if os(iOS)
         if placement == .toolbar {
             Text(title)
-                .font(.system(size: 15))
+                .font(.system(size: ReadPaperFontSize.emphasis))
                 .padding(.horizontal, 16)
                 .frame(height: Self.toolbarSegmentHeight)
         } else {
@@ -118,7 +118,7 @@ struct ReadPaperSegmentedPicker<Value: Hashable>: View {
 
     private func standardTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13))
+            .font(.system(size: ReadPaperFontSize.body))
             .padding(.horizontal, 14)
             .padding(.vertical, placement == .toolbar ? 6 : 5)
     }

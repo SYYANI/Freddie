@@ -362,7 +362,7 @@ struct LibrarySidebarView: View {
             Image(systemName: filter.isActive
                 ? "line.3.horizontal.decrease.circle.fill"
                 : "line.3.horizontal.decrease.circle")
-                .font(.system(size: 15))
+                .font(.system(size: ReadPaperFontSize.emphasis))
                 .foregroundStyle(filter.isActive ? Color.accentColor : Color.secondary)
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())

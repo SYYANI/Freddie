@@ -131,6 +131,8 @@ struct ReaderPaneView: View {
     var onOpenWriting: (UUID) -> Void = { _ in }
     var onCreateWriting: () -> Void = {}
     var onLaunchAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
+    /// Option-click Ask Agent: set the selected passage aside for the next question.
+    var onCollectForAgent: ((ResearchAgentSelectionSeed) -> Void)? = nil
     var onAskAgentWithEchoes: (([LearningEcho]) -> Void)? = nil
     var writingLibrary: WritingLibrary = .shared
     /// Whether the library has no papers yet, for the empty reader's call to action.
@@ -164,6 +166,9 @@ struct ReaderPaneView: View {
     /// Same, for a translation cut off by the model's output token limit; the status row
     /// links to that model's Max tokens.
     @State private var outputLimitErrorMessage: String?
+    /// Paragraphs the last HTML translation skipped, for stepping through them from the
+    /// status row; tied to the message it explains.
+    @State private var skippedTranslationSegments: SkippedTranslationSegments?
     @State private var outputLimitModelProfileID: UUID?
     @State private var needsTranslationSetup = false
     @State private var lastPDFReaderMode: ReaderMode = .pdf
@@ -481,11 +486,11 @@ struct ReaderPaneView: View {
                 VStack(spacing: 10) {
                     if paper != nil, needsTranslationSetup, !didHandleTranslationSetupNotice {
                         translationSetupNotice
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .readPaperSlideTransition(edge: .bottom)
                     }
                     if let openQuestionNotice, selectionAssistantSelection == nil {
                         openQuestionNoticeView(openQuestionNotice)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .readPaperSlideTransition(edge: .bottom)
                     }
                     if let homeImportNotice {
                         HomeImportNoticeView(
@@ -493,18 +498,18 @@ struct ReaderPaneView: View {
                             onOpenPaper: onSelectPaper,
                             onDismiss: { homeImport.dismissNotice() }
                         )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .readPaperSlideTransition(edge: .bottom)
                     }
                     if let copyToastMessage {
                         copyToast(message: copyToastMessage)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .readPaperSlideTransition(edge: .bottom)
                     }
                     translationActivityCapsule
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)
                 .zIndex(20)
-                .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
+                .readPaperAnimation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
             }
             .animation(.easeOut(duration: 0.18), value: copyToastMessage != nil)
             .animation(.easeOut(duration: 0.2), value: homeImportNotice)
@@ -881,7 +886,7 @@ struct ReaderPaneView: View {
                             .frame(width: width)
                             .readPaperFloatingSurface(in: RoundedRectangle(cornerRadius: ReadPaperRadius.panel, style: .continuous))
                             .padding(8)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
+                            .readPaperSlideTransition(edge: .leading)
                         }
                     }
             }
@@ -2317,9 +2322,12 @@ struct ReaderPaneView: View {
                     deleteConversation: deleteSelectionAssistantConversation,
                     onAskAgent: onLaunchAgent == nil ? nil : { @MainActor selection, question in
                         askAgentAboutSelection(selection, question: question)
+                    },
+                    onCollectForAgent: onCollectForAgent == nil ? nil : { @MainActor selection in
+                        collectSelectionForAgent(selection)
                     }
                 )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .readPaperSlideTransition(edge: .bottom)
                 .zIndex(10)
             }
         }
@@ -2393,6 +2401,22 @@ struct ReaderPaneView: View {
                 }
                 .buttonStyle(.link)
                 .font(.caption)
+            }
+
+            if let skipped = skippedTranslationSegments,
+               skipped.paperID == paper?.id,
+               skipped.message == statusMessage {
+                Button(AppLocalization.format(
+                    "Show Skipped (%lld/%lld)",
+                    bundle: bundle,
+                    skipped.nextIndex + 1,
+                    skipped.segmentIDs.count
+                )) {
+                    showNextSkippedTranslationSegment()
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+                .help(String(localized: "Scroll to the next paragraph this translation skipped.", bundle: bundle))
             }
 
             if outputLimitErrorMessage != nil, outputLimitErrorMessage == statusMessage {
@@ -2469,6 +2493,18 @@ struct ReaderPaneView: View {
         }
     }
 
+    private func showNextSkippedTranslationSegment() {
+        guard let paper, var skipped = skippedTranslationSegments, !skipped.segmentIDs.isEmpty else { return }
+        let index = skipped.nextIndex % skipped.segmentIDs.count
+        noteNavigationRequest = NoteNavigationRequest(
+            paperID: paper.id,
+            attachmentID: htmlAttachment?.id,
+            htmlSelector: SkippedTranslationSegments.selector(for: skipped.segmentIDs[index])
+        )
+        skipped.nextIndex = (index + 1) % skipped.segmentIDs.count
+        skippedTranslationSegments = skipped
+    }
+
     private func copyStatusMessage() {
         guard let statusMessage else { return }
         NSPasteboard.general.clearContents()
@@ -2493,7 +2529,7 @@ struct ReaderPaneView: View {
                 summary: translationProgress?.summary,
                 onCancel: cancelTranslation
             )
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .readPaperSlideTransition(edge: .bottom)
         }
     }
 
@@ -2555,6 +2591,7 @@ struct ReaderPaneView: View {
         latexTranslationErrorLogURL = nil
         isWorking = true
         isCancelling = false
+        skippedTranslationSegments = nil
         statusMessage = String(localized: "Translating HTML...", bundle: bundle)
         let syncWork = LibrarySyncActivity.shared.beginWork(paperID: paper.id)
         translationTask = Task {
@@ -2600,6 +2637,13 @@ struct ReaderPaneView: View {
                 statusMessage = outcome.failedSegments > 0
                     ? HTMLTranslationPipeline.skippedSegmentsMessage(count: outcome.failedSegments, bundle: bundle)
                     : String(localized: "HTML translation completed.", bundle: bundle)
+                if let message = statusMessage, !outcome.skippedSegmentIDs.isEmpty {
+                    skippedTranslationSegments = SkippedTranslationSegments(
+                        paperID: paper.id,
+                        message: message,
+                        segmentIDs: outcome.skippedSegmentIDs
+                    )
+                }
                 runOutcome = .completed
             } catch is CancellationError {
                 runOutcome = .cancelled
@@ -3537,14 +3581,6 @@ struct ReaderPaneView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button {
-                continuePDFTranslation()
-            } label: {
-                Text(AppLocalization.format("Translate pages %@–%@", "\(lastPage + 1)", "\(nextEnd)"))
-            }
-            .readPaperPillButtonStyle(prominent: true)
-            .controlSize(.small)
-
             if nextEnd < total {
                 Button {
                     continuePDFTranslation(to: total)
@@ -3554,6 +3590,14 @@ struct ReaderPaneView: View {
                 .readPaperPillButtonStyle()
                 .controlSize(.small)
             }
+
+            Button {
+                continuePDFTranslation()
+            } label: {
+                Text(AppLocalization.format("Translate pages %@–%@", "\(lastPage + 1)", "\(nextEnd)"))
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -3717,7 +3761,7 @@ struct ReaderPaneView: View {
             HStack(spacing: 3) {
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold))
             }
             .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
@@ -4093,6 +4137,19 @@ struct ReaderPaneView: View {
         }
         clearSelectionAssistant()
         onLaunchAgent(effectivePrompt, seed)
+    }
+
+    private func collectSelectionForAgent(_ selection: NoteSelectionContext) {
+        guard let onCollectForAgent, let currentPaper = paper,
+              let quote = selection.trimmedQuote, !quote.isEmpty else { return }
+        onCollectForAgent(ResearchAgentSelectionSeed(
+            paperID: currentPaper.id,
+            paperTitle: currentPaper.title,
+            quote: quote,
+            localContext: selection.localContext,
+            citation: PaperCitation(paperID: currentPaper.id, selection: selection)
+        ))
+        clearSelectionAssistant()
     }
 
     private func clearSelectionAssistant() {

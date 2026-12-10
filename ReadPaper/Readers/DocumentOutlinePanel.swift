@@ -151,7 +151,7 @@ struct DocumentOutlinePanel: View {
                 if expanded.contains(entry.id) { expanded.remove(entry.id) } else { expanded.insert(entry.id) }
             } label: {
                 Image(systemName: expanded.contains(entry.id) ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold)).frame(width: 14, height: 24)
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold)).frame(width: 14, height: 24)
             }
             .buttonStyle(.plain)
             .opacity(hasChildren(at: index) && filter.isEmpty ? 1 : 0)
@@ -164,7 +164,7 @@ struct DocumentOutlinePanel: View {
             Button { selection = entry.id; navigate(entry) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.title).font(.system(size: 13)).multilineTextAlignment(.leading)
+                        Text(entry.title).font(.system(size: ReadPaperFontSize.body)).multilineTextAlignment(.leading)
                         if let translation = entry.translation, !translation.isEmpty {
                             Text(translation).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                         }

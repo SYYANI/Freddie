@@ -181,6 +181,36 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
             }
         }
 
+        let collected = seed.selections.filter {
+            !$0.quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if !collected.isEmpty {
+            lines.append("Passages the reader collected for this question (\(collected.count)):")
+            for selection in collected.prefix(Self.maxCollectedSelections) {
+                let quote = selection.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+                let paper = lookup[selection.paperID]
+                let title = paper?.title ?? selection.paperTitle
+                let label = Self.citationLabel(paper: paper, fallbackTitle: title, pageIndex: selection.citation.pageIndex)
+                let handle = registry.register(
+                    kind: .passage,
+                    label: label,
+                    paperTitle: title,
+                    citation: selection.citation,
+                    quote: quote
+                )
+                lines.append("Reader selection [\(handle)] (\(title)): \"\(Self.clip(quote, limit: 500))\"")
+                if let local = selection.localContext, !local.isEmpty {
+                    lines.append("Nearby context: \(Self.clip(local, limit: 400))")
+                }
+            }
+        }
+
+        if let excerpt = seed.followUpExcerpt?.trimmingCharacters(in: .whitespacesAndNewlines), !excerpt.isEmpty {
+            lines.append(
+                "The reader is following up on this part of your previous answer — context only, not citable: \"\(Self.clip(excerpt, limit: 600))\""
+            )
+        }
+
         if let focus = seed.readingFocusText?.trimmingCharacters(in: .whitespacesAndNewlines), !focus.isEmpty {
             let page = seed.readingFocusPageIndex.map { " (p. \($0 + 1))" } ?? ""
             lines.append(
@@ -905,6 +935,10 @@ final class DefaultResearchAgentToolkit: ResearchAgentToolExecuting {
     }
 
     // MARK: - Formatting Helpers
+
+    /// Collected passages beyond this many are left out of the prompt; the composer
+    /// stops collecting at the same number.
+    static let maxCollectedSelections = 8
 
     static func citationLabel(paper: Paper?, fallbackTitle: String, pageIndex: Int?) -> String {
         let year = paper?.publishedAt.map { Calendar(identifier: .gregorian).component(.year, from: $0) }

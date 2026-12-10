@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import SwiftData
+import SwiftStreamingMarkdown
 import SwiftUI
 
 enum ResearchAgentPresentation {
@@ -96,6 +97,8 @@ struct ResearchAgentPaneView: View {
     @State private var renameDraft = ""
     @State private var showsHistoryPopover = false
     @State private var paneWidth: CGFloat = 420
+    @State private var isCollectedListExpanded = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var showsWindowPlaceholder: Bool {
         #if os(macOS)
@@ -185,9 +188,24 @@ struct ResearchAgentPaneView: View {
 
     private var threadsSidebar: some View {
         ScrollView {
+            let groups = ResearchAgentThreadGroup.groups(from: center.threads)
             LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(center.threads) { summary in
-                    sidebarThreadRow(summary)
+                ForEach(groups) { group in
+                    // One group needs no heading: the list is already about it.
+                    if groups.count > 1 {
+                        Text(groupTitle(group))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .padding(.horizontal, 10)
+                            .padding(.top, group.id == groups.first?.id ? 4 : 14)
+                            .padding(.bottom, 2)
+                            .help(groupTitle(group))
+                    }
+                    ForEach(group.threads) { summary in
+                        sidebarThreadRow(summary)
+                    }
                 }
             }
             .padding(8)
@@ -279,15 +297,14 @@ struct ResearchAgentPaneView: View {
             if center.threads.isEmpty {
                 Text("No Saved Conversations", bundle: bundle)
             } else {
-                ForEach(center.threads) { summary in
-                    Button {
-                        center.selectThread(summary.id)
-                    } label: {
-                        if center.currentThread?.id == summary.id {
-                            Label(displayTitle(of: summary), systemImage: "checkmark")
-                        } else {
-                            Text(displayTitle(of: summary))
+                let groups = ResearchAgentThreadGroup.groups(from: center.threads)
+                ForEach(groups) { group in
+                    if groups.count > 1 {
+                        Section(groupTitle(group)) {
+                            threadMenuItems(group.threads)
                         }
+                    } else {
+                        threadMenuItems(group.threads)
                     }
                 }
                 Divider()
@@ -303,7 +320,7 @@ struct ResearchAgentPaneView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
@@ -373,14 +390,14 @@ struct ResearchAgentPaneView: View {
             prominence: .pane,
             iconAccessibilityLabel: String(localized: "Agent in a Separate Window", bundle: bundle)
         ) {
-            Button(String(localized: "Show Window", bundle: bundle)) {
-                openWindow(id: AgentWindowScene.id)
-            }
-            .readPaperPillButtonStyle(prominent: true)
             Button(String(localized: "Move Back Here", bundle: bundle)) {
                 dismissWindow(id: AgentWindowScene.id)
             }
             .readPaperPillButtonStyle()
+            Button(String(localized: "Show Window", bundle: bundle)) {
+                openWindow(id: AgentWindowScene.id)
+            }
+            .readPaperPillButtonStyle(prominent: true)
         }
     }
     #endif
@@ -404,10 +421,6 @@ struct ResearchAgentPaneView: View {
                             }
                         } else if !center.isRunning {
                             emptyThreadWelcome
-                        }
-
-                        if let seed = center.pendingSeed, !center.isRunning {
-                            pendingSeedCard(seed)
                         }
 
                         if center.isRunning {
@@ -441,6 +454,9 @@ struct ResearchAgentPaneView: View {
             }
 
             Divider()
+            if let seed = center.pendingSeed {
+                composerContext(seed)
+            }
             composerBar
         }
     }
@@ -450,13 +466,13 @@ struct ResearchAgentPaneView: View {
         return VStack(alignment: isWindow ? .center : .leading, spacing: 14) {
             VStack(alignment: isWindow ? .center : .leading, spacing: 6) {
                 Text("Research Agent", bundle: bundle)
-                    .font(.system(size: isWindow ? 28 : 20, weight: .medium, design: displayAppearance == .paper ? .serif : .default))
+                    .font(.system(size: isWindow ? ReadPaperFontSize.hero : ReadPaperFontSize.title, weight: .medium, design: displayAppearance == .paper ? .serif : .default))
                     .tracking(isWindow ? -0.4 : -0.2)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(isWindow ? .center : .leading)
 
                 Text("Ask across your papers, notes, and writings, with cited sources.", bundle: bundle)
-                    .font(.system(size: isWindow ? 15 : 13))
+                    .font(.system(size: isWindow ? ReadPaperFontSize.emphasis : ReadPaperFontSize.body))
                     .lineSpacing(3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(isWindow ? .center : .leading)
@@ -508,36 +524,181 @@ struct ResearchAgentPaneView: View {
         }
     }
 
-    private func pendingSeedCard(_ seed: ResearchAgentSeedContext) -> some View {
+    /// What goes with the next message, just above the input box: the context of the entry
+    /// it was launched from, passages the reader collected, and the part of an answer being
+    /// followed up. Collected passages fold into one chip that counts them.
+    @ViewBuilder
+    private func composerContext(_ seed: ResearchAgentSeedContext) -> some View {
+        let launchLines = seedPreviewLines(seed)
+        let collected = seed.selections
+        let excerpt = seed.followUpExcerpt?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasExcerpt = !(excerpt?.isEmpty ?? true)
+        if !launchLines.isEmpty || !collected.isEmpty || hasExcerpt {
+            VStack(alignment: .leading, spacing: 8) {
+                if !launchLines.isEmpty {
+                    launchContextLine(launchLines)
+                }
+
+                if !collected.isEmpty || hasExcerpt {
+                    HStack(spacing: 6) {
+                        if !collected.isEmpty {
+                            collectedPassagesChip(count: collected.count)
+                        }
+                        if let excerpt, hasExcerpt {
+                            followUpChip(excerpt)
+                        }
+                    }
+                }
+
+                if isCollectedListExpanded, !collected.isEmpty {
+                    collectedPassagesList(collected)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func launchContextLine(_ lines: [String]) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(seedPreviewLines(seed).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .lineLimit(2)
                 }
+            }
+            .padding(.leading, 8)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.16))
+                    .frame(width: 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                center.clearPendingSeed()
-            } label: {
-                Label(String(localized: "Remove", bundle: bundle), systemImage: "xmark")
-                    .labelStyle(.iconOnly)
-                    .font(.caption2)
+            removeButton {
+                center.clearLaunchContext()
+            }
+        }
+    }
+
+    private func collectedPassagesChip(count: Int) -> some View {
+        Button {
+            withAnimation(ReadPaperMotion.animation(.easeOut(duration: 0.15))) {
+                isCollectedListExpanded.toggle()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "text.quote")
+                    .font(.system(size: ReadPaperFontSize.caption, weight: .medium))
+                Text(AppLocalization.format("%lld passages", bundle: bundle, count))
+                    .font(.system(size: ReadPaperFontSize.footnote, weight: .medium))
+                    .monospacedDigit()
+                Image(systemName: isCollectedListExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .medium))
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            #if os(macOS)
-            .help(String(localized: "Remove", bundle: bundle))
-            #endif
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(composerChipFill))
+            .contentShape(Capsule())
         }
-        .padding(10)
-        .background {
-            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
-                .fill(Color.accentColor.opacity(0.08))
+        .buttonStyle(.plain)
+        #if os(macOS)
+        .help(String(localized: "Passages set aside for the next question. Option-click Ask Agent in the selection bar to add more.", bundle: bundle))
+        #endif
+        .accessibilityHint(Text("Shows or hides the collected passages", bundle: bundle))
+    }
+
+    private func followUpChip(_ excerpt: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "arrowshape.turn.up.left")
+                .font(.system(size: ReadPaperFontSize.caption, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(verbatim: "“\(excerpt)”")
+                .font(.system(size: ReadPaperFontSize.footnote))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            removeButton {
+                center.clearFollowUp()
+            }
         }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(composerChipFill))
+        .frame(maxWidth: 360, alignment: .leading)
+        #if os(macOS)
+        .help(excerpt)
+        #endif
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(AppLocalization.format("Following up on “%@”", bundle: bundle, excerpt)))
+    }
+
+    /// Up to eight passages; past about four it scrolls instead of pushing the answer away.
+    private func collectedPassagesList(_ collected: [ResearchAgentSelectionSeed]) -> some View {
+        ViewThatFits(in: .vertical) {
+            collectedPassageRows(collected)
+            ScrollView {
+                collectedPassageRows(collected)
+            }
+        }
+        .frame(maxHeight: 200)
+    }
+
+    private func collectedPassageRows(_ collected: [ResearchAgentSelectionSeed]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(collected) { selection in
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selection.quote)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(selection.paperTitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    removeButton {
+                        center.removeCollectedSelection(selection.id)
+                        if center.pendingSeed?.selections.isEmpty ?? true {
+                            isCollectedListExpanded = false
+                        }
+                    }
+                }
+                .padding(.leading, 8)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.16))
+                        .frame(width: 2)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func removeButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(String(localized: "Remove", bundle: bundle), systemImage: "xmark")
+                .labelStyle(.iconOnly)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        #if os(macOS)
+        .help(String(localized: "Remove", bundle: bundle))
+        #endif
+    }
+
+    private var composerChipFill: Color {
+        ReadPaperSecondaryFill.color(colorScheme: colorScheme, displayAppearance: displayAppearance)
     }
 
     /// The context itself (quote, echoes, question, paragraph) stands in for a label.
@@ -570,6 +731,9 @@ struct ResearchAgentPaneView: View {
         )
 
         return VStack(alignment: .leading, spacing: 10) {
+            // What the question was attached to: part of an earlier answer, collected passages.
+            turnAttachments(turn)
+
             // Reader prompt
             Text(turn.prompt)
                 .font(.callout.weight(.medium))
@@ -589,7 +753,11 @@ struct ResearchAgentPaneView: View {
 
             // Grounded Markdown answer with live `readpaper://` link handler
             if !turn.answerMarkdown.isEmpty {
-                ReadPaperMarkdownView(markdown: turn.answerMarkdown)
+                ReadPaperMarkdownView(
+                    markdown: turn.answerMarkdown,
+                    textContextMenu: answerTextMenu,
+                    listener: answerMenuListener
+                )
                     .environment(\.openURL, OpenURLAction { url in
                         if url.scheme?.lowercased() == PaperCitation.scheme,
                            let parsed = PaperCitation(linkDestination: url.absoluteString) {
@@ -625,6 +793,64 @@ struct ResearchAgentPaneView: View {
         }
     }
 
+    @ViewBuilder
+    private func turnAttachments(_ turn: ResearchAgentTurn) -> some View {
+        let excerpt = turn.seed?.followUpExcerpt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let collectedCount = turn.seed?.selections.count ?? 0
+        if !excerpt.isEmpty || collectedCount > 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                if !excerpt.isEmpty {
+                    Text(verbatim: excerpt)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .padding(.leading, 8)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.16))
+                                .frame(width: 2)
+                        }
+                        .accessibilityLabel(Text(AppLocalization.format("Following up on “%@”", bundle: bundle, excerpt)))
+                }
+                if collectedCount > 0 {
+                    Label(
+                        AppLocalization.format("%lld passages", bundle: bundle, collectedCount),
+                        systemImage: "text.quote"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Right-click on selected answer text: follow up on exactly that part.
+    private var answerTextMenu: TextContextMenu {
+        TextContextMenu(menuGroups: [
+            TextContextMenuGroup(
+                title: nil,
+                image: nil,
+                displayInline: true,
+                items: [
+                    TextContextMenuItem(
+                        id: Self.followUpMenuItemID,
+                        title: String(localized: "Follow Up on This", bundle: bundle)
+                    )
+                ]
+            )
+        ])
+    }
+
+    private var answerMenuListener: ReadPaperMarkdownMenuListener {
+        let center = center
+        return ReadPaperMarkdownMenuListener { id, selectedText in
+            guard id == Self.followUpMenuItemID else { return }
+            center.followUp(onExcerpt: selectedText)
+        }
+    }
+
+    private static let followUpMenuItemID = "readpaper.agent.followUp"
+
     private func stepsDisclosure(turnID: UUID, steps: [ResearchAgentStep]) -> some View {
         let isExpanded = expandedStepTurnIDs.contains(turnID)
         return VStack(alignment: .leading, spacing: 6) {
@@ -637,7 +863,7 @@ struct ResearchAgentPaneView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
                     Text(AppLocalization.format("%lld steps", bundle: bundle, steps.count))
                         .font(.caption)
                     Spacer(minLength: 0)
@@ -876,7 +1102,7 @@ struct ResearchAgentPaneView: View {
                     center.cancelRun()
                 } label: {
                     Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 20))
+                        .font(.system(size: ReadPaperFontSize.title))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -888,7 +1114,7 @@ struct ResearchAgentPaneView: View {
                     submitDraft()
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: ReadPaperFontSize.title))
                         .foregroundStyle(
                             center.draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? Color.secondary.opacity(0.35)
@@ -912,6 +1138,32 @@ struct ResearchAgentPaneView: View {
     }
 
     // MARK: - Display Helpers
+
+    @ViewBuilder
+    private func threadMenuItems(_ summaries: [ResearchAgentThreadSummary]) -> some View {
+        ForEach(summaries) { summary in
+            Button {
+                center.selectThread(summary.id)
+            } label: {
+                if center.currentThread?.id == summary.id {
+                    Label(displayTitle(of: summary), systemImage: "checkmark")
+                } else {
+                    Text(displayTitle(of: summary))
+                }
+            }
+        }
+    }
+
+    private func groupTitle(_ group: ResearchAgentThreadGroup) -> String {
+        switch group.kind {
+        case .library:
+            return String(localized: "Whole Library", bundle: bundle)
+        case .paper:
+            return group.title ?? String(localized: "Untitled Paper", bundle: bundle)
+        case .writing:
+            return group.title ?? String(localized: "Untitled Writing", bundle: bundle)
+        }
+    }
 
     private var currentHeaderTitle: String {
         if let thread = center.currentThread {
@@ -966,18 +1218,20 @@ private struct ResearchAgentStarterChip: View {
     let prompt: String
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.caption, weight: .medium))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
 
                 Text(prompt)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: ReadPaperFontSize.body, weight: .medium))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
             }
@@ -985,11 +1239,11 @@ private struct ResearchAgentStarterChip: View {
             .padding(.vertical, 8)
             .background {
                 Capsule()
-                    .fill(Color.primary.opacity(isHovered ? 0.075 : 0.032))
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+                    .fill(ReadPaperSecondaryFill.color(
+                        colorScheme: colorScheme,
+                        displayAppearance: displayAppearance,
+                        level: isHovered ? 1 : 0
+                    ))
             }
             .contentShape(Capsule())
         }

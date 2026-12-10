@@ -76,6 +76,109 @@ enum ReadPaperRadius {
     static let large: CGFloat = 22
 }
 
+/// Point sizes for the app's own text and glyphs, when a system text style (`.callout`,
+/// `.caption`…) does not fit. Pick the nearest step instead of a half point, so the scale
+/// stays small: the difference between regular and medium weight does most of the work.
+enum ReadPaperFontSize {
+    /// Disclosure chevrons and badge-scale glyphs only, never running text.
+    static let glyph: CGFloat = 9
+    static let caption: CGFloat = 11
+    static let footnote: CGFloat = 12
+    /// macOS control and list text.
+    static let body: CGFloat = 13
+    /// Longer prose: answers, helper sentences, floating bubbles.
+    static let reading: CGFloat = 14
+    /// Pane titles and toolbar-sized glyphs.
+    static let emphasis: CGFloat = 15
+    /// iPad body text and controls; large glyphs in macOS pills.
+    static let large: CGFloat = 17
+    /// Send and stop glyphs, compact page titles.
+    static let title: CGFloat = 20
+    /// Page titles and large empty-state glyphs.
+    static let display: CGFloat = 24
+    /// The one large anchor of a page or window.
+    static let hero: CGFloat = 28
+}
+
+/// Motion that follows the system's Reduce Motion setting: springs and slides become a quick
+/// fade or no animation at all, so the final state shows immediately.
+enum ReadPaperMotion {
+    /// For `withAnimation` calls outside a view's environment.
+    @MainActor
+    static var prefersReducedMotion: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        UIAccessibility.isReduceMotionEnabled
+        #endif
+    }
+
+    /// `animation`, or `reduced` (by default none) when Reduce Motion is on.
+    @MainActor
+    static func animation(_ animation: Animation, reduced: Animation? = nil) -> Animation? {
+        prefersReducedMotion ? reduced : animation
+    }
+}
+
+extension View {
+    /// `.animation(_:value:)` that drops springs and movement under Reduce Motion.
+    func readPaperAnimation<V: Equatable>(
+        _ animation: Animation,
+        reduced: Animation? = nil,
+        value: V
+    ) -> some View {
+        modifier(ReadPaperReducibleAnimation(animation: animation, reduced: reduced, value: value))
+    }
+
+    /// `.transition(_:)` that only fades under Reduce Motion.
+    func readPaperTransition(_ transition: AnyTransition) -> some View {
+        modifier(ReadPaperReducibleTransition(transition: transition))
+    }
+
+    /// Slides in from `edge` with a fade; only fades under Reduce Motion.
+    func readPaperSlideTransition(edge: Edge) -> some View {
+        readPaperTransition(.move(edge: edge).combined(with: .opacity))
+    }
+}
+
+private struct ReadPaperReducibleAnimation<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let reduced: Animation?
+    let value: V
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? reduced : animation, value: value)
+    }
+}
+
+private struct ReadPaperReducibleTransition: ViewModifier {
+    let transition: AnyTransition
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transition(reduceMotion ? .opacity : transition)
+    }
+}
+
+/// The quiet fill of secondary pills and chips: a cool blue-gray tint rather than neutral
+/// gray (warm ink on the paper appearance), with no outline, so it stays clearly softer than
+/// the solid primary pill. `level` 0 is resting, 1 hovered, 2 pressed.
+enum ReadPaperSecondaryFill {
+    static func color(colorScheme: ColorScheme, displayAppearance: PDFDisplayAppearance, level: Int = 0) -> Color {
+        let step = Double(min(max(level, 0), 2))
+        if displayAppearance == .paper {
+            return Color(red: 0.42, green: 0.35, blue: 0.26).opacity(0.09 + step * 0.045)
+        }
+        if colorScheme == .dark {
+            return Color(red: 0.718, green: 0.749, blue: 0.851).opacity(0.14 + step * 0.06)
+        }
+        return Color(red: 0.36, green: 0.40, blue: 0.53).opacity(0.085 + step * 0.045)
+    }
+}
+
 /// The outline of `readPaperPillButtonStyle`. Capsules everywhere except inside the system's
 /// grouped forms (Settings): there the groups have ~10pt corners and the native buttons ~6pt
 /// rounded rectangles, and a capsule is rounder than the group around it.
@@ -126,21 +229,21 @@ struct ReadPaperEmptyState<Actions: View>: View {
     private var titleSize: CGFloat {
         switch prominence {
         case .page:
-            return 24
+            return ReadPaperFontSize.display
         case .pane:
             #if os(macOS)
-            return 15
+            return ReadPaperFontSize.emphasis
             #else
-            return 17
+            return ReadPaperFontSize.large
             #endif
         }
     }
 
     private var messageSize: CGFloat {
         #if os(macOS)
-        prominence == .page ? 14 : 13
+        prominence == .page ? ReadPaperFontSize.reading : ReadPaperFontSize.body
         #else
-        prominence == .page ? 16 : 15
+        prominence == .page ? ReadPaperFontSize.large : ReadPaperFontSize.emphasis
         #endif
     }
 
@@ -148,7 +251,7 @@ struct ReadPaperEmptyState<Actions: View>: View {
         VStack(spacing: prominence == .page ? 14 : 10) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: prominence == .page ? 30 : 24, weight: .regular))
+                    .font(.system(size: prominence == .page ? ReadPaperFontSize.hero : ReadPaperFontSize.display, weight: .regular))
                     .foregroundStyle(.tertiary)
                     .padding(.bottom, 2)
                     .accessibilityLabel(iconAccessibilityLabel ?? "")
@@ -415,24 +518,22 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
         #if os(macOS)
         switch controlSize {
         case .mini, .small:
-            return 12
+            return ReadPaperFontSize.footnote
         case .large, .extraLarge:
-            return 14
+            return ReadPaperFontSize.reading
         case .regular:
-            return 13
+            return ReadPaperFontSize.body
         @unknown default:
-            return 13
+            return ReadPaperFontSize.body
         }
         #else
         switch controlSize {
         case .mini, .small:
-            return 15
-        case .large, .extraLarge:
-            return 17
-        case .regular:
-            return 16
+            return ReadPaperFontSize.emphasis
+        case .large, .extraLarge, .regular:
+            return ReadPaperFontSize.large
         @unknown default:
-            return 16
+            return ReadPaperFontSize.large
         }
         #endif
     }
@@ -498,7 +599,11 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
             }
             return base.opacity(isPressed ? 0.78 : (isHovered ? 0.88 : 1.0))
         }
-        return Color.primary.opacity(isPressed ? 0.11 : (isHovered ? 0.08 : 0.048))
+        return ReadPaperSecondaryFill.color(
+            colorScheme: colorScheme,
+            displayAppearance: displayAppearance,
+            level: isPressed ? 2 : (isHovered ? 1 : 0)
+        )
     }
 
     private func foregroundColor(role: ButtonRole?) -> Color {
@@ -527,12 +632,6 @@ private struct ReadPaperPillButtonStyle: ButtonStyle {
                 shape
                     .fill(fillColor(isPressed: configuration.isPressed))
             )
-            .overlay {
-                if !isProminent {
-                    shape
-                        .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
-                }
-            }
             .contentShape(shape)
             .opacity(isEnabled ? 1.0 : 0.42)
             #if os(macOS)

@@ -193,21 +193,21 @@ struct IPadReaderPaneView: View {
                                     onOpenPaper: onSelectPaper,
                                     onDismiss: { homeImport.dismissNotice() }
                                 )
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .readPaperSlideTransition(edge: .bottom)
                             }
                             if let copyToastMessage {
                                 Text(copyToastMessage)
-                                    .font(.system(size: 13))
+                                    .font(.system(size: ReadPaperFontSize.body))
                                     .padding(.horizontal, 18)
                                     .padding(.vertical, 12)
                                     .readPaperGlassEffect(in: Capsule())
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .readPaperSlideTransition(edge: .bottom)
                             }
                             translationActivityCapsule
                         }
                         .padding(.horizontal, 16)
                         .padding(.bottom, 20)
-                        .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
+                        .readPaperAnimation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                         .animation(.easeOut(duration: 0.18), value: copyToastMessage != nil)
                         .animation(.easeOut(duration: 0.2), value: homeImportNotice)
                     }
@@ -234,7 +234,7 @@ struct IPadReaderPaneView: View {
                     translationActivityCapsule
                         .padding(.horizontal, 16)
                         .padding(.bottom, 20)
-                        .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
+                        .readPaperAnimation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                 }
             }
         }
@@ -507,17 +507,17 @@ struct IPadReaderPaneView: View {
         if pdfAnnotationSession.interactionMode == .browse {
             pdfAnnotationSession.selectInteractionMode(.ink)
         }
-        withAnimation(.snappy(duration: 0.25)) { isAnnotating = true }
+        withAnimation(ReadPaperMotion.animation(.snappy(duration: 0.25))) { isAnnotating = true }
     }
 
     private func endAnnotating() {
         pdfAnnotationSession.selectInteractionMode(.browse)
-        withAnimation(.snappy(duration: 0.25)) { isAnnotating = false }
+        withAnimation(ReadPaperMotion.animation(.snappy(duration: 0.25))) { isAnnotating = false }
     }
 
     private func titleRow(_ paper: Paper) -> some View {
         Text(paper.title)
-            .font(.system(size: 17))
+            .font(.system(size: ReadPaperFontSize.large))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
@@ -820,7 +820,7 @@ struct IPadReaderPaneView: View {
                 summary: translationActivitySummary,
                 onCancel: cancelTranslation
             )
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .readPaperSlideTransition(edge: .bottom)
         }
     }
 
@@ -1158,14 +1158,6 @@ struct IPadReaderPaneView: View {
 
             Spacer(minLength: 0)
 
-            Button {
-                extendPDFTranslation()
-            } label: {
-                Text(nextPDFTranslationBatchLabel)
-            }
-            .readPaperPillButtonStyle(prominent: true)
-            .controlSize(.small)
-
             if shouldOfferTranslateAllPDFPages {
                 Button {
                     extendPDFTranslation(to: totalPages)
@@ -1175,6 +1167,14 @@ struct IPadReaderPaneView: View {
                 .readPaperPillButtonStyle()
                 .controlSize(.small)
             }
+
+            Button {
+                extendPDFTranslation()
+            } label: {
+                Text(nextPDFTranslationBatchLabel)
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

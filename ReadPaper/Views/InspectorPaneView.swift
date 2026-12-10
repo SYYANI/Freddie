@@ -592,12 +592,12 @@ struct InspectorPaneView: View {
     private var emptyInspectorState: some View {
         VStack(spacing: 14) {
             Image(systemName: "doc.text")
-                .font(.system(size: 32, weight: .regular))
+                .font(.system(size: ReadPaperFontSize.hero, weight: .regular))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
 
             Text("No Paper Selected", bundle: bundle)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -1212,7 +1212,7 @@ private struct PaperItemTypePicker: View {
             HStack(spacing: 3) {
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)

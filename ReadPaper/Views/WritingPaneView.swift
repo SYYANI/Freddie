@@ -253,7 +253,7 @@ struct WritingPaneView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
@@ -340,14 +340,14 @@ struct WritingPaneView: View {
             prominence: .pane,
             iconAccessibilityLabel: String(localized: "Writing in a Separate Window", bundle: bundle)
         ) {
-            Button(String(localized: "Show Window", bundle: bundle)) {
-                openWindow(id: WritingWindowScene.id)
-            }
-            .readPaperPillButtonStyle(prominent: true)
             Button(String(localized: "Move Back Here", bundle: bundle)) {
                 dismissWindow(id: WritingWindowScene.id)
             }
             .readPaperPillButtonStyle()
+            Button(String(localized: "Show Window", bundle: bundle)) {
+                openWindow(id: WritingWindowScene.id)
+            }
+            .readPaperPillButtonStyle(prominent: true)
         }
     }
 

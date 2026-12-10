@@ -1354,9 +1354,6 @@ struct IPadSettingsView: View {
         deleteAction: (() -> Void)?
     ) -> some View {
         HStack(spacing: 8) {
-            Button(primaryTitle, action: primaryAction)
-                .readPaperPillButtonStyle(prominent: true)
-
             Button(String(localized: "Reset", bundle: bundle), action: resetAction)
                 .readPaperPillButtonStyle()
 
@@ -1364,14 +1361,18 @@ struct IPadSettingsView: View {
                 .readPaperPillButtonStyle()
                 .disabled(isTesting)
 
+            Button(primaryTitle, action: primaryAction)
+                .readPaperPillButtonStyle(prominent: true)
+
+            Spacer(minLength: 0)
+
+            // Kept apart from the primary action at the far end.
             if let deleteAction {
                 Button(String(localized: "Delete", bundle: bundle), role: .destructive) {
                     deleteAction()
                 }
                 .readPaperPillButtonStyle()
             }
-
-            Spacer(minLength: 0)
         }
         .controlSize(.regular)
         .frame(maxWidth: .infinity)

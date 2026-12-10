@@ -88,7 +88,7 @@ struct LearningEchoesView: View {
             bundle: bundle
         )
         return Image(systemName: "dot.radiowaves.left.and.right")
-            .font(.system(size: 20, weight: .light))
+            .font(.system(size: ReadPaperFontSize.title, weight: .light))
             .foregroundStyle(.quaternary)
             .padding(12)
             .contentShape(Rectangle())

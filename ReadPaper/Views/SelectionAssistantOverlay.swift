@@ -102,6 +102,8 @@ struct SelectionAssistantOverlay: View {
     var deleteConversation: (@MainActor (NoteSelectionContext) -> Void)? = nil
     /// Escalates the selection (and optional question) into the persistent Research Agent.
     var onAskAgent: (@MainActor (NoteSelectionContext, String?) -> Void)? = nil
+    /// Option-click on Ask Agent sets the passage aside instead of asking right away.
+    var onCollectForAgent: (@MainActor (NoteSelectionContext) -> Void)? = nil
 
     @State private var question = ""
     @State private var isQuickGloss = false
@@ -152,7 +154,7 @@ struct SelectionAssistantOverlay: View {
                         .overlay {
                             resizeCornerHitAreas(cardSize: cardSize, availableSize: availableSize)
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                        .readPaperTransition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -163,7 +165,7 @@ struct SelectionAssistantOverlay: View {
 
                 if activeAction == nil, isEnteringQuestion == false, recall.isEmpty == false {
                     recallArea
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .readPaperSlideTransition(edge: .bottom)
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -222,7 +224,7 @@ struct SelectionAssistantOverlay: View {
                 recallCard(concept)
                     .frame(width: SelectionAssistantLayout.questionFieldWidth + 40, alignment: .leading)
                     .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                    .readPaperTransition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
             }
             HStack(spacing: 6) {
                 ForEach(recall.concepts) { concept in
@@ -242,7 +244,7 @@ struct SelectionAssistantOverlay: View {
                                 .lineLimit(1)
                                 .layoutPriority(1)
                         }
-                        .font(.system(size: 12))
+                        .font(.system(size: ReadPaperFontSize.footnote))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .contentShape(Capsule())
@@ -328,7 +330,7 @@ struct SelectionAssistantOverlay: View {
                 .help(String(localized: "Go to where this came from", bundle: bundle))
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: ReadPaperFontSize.body))
         .lineSpacing(2)
         .padding(14)
     }
@@ -394,7 +396,7 @@ struct SelectionAssistantOverlay: View {
                     text: $question
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: ReadPaperFontSize.body))
                 .focused($isQuestionFieldFocused)
                 .onSubmit(submitQuestion)
                 .onExitCommand {
@@ -403,7 +405,7 @@ struct SelectionAssistantOverlay: View {
 
                 Button(action: submitQuestion) {
                     Image(systemName: "bubble.left")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
@@ -435,17 +437,28 @@ struct SelectionAssistantOverlay: View {
                 )
                 if let onAskAgent {
                     Button {
+                        if let onCollectForAgent, NSEvent.modifierFlags.contains(.option) {
+                            onCollectForAgent(selection)
+                            return
+                        }
                         onInteractionBegan()
                         onAskAgent(selection, nil)
                     } label: {
                         Image(systemName: "sparkles.rectangle.stack")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                             .frame(width: 28, height: 28)
                             .contentShape(Circle())
                     }
                     .buttonStyle(SelectionAssistantCircleButtonStyle())
-                    .help(String(localized: "Ask Agent", bundle: bundle))
+                    .help(
+                        onCollectForAgent == nil
+                            ? String(localized: "Ask Agent", bundle: bundle)
+                            : String(localized: "Ask Agent (Option-click to set the passage aside for your next question)", bundle: bundle)
+                    )
                     .accessibilityLabel(String(localized: "Ask Agent", bundle: bundle))
+                    .accessibilityAction(named: Text("Set Aside for Agent", bundle: bundle)) {
+                        onCollectForAgent?(selection)
+                    }
                 }
                 if let quoteInWriting {
                     Divider()
@@ -456,7 +469,7 @@ struct SelectionAssistantOverlay: View {
                         quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
                     } label: {
                         Image(systemName: "text.quote")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                             .frame(width: 28, height: 28)
                             .contentShape(Circle())
                     }
@@ -582,7 +595,7 @@ struct SelectionAssistantOverlay: View {
 
                     Button(action: submitFollowUp) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 18))
+                            .font(.system(size: ReadPaperFontSize.large))
                             .foregroundStyle(
                                 followUpQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking
                                     ? Color.secondary.opacity(0.35)
@@ -626,10 +639,10 @@ struct SelectionAssistantOverlay: View {
                 Text(saveErrorText)
                     .font(.caption)
                     .foregroundStyle(.red)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .readPaperSlideTransition(edge: .bottom)
             }
         }
-        .font(.system(size: 14))
+        .font(.system(size: ReadPaperFontSize.reading))
         .lineSpacing(3)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -714,7 +727,7 @@ struct SelectionAssistantOverlay: View {
             }
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                 .frame(width: 28, height: 28)
                 .contentShape(Circle())
         }

@@ -66,7 +66,7 @@ struct AboutView: View {
                 .frame(width: 85, height: 85)
 
             Text(verbatim: appName)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                 .padding(.top, 8)
 
             Text(verbatim: versionDescription)
