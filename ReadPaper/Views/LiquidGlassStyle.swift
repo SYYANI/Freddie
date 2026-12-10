@@ -62,6 +62,7 @@ struct ReadPaperInfoLabel: View {
 
 extension View {
     /// Uses the native Liquid Glass button artwork when it is available.
+    /// Reserve this for controls that genuinely float over document content.
     @ViewBuilder
     func readPaperGlassButtonStyle(prominent: Bool = false) -> some View {
         if #available(macOS 26.0, iOS 26.0, *) {
@@ -75,6 +76,18 @@ extension View {
         } else {
             buttonStyle(.bordered)
         }
+    }
+
+    /// Flat, high-contrast pill action hierarchy for in-flow decisions:
+    /// a solid near-black ink pill for the primary path, and a quiet lightly-tinted
+    /// pill in the same capsule family for secondary options.
+    func readPaperPillButtonStyle(prominent: Bool = false) -> some View {
+        buttonStyle(ReadPaperPillButtonStyle(isProminent: prominent))
+    }
+
+    /// Capsule input well for primary entry bars (Home omnibar, Add Paper sheet).
+    func readPaperCapsuleWell(isFocused: Bool = false) -> some View {
+        modifier(ReadPaperCapsuleWell(isFocused: isFocused))
     }
 
     func readPaperInspectorBackground() -> some View {
@@ -123,6 +136,150 @@ private struct ReadPaperFieldWell: ViewModifier {
                     )
             )
             .animation(.easeOut(duration: 0.12), value: isFocused)
+    }
+}
+
+private struct ReadPaperCapsuleWell: ViewModifier {
+    let isFocused: Bool
+
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var fillColor: Color {
+        if displayAppearance == .paper {
+            return ReadPaperTheme.cardColor(scheme: colorScheme)
+        }
+        #if os(macOS)
+        return Color(nsColor: .textBackgroundColor).opacity(0.78)
+        #else
+        return Color(uiColor: .secondarySystemGroupedBackground)
+        #endif
+    }
+
+    private var borderColor: Color {
+        if isFocused {
+            #if os(macOS)
+            return Color(nsColor: .keyboardFocusIndicatorColor)
+            #else
+            return Color.accentColor
+            #endif
+        }
+        if displayAppearance == .paper {
+            return ReadPaperTheme.cardBorderColor(scheme: colorScheme)
+        }
+        return Color.primary.opacity(0.10)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(fillColor))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: isFocused ? 1.75 : 0.75)
+            )
+            .animation(.easeOut(duration: 0.12), value: isFocused)
+    }
+}
+
+private struct ReadPaperPillButtonStyle: ButtonStyle {
+    let isProminent: Bool
+
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @State private var isHovered = false
+
+    private var fontSize: CGFloat {
+        switch controlSize {
+        case .mini, .small:
+            return 12
+        case .large, .extraLarge:
+            return 14
+        case .regular:
+            return 13
+        @unknown default:
+            return 13
+        }
+    }
+
+    private var horizontalPadding: CGFloat {
+        switch controlSize {
+        case .mini, .small:
+            return 12
+        case .large, .extraLarge:
+            return 18
+        case .regular:
+            return 15
+        @unknown default:
+            return 15
+        }
+    }
+
+    private var verticalPadding: CGFloat {
+        switch controlSize {
+        case .mini, .small:
+            return 5
+        case .large, .extraLarge:
+            return 8
+        case .regular:
+            return 6
+        @unknown default:
+            return 6
+        }
+    }
+
+    private func fillColor(isPressed: Bool) -> Color {
+        if isProminent {
+            let base: Color
+            if displayAppearance == .paper {
+                base = Color(red: 0.129, green: 0.106, blue: 0.078)
+            } else if colorScheme == .dark {
+                base = Color(red: 0.949, green: 0.953, blue: 0.969)
+            } else {
+                base = Color(red: 0.071, green: 0.075, blue: 0.090)
+            }
+            return base.opacity(isPressed ? 0.78 : (isHovered ? 0.88 : 1.0))
+        }
+        return Color.primary.opacity(isPressed ? 0.11 : (isHovered ? 0.08 : 0.048))
+    }
+
+    private var foregroundColor: Color {
+        if isProminent {
+            if displayAppearance == .paper {
+                return Color(red: 0.992, green: 0.984, blue: 0.965)
+            }
+            return colorScheme == .dark
+                ? Color(red: 0.071, green: 0.075, blue: 0.090)
+                : .white
+        }
+        return .primary
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: fontSize, weight: .medium))
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .background(
+                Capsule()
+                    .fill(fillColor(isPressed: configuration.isPressed))
+            )
+            .overlay {
+                if !isProminent {
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
+                }
+            }
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1.0 : 0.42)
+            #if os(macOS)
+            .onHover { isHovered = $0 }
+            #endif
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

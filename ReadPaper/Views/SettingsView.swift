@@ -1942,7 +1942,7 @@ private struct SettingsForm: View {
         Button(String(localized: "Skip", bundle: bundle)) {
             didDismissGettingStarted = true
         }
-        .buttonStyle(.bordered)
+        .readPaperPillButtonStyle()
     }
 
     private var quickSetupCard: some View {
@@ -1960,7 +1960,7 @@ private struct SettingsForm: View {
                     quickSetupStatusMessage = nil
                     showsQuickSetupForm = true
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
             } else {
                 quickSetupForm
             }
@@ -2007,7 +2007,7 @@ private struct SettingsForm: View {
                 ) {
                     runQuickSetup()
                 }
-                .buttonStyle(.borderedProminent)
+                .readPaperPillButtonStyle(prominent: true)
                 .disabled(isRunningQuickSetup || !quickSetupCanRun)
 
                 if isRunningQuickSetup {
@@ -2021,6 +2021,7 @@ private struct SettingsForm: View {
                         quickSetupStatusMessage = nil
                         showsQuickSetupForm = false
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(isRunningQuickSetup)
                 }
             }
@@ -2094,7 +2095,7 @@ private struct SettingsForm: View {
         Button(String(localized: "Show Guide Again", bundle: bundle)) {
             didDismissGettingStarted = false
         }
-        .buttonStyle(.bordered)
+        .readPaperPillButtonStyle()
     }
 
     private func loadInitialSelectionIfNeeded() {

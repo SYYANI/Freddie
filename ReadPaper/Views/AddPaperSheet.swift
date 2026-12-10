@@ -9,81 +9,116 @@ struct AddPaperSheet: View {
     @Binding var isPresented: Bool
     @Binding var selectedPaperID: UUID?
 
-    @State private var arxivInput = ""
+    @State private var input = ""
     @State private var includeArxivHTML = false
-    @State private var webPageInput = ""
     @State private var isImporting = false
     @State private var arxivImportProgress: ArxivImportProgress?
     @State private var webPageImportProgress: WebPageImportProgress?
     @State private var errorMessage: String?
     @State private var importTask: Task<Void, Never>?
+    @FocusState private var isInputFocused: Bool
+
+    private var trimmedInput: String {
+        input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var classifiedIntent: HomeInputIntent {
+        HomeInputIntent.classify(trimmedInput)
+    }
+
+    private var isArxivCandidate: Bool {
+        if case .arxiv = classifiedIntent {
+            return true
+        }
+        return trimmedInput.lowercased().hasPrefix("arxiv")
+    }
+
+    private var isWebURLCandidate: Bool {
+        if case .webPage = classifiedIntent {
+            return true
+        }
+        return !isArxivCandidate && trimmedInput.contains(".") && !trimmedInput.contains(" ")
+    }
+
+    private var canImport: Bool {
+        !isImporting && !trimmedInput.isEmpty
+    }
+
+    private var primaryButtonTitle: String {
+        if case .arxiv = classifiedIntent {
+            return String(localized: "Add Paper", bundle: bundle)
+        }
+        if isWebURLCandidate {
+            return String(localized: "Save Page", bundle: bundle)
+        }
+        return String(localized: "Import", bundle: bundle)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Add a paper", bundle: bundle)
-                .font(.title2.weight(.semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Add a paper", bundle: bundle)
+                    .font(.system(size: 22, weight: .medium))
+                    .tracking(-0.3)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("arXiv ID or URL", bundle: bundle)
-                    .font(.headline)
-                HStack(spacing: 8) {
+                Text("Add an arXiv ID, arXiv URL, web page URL, or a local PDF.", bundle: bundle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "link")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+
                     TextField(
                         String(localized: "arXiv ID or URL", bundle: bundle),
-                        text: $arxivInput,
-                        prompt: Text("2303.08774 or https://arxiv.org/abs/2303.08774", bundle: bundle)
+                        text: $input,
+                        prompt: Text("2303.08774 or https://example.com/paper", bundle: bundle)
                     )
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(importArxiv)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .focused($isInputFocused)
+                    .disabled(isImporting)
+                    .onSubmit(submitInput)
 
-                    Button(String(localized: "Import", bundle: bundle)) {
-                        importArxiv()
+                    if !input.isEmpty && !isImporting {
+                        Button {
+                            input = ""
+                            errorMessage = nil
+                        } label: {
+                            Label(String(localized: "Clear", bundle: bundle), systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tertiary)
+                        .help(String(localized: "Clear", bundle: bundle))
                     }
-                    .disabled(!canImportArxiv)
-                    .accessibilityLabel(String(localized: "Import from arXiv", bundle: bundle))
                 }
-                HStack(spacing: 4) {
-                    Toggle(String(localized: "Download HTML version", bundle: bundle), isOn: $includeArxivHTML)
-                        .toggleStyle(.checkbox)
-                        .disabled(isImporting)
-                    ReadPaperInfoButton(
-                        String(localized: "Download HTML version", bundle: bundle),
-                        message: String(localized: "Adds a localized HTML copy for HTML reading and translation. Import may take longer.", bundle: bundle)
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 2)
-            }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(minHeight: 40)
+                .readPaperCapsuleWell(isFocused: isInputFocused)
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Web page URL", bundle: bundle)
-                    .font(.headline)
-                HStack(spacing: 8) {
-                    TextField(
-                        String(localized: "Web page URL", bundle: bundle),
-                        text: $webPageInput,
-                        prompt: Text("https://example.com/paper.html", bundle: bundle)
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(importWebPage)
-
-                    Button(String(localized: "Import", bundle: bundle)) {
-                        importWebPage()
+                if isArxivCandidate {
+                    HStack(spacing: 4) {
+                        Toggle(String(localized: "Download HTML version", bundle: bundle), isOn: $includeArxivHTML)
+                            .toggleStyle(.checkbox)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .disabled(isImporting)
+                        ReadPaperInfoButton(
+                            String(localized: "Download HTML version", bundle: bundle),
+                            message: String(localized: "Adds a localized HTML copy for HTML reading and translation. Import may take longer.", bundle: bundle)
+                        )
                     }
-                    .disabled(!canImportWebPage)
-                    .accessibilityLabel(String(localized: "Import web page", bundle: bundle))
+                    .padding(.leading, 4)
+                    .transition(.opacity)
                 }
             }
-
-            Divider()
-
-            Button {
-                importLocalPDF()
-            } label: {
-                Label(String(localized: "Choose PDF...", bundle: bundle), systemImage: "doc.badge.plus")
-            }
-            .disabled(isImporting)
+            .animation(.easeOut(duration: 0.14), value: isArxivCandidate)
 
             if isImporting {
                 if let arxivImportProgress {
@@ -97,12 +132,23 @@ struct AddPaperSheet: View {
 
             if let errorMessage {
                 Text(errorMessage)
+                    .font(.callout)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                Button {
+                    importLocalPDF()
+                } label: {
+                    Label(String(localized: "Choose PDF…", bundle: bundle), systemImage: "doc.badge.plus")
+                }
+                .readPaperPillButtonStyle()
+                .disabled(isImporting)
+
+                Spacer(minLength: 12)
+
                 // Stays enabled while importing so Esc cancels the import task
                 // instead of falling through to the sheet's default dismissal.
                 Button(
@@ -113,35 +159,51 @@ struct AddPaperSheet: View {
                     importTask?.cancel()
                     isPresented = false
                 }
+                .readPaperPillButtonStyle()
                 .keyboardShortcut(.cancelAction)
+
+                Button(primaryButtonTitle) {
+                    submitInput()
+                }
+                .readPaperPillButtonStyle(prominent: true)
+                .disabled(!canImport)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(28)
+        .onAppear {
+            isInputFocused = true
+        }
+        .onChange(of: input) { _, _ in
+            if errorMessage != nil {
+                errorMessage = nil
             }
         }
-        .padding(24)
         .onDisappear {
             importTask?.cancel()
         }
     }
 
-    private var canImportArxiv: Bool {
-        !isImporting && !arxivInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private func submitInput() {
+        guard canImport else { return }
+        if isWebURLCandidate {
+            importWebPage(trimmedInput)
+        } else {
+            importArxiv(trimmedInput)
+        }
     }
 
-    private var canImportWebPage: Bool {
-        !isImporting && !webPageInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func importArxiv() {
-        guard canImportArxiv else { return }
+    private func importArxiv(_ rawInput: String) {
         isImporting = true
         arxivImportProgress = .resolvingInput(includesHTML: includeArxivHTML)
         webPageImportProgress = nil
         errorMessage = nil
-        let input = arxivInput
         let includeHTML = includeArxivHTML
         importTask = Task {
             do {
                 let paper = try await PaperImporter().importArxiv(
-                    input,
+                    rawInput,
                     modelContext: modelContext,
                     includeHTML: includeHTML
                 ) { progress in
@@ -162,17 +224,15 @@ struct AddPaperSheet: View {
         }
     }
 
-    private func importWebPage() {
-        guard canImportWebPage else { return }
+    private func importWebPage(_ rawInput: String) {
         isImporting = true
         arxivImportProgress = nil
         webPageImportProgress = .validatingURL()
         errorMessage = nil
-        let input = webPageInput
         importTask = Task {
             do {
                 let paper = try await PaperImporter().importWebPage(
-                    input,
+                    rawInput,
                     modelContext: modelContext
                 ) { progress in
                     webPageImportProgress = progress
@@ -194,7 +254,7 @@ struct AddPaperSheet: View {
 
     private func importLocalPDF() {
         let panel = NSOpenPanel()
-        panel.title = String(localized: "Choose PDF...", bundle: bundle)
+        panel.title = String(localized: "Choose PDF…", bundle: bundle)
         panel.allowedContentTypes = [.pdf]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -253,7 +313,7 @@ struct AddPaperSheet: View {
                 .progressViewStyle(.linear)
 
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium))
 
             if let detail {
                 Text(detail)
@@ -264,8 +324,8 @@ struct AddPaperSheet: View {
         }
         .padding(14)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.quaternary.opacity(0.35))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.primary.opacity(0.035))
         }
     }
 }

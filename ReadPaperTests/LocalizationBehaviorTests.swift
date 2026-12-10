@@ -56,6 +56,14 @@ final class LocalizationBehaviorTests: XCTestCase {
         XCTAssertEqual(OutlineError.noCandidates.localizedDescription, "未找到可靠的目录标题。")
         XCTAssertEqual(AppLocalization.localized("Note Selection"), "摘录笔记")
         XCTAssertEqual(AppLocalization.localized("Delete Record?"), "删除这条记录？")
+        XCTAssertEqual(
+            AppLocalization.localized("Ask across your papers, notes, and writings, with cited sources."),
+            "跨论文、笔记与写作稿提问，回答均附原文出处。"
+        )
+        XCTAssertEqual(
+            AppLocalization.localized("2303.08774 or https://example.com/paper"),
+            "2303.08774 或 https://example.com/paper"
+        )
 
         LanguageManager.shared.setLanguage("en")
         XCTAssertEqual(PaperImportError.missingPDF.localizedDescription, "No PDF attachment is available for this paper.")

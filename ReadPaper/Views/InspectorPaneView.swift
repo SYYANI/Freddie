@@ -10,13 +10,13 @@ private enum InspectorTypography {
     static let title: Font = .headline
     static let authors: Font = .subheadline
     static let abstract: Font = .footnote
-    static let section: Font = .footnote.weight(.semibold)
+    static let section: Font = .footnote.weight(.medium)
     static let abstractPreviewLines = 5
     #else
-    static let title: Font = .title3.weight(.semibold)
+    static let title: Font = .title3.weight(.medium)
     static let authors: Font = .body
     static let abstract: Font = .callout
-    static let section: Font = .subheadline.weight(.semibold)
+    static let section: Font = .subheadline.weight(.medium)
     static let abstractPreviewLines = 8
     #endif
 }
@@ -114,18 +114,20 @@ struct InspectorPaneView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             metadataSection(paper)
-                                .padding(16)
+                                .padding(20)
                             Divider()
+                                .opacity(0.55)
                             notesSection()
-                                .padding(16)
+                                .padding(20)
                             Divider()
+                                .opacity(0.55)
                             PaperWritingsSection(
                                 library: writingLibrary,
                                 paperID: paper.id,
                                 onOpenWriting: onOpenWriting,
                                 onCreateWriting: { onCreateWritingAboutPaper(paper) }
                             )
-                            .padding(16)
+                            .padding(20)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -177,18 +179,17 @@ struct InspectorPaneView: View {
         ]
         #if os(macOS)
         return VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 18) {
+            HStack(spacing: 20) {
                 ForEach(options, id: \.value) { option in
                     let selected = mode == option.value
                     Button {
                         mode = option.value
                     } label: {
                         // Reserve the selected label's width so adjacent tabs stay put.
-                        Text(option.title).fontWeight(.semibold).hidden()
+                        Text(option.title).fontWeight(.medium).hidden()
                             .overlay {
                                 Text(option.title)
-                                    .fontWeight(selected ? .semibold : .regular)
+                                    .fontWeight(selected ? .medium : .regular)
                                     .foregroundStyle(selected ? .primary : .secondary)
                             }
                             .overlay(alignment: .topTrailing) {
@@ -212,11 +213,12 @@ struct InspectorPaneView: View {
                 }
             }
             .font(.body)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
             Divider()
+                .opacity(0.65)
         }
         #else
         return ReadPaperSegmentedPicker(label: label, selection: $mode, options: options)

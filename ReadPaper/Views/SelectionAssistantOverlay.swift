@@ -474,8 +474,10 @@ struct SelectionAssistantOverlay: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: activeAction == .translate ? "translate" : "sparkles")
+                    .foregroundStyle(.secondary)
                 Text(resultTitle)
-                    .fontWeight(.semibold)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.primary)
 
                 Spacer(minLength: 8)
 
@@ -562,7 +564,7 @@ struct SelectionAssistantOverlay: View {
                 .help(String(localized: "Close", bundle: bundle))
                 .accessibilityLabel(String(localized: "Close", bundle: bundle))
             }
-            .foregroundStyle(activeAction == .translate ? Color.orange : Color.accentColor)
+            .foregroundStyle(.secondary)
 
             conversationArea
 
@@ -581,6 +583,11 @@ struct SelectionAssistantOverlay: View {
                     Button(action: submitFollowUp) {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.system(size: 18))
+                            .foregroundStyle(
+                                followUpQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking
+                                    ? Color.secondary.opacity(0.35)
+                                    : Color.primary
+                            )
                     }
                     .buttonStyle(.plain)
                     .disabled(

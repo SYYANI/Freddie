@@ -130,21 +130,27 @@ struct EchoHandView: View {
                 model.closeFan()
                 onOpenCitation(echo.event.citation, echo.event.quote)
             }
+            .readPaperPillButtonStyle(prominent: true)
             .keyboardShortcut(.defaultAction)
+
             if echo.event.quote != nil {
                 Button(String(localized: "Quote in Writing", bundle: bundle)) {
                     quote(echo)
                 }
+                .readPaperPillButtonStyle()
             }
-            if let onAskAgent {
-                Button(String(localized: "Ask Agent", bundle: bundle)) {
-                    let echoes = fan.echoes
-                    model.closeFan()
-                    onAskAgent(echoes)
-                }
-            }
+
             Spacer(minLength: 0)
+
             Menu {
+                if let onAskAgent {
+                    Button(String(localized: "Ask Agent…", bundle: bundle)) {
+                        let echoes = fan.echoes
+                        model.closeFan()
+                        onAskAgent(echoes)
+                    }
+                    Divider()
+                }
                 Button(String(localized: "Not Related", bundle: bundle)) {
                     Task { await model.dismiss(echo, context: LearningEchoModel.readingContext(fan.paperID)) }
                 }
@@ -153,7 +159,7 @@ struct EchoHandView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .frame(width: 20, height: 16)
+                    .frame(width: 24, height: 20)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)

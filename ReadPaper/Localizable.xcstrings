@@ -12,91 +12,6 @@
         }
       }
     },
-    "Remove Credential" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Credential"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除凭证"
-          }
-        }
-      }
-    },
-    "Remove Device Credential?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Device Credential?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除设备凭证？"
-          }
-        }
-      }
-    },
-    "Remove Device Credential…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Device Credential…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除设备凭证…"
-          }
-        }
-      }
-    },
-    "Sync is disconnected, but the device credential could not be removed from this device: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync is disconnected, but the device credential could not be removed from this device: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已断开同步，但无法从这台设备上删除设备凭证：%@"
-          }
-        }
-      }
-    },
-    "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这台设备将停止同步，并删除其设备凭证。本机和服务器上的论文都会保留。要重新同步，请再次导入设备凭证。"
-          }
-        }
-      }
-    },
     "“%@” and all of its local files, notes, reading state, and translation cache will be removed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -474,11 +389,29 @@
       }
     },
     "2303.08774 or https://arxiv.org/abs/2303.08774" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "2303.08774 或 https://arxiv.org/abs/2303.08774"
+          }
+        }
+      }
+    },
+    "2303.08774 or https://example.com/paper" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2303.08774 or https://example.com/paper"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2303.08774 或 https://example.com/paper"
           }
         }
       }
@@ -654,7 +587,6 @@
       }
     },
     "Add an arXiv ID, arXiv URL, web page URL, or a local PDF." : {
-      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -731,7 +663,6 @@
       }
     },
     "Add Your First Paper" : {
-      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1189,6 +1120,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "针对划选文字提问…"
+          }
+        }
+      }
+    },
+    "Ask across your papers, notes, and writings, with cited sources." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask across your papers, notes, and writings, with cited sources."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跨论文、笔记与写作稿提问，回答均附原文出处。"
           }
         }
       }
@@ -5152,6 +5100,7 @@
       }
     },
     "https://example.com/paper.html" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8913,6 +8862,57 @@
         }
       }
     },
+    "Remove Credential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Credential"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除凭证"
+          }
+        }
+      }
+    },
+    "Remove Device Credential?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Device Credential?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除设备凭证？"
+          }
+        }
+      }
+    },
+    "Remove Device Credential…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Device Credential…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除设备凭证…"
+          }
+        }
+      }
+    },
     "Remove from Favorites" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10263,6 +10263,23 @@
         }
       }
     },
+    "Sync is disconnected, but the device credential could not be removed from this device: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is disconnected, but the device credential could not be removed from this device: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已断开同步，但无法从这台设备上删除设备凭证：%@"
+          }
+        }
+      }
+    },
     "Sync is not connected." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11604,6 +11621,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此设备凭证无效或已被撤销，请导入新的设备凭证。"
+          }
+        }
+      }
+    },
+    "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台设备将停止同步，并删除其设备凭证。本机和服务器上的论文都会保留。要重新同步，请再次导入设备凭证。"
           }
         }
       }
@@ -13123,6 +13157,7 @@
       }
     },
     "Web page URL" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

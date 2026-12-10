@@ -334,6 +334,7 @@ struct WritingPaneView: View {
             Button(String(localized: "New Writing", bundle: bundle)) {
                 createWriting()
             }
+            .readPaperPillButtonStyle(prominent: true)
             .controlSize(.regular)
         }
         .padding(24)
@@ -353,9 +354,11 @@ struct WritingPaneView: View {
                 Button(String(localized: "Show Window", bundle: bundle)) {
                     openWindow(id: WritingWindowScene.id)
                 }
+                .readPaperPillButtonStyle(prominent: true)
                 Button(String(localized: "Move Back Here", bundle: bundle)) {
                     dismissWindow(id: WritingWindowScene.id)
                 }
+                .readPaperPillButtonStyle()
             }
             .fixedSize()
         }

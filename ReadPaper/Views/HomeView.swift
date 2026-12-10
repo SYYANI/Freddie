@@ -64,12 +64,15 @@ struct HomeView: View {
     }
 
     private enum LayoutMetrics {
-        static let maxContentWidth: CGFloat = 820
-        static let horizontalPadding: CGFloat = 28
-        static let verticalPadding: CGFloat = 24
+        static let maxContentWidth: CGFloat = 860
+        static let horizontalPaddingWide: CGFloat = 48
+        static let horizontalPaddingCompact: CGFloat = 24
+        static let topPadding: CGFloat = 44
+        static let bottomPadding: CGFloat = 56
         static let twoColumnBreakpoint: CGFloat = 620
         static let echoGridBreakpoint: CGFloat = 680
-        static let columnSpacing: CGFloat = 20
+        static let sectionSpacing: CGFloat = 32
+        static let columnSpacing: CGFloat = 24
         static let leftColumnRatio: CGFloat = 0.58
     }
 
@@ -182,7 +185,7 @@ struct HomeView: View {
         let intent = HomeInputIntent.classify(query)
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: LayoutMetrics.sectionSpacing) {
                 omnibarSection(intent: intent)
 
                 if case .search(let searchQuery) = intent, !isImporting {
@@ -201,8 +204,14 @@ struct HomeView: View {
                     contentWidth = width
                 }
             }
-            .padding(.horizontal, LayoutMetrics.horizontalPadding)
-            .padding(.vertical, LayoutMetrics.verticalPadding)
+            .padding(
+                .horizontal,
+                contentWidth >= LayoutMetrics.twoColumnBreakpoint
+                    ? LayoutMetrics.horizontalPaddingWide
+                    : LayoutMetrics.horizontalPaddingCompact
+            )
+            .padding(.top, LayoutMetrics.topPadding)
+            .padding(.bottom, LayoutMetrics.bottomPadding)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -325,9 +334,11 @@ struct HomeView: View {
 
                 omnibarTrailingControls(for: intent)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .readPaperFieldWell(isFocused: isOmnibarFocused)
+            .padding(.leading, 16)
+            .padding(.trailing, 8)
+            .padding(.vertical, 7)
+            .frame(minHeight: 44)
+            .readPaperCapsuleWell(isFocused: isOmnibarFocused)
 
             if isImporting {
                 if let arxivImportProgress = importModel.arxivProgress {
@@ -377,14 +388,11 @@ struct HomeView: View {
     private func omnibarTrailingControls(for intent: HomeInputIntent) -> some View {
         switch intent {
         case .empty:
-            Button {
+            Button(String(localized: "Choose PDF…", bundle: bundle)) {
                 chooseLocalPDF()
-            } label: {
-                Text("Choose PDF…", bundle: bundle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
+            .readPaperPillButtonStyle()
+            .controlSize(.small)
             .fixedSize()
             .disabled(isImporting)
 
@@ -409,7 +417,7 @@ struct HomeView: View {
             Button(String(localized: "Add Paper", bundle: bundle)) {
                 startArxivImport(rawInput)
             }
-            .readPaperGlassButtonStyle(prominent: true)
+            .readPaperPillButtonStyle(prominent: true)
             .controlSize(.small)
             .fixedSize()
             .disabled(isImporting)
@@ -418,7 +426,7 @@ struct HomeView: View {
             Button(String(localized: "Save Page", bundle: bundle)) {
                 startWebPageImport(rawInput)
             }
-            .readPaperGlassButtonStyle(prominent: true)
+            .readPaperPillButtonStyle(prominent: true)
             .controlSize(.small)
             .fixedSize()
             .disabled(isImporting)
@@ -431,7 +439,7 @@ struct HomeView: View {
                     query = ""
                     onAskAgent(submitted, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
                 }
-                .readPaperGlassButtonStyle(prominent: isQuestion)
+                .readPaperPillButtonStyle(prominent: isQuestion)
                 .controlSize(.small)
                 .fixedSize()
                 .disabled(isImporting)
@@ -498,7 +506,7 @@ struct HomeView: View {
             Button(String(localized: "Set Up Translation…", bundle: bundle)) {
                 openTranslationSetup()
             }
-            .readPaperGlassButtonStyle()
+            .readPaperPillButtonStyle()
             .controlSize(.small)
             .fixedSize()
 
@@ -533,9 +541,9 @@ struct HomeView: View {
                 limit: 4
             )
 
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: LayoutMetrics.sectionSpacing) {
                 if !activeContinueItems.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 14) {
                         sectionHeader(Text("Continue Reading", bundle: bundle))
 
                         HomeReadingHand(
@@ -595,29 +603,39 @@ struct HomeView: View {
     }
 
     private var emptyLibraryWelcomeCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 16) {
+            Text("Add Your First Paper", bundle: bundle)
+                .font(.system(size: 28, weight: .medium, design: isPaperAppearance ? .serif : .default))
+                .tracking(-0.4)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+
             Text("Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.", bundle: bundle)
-                .font(.body)
+                .font(.system(size: 15, weight: .regular))
+                .lineSpacing(4)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 460)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
                 Button(String(localized: "Choose PDF…", bundle: bundle)) {
                     chooseLocalPDF()
                 }
-                .readPaperGlassButtonStyle()
-                .controlSize(.regular)
+                .readPaperPillButtonStyle(prominent: true)
+                .controlSize(.large)
 
                 Button(String(localized: "New Writing", bundle: bundle)) {
                     onCreateWriting()
                 }
-                .readPaperGlassButtonStyle()
-                .controlSize(.regular)
+                .readPaperPillButtonStyle()
+                .controlSize(.large)
             }
+            .padding(.top, 4)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
+        .padding(.vertical, 56)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     @ViewBuilder
@@ -651,8 +669,8 @@ struct HomeView: View {
                     Button(String(localized: "Choose PDF…", bundle: bundle)) {
                         chooseLocalPDF()
                     }
-                    .buttonStyle(.borderless)
-                    .font(.callout)
+                    .readPaperPillButtonStyle()
+                    .controlSize(.small)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -706,7 +724,7 @@ struct HomeView: View {
 
     private func sectionHeader(_ title: Text) -> some View {
         title
-            .font(.system(.subheadline, design: isPaperAppearance ? .serif : .default).weight(.semibold))
+            .font(.system(size: 13, weight: .medium, design: isPaperAppearance ? .serif : .default))
             .foregroundStyle(.secondary)
     }
 
@@ -887,9 +905,8 @@ struct HomeView: View {
                     Button(String(localized: "Open in Paper", bundle: bundle)) {
                         onOpenCitation(item.citation, item.quote)
                     }
-                    .buttonStyle(.borderless)
+                    .readPaperPillButtonStyle()
                     .controlSize(.small)
-                    .font(.caption)
 
                     if let onAskAgent {
                         Button(String(localized: "Ask Agent", bundle: bundle)) {
@@ -916,7 +933,7 @@ struct HomeView: View {
                                 )
                             )
                         }
-                        .readPaperGlassButtonStyle(prominent: true)
+                        .readPaperPillButtonStyle(prominent: true)
                         .controlSize(.small)
                     }
                 }
@@ -1218,34 +1235,26 @@ private struct HomeCardModifier: ViewModifier {
         if isPaperAppearance {
             return ReadPaperTheme.cardColor(scheme: colorScheme)
         }
-        #if os(macOS)
-        return Color(nsColor: .controlBackgroundColor).opacity(0.65)
-        #else
-        return Color(uiColor: .secondarySystemGroupedBackground)
-        #endif
+        return Color.primary.opacity(0.032)
     }
 
     private var borderColor: Color {
         if isPaperAppearance {
             return ReadPaperTheme.cardBorderColor(scheme: colorScheme)
         }
-        #if os(macOS)
-        return Color.primary.opacity(0.08)
-        #else
-        return Color(uiColor: .separator).opacity(0.32)
-        #endif
+        return Color.primary.opacity(0.05)
     }
 
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(fillColor)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(borderColor, lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 0.5)
             }
     }
 }
@@ -1270,7 +1279,7 @@ private struct HomeInteractiveCard<Content: View>: View {
                     }
                 }
                 .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
-                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         #if os(macOS)
@@ -1327,15 +1336,6 @@ private struct HomeEchoCard: View {
         #endif
     }
 
-    private var anchorSystemImage: String {
-        switch item.anchor {
-        case .paper:
-            return "doc.text"
-        case .writing:
-            return "square.and.pencil"
-        }
-    }
-
     private var anchorLabel: String {
         AppLocalization.format("Related to “%@”", bundle: bundle, item.anchor.title)
     }
@@ -1366,7 +1366,7 @@ private struct HomeEchoCard: View {
     }
 
     private var tooltipText: String {
-        [event.kind.echoTitle(bundle: bundle), reasonText].compactMap { $0 }.joined(separator: "\n")
+        [event.kind.echoTitle(bundle: bundle), reasonText, anchorLabel].compactMap { $0 }.joined(separator: "\n")
     }
 
     private var accessibilityLabelText: String {
@@ -1388,7 +1388,7 @@ private struct HomeEchoCard: View {
             }
             .modifier(HomeCardModifier(isPaperAppearance: isPaperAppearance, colorScheme: colorScheme))
             .opacity(isOpened ? 0.78 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .onTapGesture(perform: onOpen)
             .contextMenu {
                 menuActions
@@ -1445,40 +1445,24 @@ private struct HomeEchoCard: View {
     }
 
     private var footerSection: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: event.kind.systemImage)
-                    .accessibilityHidden(true)
+        HStack(spacing: 5) {
+            Image(systemName: event.kind.systemImage)
+                .accessibilityHidden(true)
 
-                Text(sourcePaperTitle)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            Text(sourcePaperTitle)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
-                Text(locationLabel)
-                    .lineLimit(1)
-                    .fixedSize()
+            Text(locationLabel)
+                .lineLimit(1)
+                .fixedSize()
 
-                Spacer(minLength: 0)
-            }
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .overlay(alignment: .trailing) {
-                moreMenuButton
-            }
-
-            Divider()
-                .opacity(0.45)
-
-            HStack(spacing: 5) {
-                Image(systemName: anchorSystemImage)
-                    .accessibilityHidden(true)
-                Text(anchorLabel)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-            }
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .overlay(alignment: .trailing) {
+            moreMenuButton
         }
     }
 
@@ -1815,10 +1799,9 @@ private struct HomeReadingHand: View {
                                 onContinueTranslation(item.id)
                             } label: {
                                 Label(String(localized: "Continue Translation", bundle: bundle), systemImage: "translate")
-                                    .font(.caption.weight(.semibold))
                             }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
+                            .readPaperPillButtonStyle()
+                            .controlSize(.small)
                             .fixedSize()
                         }
                     }

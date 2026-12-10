@@ -378,9 +378,11 @@ struct ResearchAgentPaneView: View {
                 Button(String(localized: "Show Window", bundle: bundle)) {
                     openWindow(id: AgentWindowScene.id)
                 }
+                .readPaperPillButtonStyle(prominent: true)
                 Button(String(localized: "Move Back Here", bundle: bundle)) {
                     dismissWindow(id: AgentWindowScene.id)
                 }
+                .readPaperPillButtonStyle()
             }
             .fixedSize()
         }
@@ -422,7 +424,8 @@ struct ResearchAgentPaneView: View {
                             errorBanner(errorMessage)
                         }
                     }
-                    .padding(16)
+                    .padding(.horizontal, presentation == .window ? 32 : 16)
+                    .padding(.vertical, presentation == .window ? 24 : 16)
                     .frame(maxWidth: presentation == .window ? 760 : .infinity, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -448,28 +451,50 @@ struct ResearchAgentPaneView: View {
     }
 
     private var emptyThreadWelcome: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let paper = activePaper {
-                starterPromptButton(
-                    String(localized: "How does this paper relate to my earlier notes?", bundle: bundle),
-                    seed: ResearchAgentSeedContext(
-                        entryPoint: .agentPane,
-                        paperID: paper.id,
-                        paperTitle: paper.title
-                    )
-                )
-            } else {
-                starterPromptButton(
-                    String(localized: "Do newer papers answer my open questions?", bundle: bundle),
-                    seed: ResearchAgentSeedContext(entryPoint: .agentPane)
-                )
-                starterPromptButton(
-                    String(localized: "Compare the trade-offs in papers I read recently.", bundle: bundle),
-                    seed: ResearchAgentSeedContext(entryPoint: .agentPane)
-                )
+        let isWindow = presentation == .window
+        return VStack(alignment: isWindow ? .center : .leading, spacing: 14) {
+            VStack(alignment: isWindow ? .center : .leading, spacing: 6) {
+                Text("Research Agent", bundle: bundle)
+                    .font(.system(size: isWindow ? 28 : 20, weight: .medium, design: displayAppearance == .paper ? .serif : .default))
+                    .tracking(isWindow ? -0.4 : -0.2)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(isWindow ? .center : .leading)
+
+                Text("Ask across your papers, notes, and writings, with cited sources.", bundle: bundle)
+                    .font(.system(size: isWindow ? 15 : 13))
+                    .lineSpacing(3)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(isWindow ? .center : .leading)
+                    .frame(maxWidth: isWindow ? 460 : nil, alignment: isWindow ? .center : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
+            VStack(alignment: isWindow ? .center : .leading, spacing: 8) {
+                if let paper = activePaper {
+                    starterPromptButton(
+                        String(localized: "How does this paper relate to my earlier notes?", bundle: bundle),
+                        seed: ResearchAgentSeedContext(
+                            entryPoint: .agentPane,
+                            paperID: paper.id,
+                            paperTitle: paper.title
+                        )
+                    )
+                } else {
+                    starterPromptButton(
+                        String(localized: "Do newer papers answer my open questions?", bundle: bundle),
+                        seed: ResearchAgentSeedContext(entryPoint: .agentPane)
+                    )
+                    starterPromptButton(
+                        String(localized: "Compare the trade-offs in papers I read recently.", bundle: bundle),
+                        seed: ResearchAgentSeedContext(entryPoint: .agentPane)
+                    )
+                }
+            }
+            .padding(.top, 4)
         }
-        .padding(.vertical, 12)
+        .padding(.top, isWindow ? 48 : 16)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: isWindow ? .center : .leading)
         .onAppear {
             if presentation == .window {
                 isComposerFocused = true
@@ -478,33 +503,14 @@ struct ResearchAgentPaneView: View {
     }
 
     private func starterPromptButton(_ prompt: String, seed: ResearchAgentSeedContext) -> some View {
-        Button {
+        ResearchAgentStarterChip(prompt: prompt) {
             center.launch(
                 prompt: prompt,
                 seed: seed,
                 startsNewThread: center.currentThread == nil || !(center.currentThread?.turns.isEmpty ?? true),
                 modelContext: modelContext
             )
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "arrow.turn.down.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(prompt)
-                    .font(.callout)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.quaternary.opacity(0.32))
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 
     private func pendingSeedCard(_ seed: ResearchAgentSeedContext) -> some View {
@@ -571,15 +577,14 @@ struct ResearchAgentPaneView: View {
         return VStack(alignment: .leading, spacing: 10) {
             // Reader prompt
             Text(turn.prompt)
-                .font(.callout.weight(.semibold))
+                .font(.callout.weight(.medium))
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.quaternary.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.primary.opacity(0.055))
                 }
 
             // Bounded tool trace disclosure
@@ -794,13 +799,12 @@ struct ResearchAgentPaneView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !center.pendingPrompt.isEmpty {
                 Text(center.pendingPrompt)
-                    .font(.callout.weight(.semibold))
-                    .padding(.horizontal, 12)
+                    .font(.callout.weight(.medium))
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.quaternary.opacity(0.35))
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.primary.opacity(0.055))
                     }
             }
 
@@ -892,8 +896,8 @@ struct ResearchAgentPaneView: View {
                         .font(.system(size: 22))
                         .foregroundStyle(
                             center.draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? Color.secondary.opacity(0.4)
-                                : Color.accentColor
+                                ? Color.secondary.opacity(0.35)
+                                : Color.primary
                         )
                 }
                 .buttonStyle(.plain)
@@ -960,5 +964,44 @@ struct ResearchAgentPaneView: View {
         case .synthesizing:
             return String(localized: "Writing answer…", bundle: bundle)
         }
+    }
+}
+
+private struct ResearchAgentStarterChip: View {
+    let prompt: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+
+                Text(prompt)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background {
+                Capsule()
+                    .fill(Color.primary.opacity(isHovered ? 0.075 : 0.032))
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        #if os(macOS)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        #endif
     }
 }
