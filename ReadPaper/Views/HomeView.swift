@@ -107,7 +107,15 @@ struct HomeView: View {
     var onOpenSettings: (() -> Void)? = nil
     var onAskAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
 
-    @State private var query = ""
+    @Binding var query: String
+    @Binding var searchIndex: Int
+
+    private var emptyLibrary: Bool { papers.isEmpty && writingLibrary.writings.isEmpty }
+
+    private var results: HomeSearchResults {
+        HomeFeedBuilder.search(query: query, papers: papers, writings: writingLibrary.writings)
+    }
+
     #if os(macOS)
     @State private var isOmnibarFocused = false
     @State private var omnibarFocusRequestID = 0
@@ -190,14 +198,24 @@ struct HomeView: View {
     var body: some View {
         let intent = HomeInputIntent.classify(query)
 
-        ScrollView {
+        ScrollViewReader { proxy in
+            homeScroll(intent: intent)
+                .onChange(of: searchIndex, initial: true) { _, index in
+                    if case .search = intent { proxy.scrollTo(index) }
+                }
+        }
+    }
+
+    private func homeScroll(intent: HomeInputIntent) -> some View {
+        let matches: HomeSearchResults? = if case .search = intent { results } else { nil }
+        return ScrollView {
             VStack(alignment: .leading, spacing: LayoutMetrics.sectionSpacing) {
-                omnibarSection(intent: intent)
-                    .frame(maxWidth: LayoutMetrics.omnibarMaxWidth, alignment: .leading)
+                omnibarSection(intent: intent, matches: matches)
+                    .frame(maxWidth: emptyLibrary && intent == .empty ? 460 : LayoutMetrics.omnibarMaxWidth, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .center)
 
-                if case .search(let searchQuery) = intent, !isImporting {
-                    searchResultsSection(query: searchQuery)
+                if let matches, !isImporting {
+                    searchResultsSection(matches)
                         .frame(maxWidth: LayoutMetrics.omnibarMaxWidth, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .center)
                 } else {
@@ -231,8 +249,12 @@ struct HomeView: View {
         }
         .onDisappear {
             importModel.homeDidDisappear()
+            if case .search = HomeInputIntent.classify(query) { return }
+            query = ""
+            searchIndex = 0
         }
         .onChange(of: query) { _, _ in
+            searchIndex = 0
             if importModel.errorMessage != nil {
                 importModel.errorMessage = nil
             }
@@ -300,13 +322,20 @@ struct HomeView: View {
         }
     }
 
-    private func omnibarSection(intent: HomeInputIntent) -> some View {
-        let placeholder = String(
+    private func omnibarSection(intent: HomeInputIntent, matches: HomeSearchResults?) -> some View {
+        let placeholder = emptyLibrary ? String(localized: "Paper link, web address or arXiv ID", bundle: bundle) : String(
             localized: "Search papers and writings, or paste a link to add…",
             bundle: bundle
         )
 
         return VStack(alignment: .leading, spacing: 10) {
+            if emptyLibrary && intent == .empty {
+                ReadPaperEmptyState(
+                    String(localized: "Add Your First Paper", bundle: bundle),
+                    message: String(localized: "Paste a link, enter an arXiv ID, or drop a PDF anywhere.", bundle: bundle)
+                )
+                .padding(.bottom, -20)
+            }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: ReadPaperFontSize.body, weight: .medium))
@@ -320,6 +349,17 @@ struct HomeView: View {
                     isFocused: $isOmnibarFocused,
                     focusRequestID: omnibarFocusRequestID,
                     isDisabled: isImporting,
+                    moveSelection: { delta in
+                        guard let matches, !matches.isEmpty else { return false }
+                        searchIndex = matches.index(afterMoving: delta, from: searchIndex)
+                        return true
+                    },
+                    askAgent: {
+                        guard case .search(let prompt) = intent, let onAskAgent else { return false }
+                        query = ""
+                        onAskAgent(prompt, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
+                        return true
+                    },
                     onSubmit: {
                         submitOmnibar(intent: intent)
                     },
@@ -364,7 +404,7 @@ struct HomeView: View {
                     #endif
                 }
 
-                omnibarTrailingControls(for: intent)
+                if !emptyLibrary || intent != .empty { omnibarTrailingControls(for: intent, hasMatches: matches?.isEmpty == false) }
             }
             .padding(.leading, 12)
             .padding(.trailing, 6)
@@ -383,6 +423,9 @@ struct HomeView: View {
             }
             #endif
             .readPaperEntryWell(isFocused: isOmnibarFocused)
+            if emptyLibrary && intent == .empty {
+                emptyLibraryActions
+            }
 
             if isImporting {
                 if let arxivImportProgress = importModel.arxivProgress {
@@ -437,7 +480,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func omnibarTrailingControls(for intent: HomeInputIntent) -> some View {
+    private func omnibarTrailingControls(for intent: HomeInputIntent, hasMatches: Bool) -> some View {
         switch intent {
         case .empty:
             HStack(spacing: 6) {
@@ -494,13 +537,19 @@ struct HomeView: View {
 
         case .search(let searchQuery):
             if let onAskAgent, !searchQuery.isEmpty {
-                let isQuestion = HomeInputIntent.looksLikeAgentQuestion(searchQuery)
-                Button(String(localized: "Ask Agent", bundle: bundle)) {
+                Button {
                     let submitted = searchQuery
                     query = ""
                     onAskAgent(submitted, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("Ask Agent", bundle: bundle)
+                        #if os(macOS)
+                        Text(verbatim: "⌘↵").accessibilityHidden(true)
+                        #endif
+                    }
                 }
-                .readPaperPillButtonStyle(prominent: isQuestion)
+                .readPaperPillButtonStyle(prominent: !hasMatches)
                 .controlSize(.small)
                 .fixedSize()
                 .disabled(isImporting)
@@ -592,9 +641,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var workspaceSection: some View {
-        if papers.isEmpty && writingLibrary.writings.isEmpty {
-            emptyLibraryWelcomeCard
-        } else {
+        if !emptyLibrary {
             let activeContinueItems = continueItems
             let recentItems = HomeFeedBuilder.recentlyAdded(
                 papers: papers,
@@ -664,14 +711,8 @@ struct HomeView: View {
         }
     }
 
-    private var emptyLibraryWelcomeCard: some View {
-        ReadPaperEmptyState(
-            String(localized: "Add Your First Paper", bundle: bundle),
-            message: String(
-                localized: "Paste an arXiv link or web address above, drop a PDF anywhere, or start a new writing.",
-                bundle: bundle
-            )
-        ) {
+    private var emptyLibraryActions: some View {
+        HStack(spacing: 8) {
             Button(String(localized: "New Writing", bundle: bundle)) {
                 onCreateWriting()
             }
@@ -684,7 +725,9 @@ struct HomeView: View {
             .readPaperPillButtonStyle(prominent: true)
             .controlSize(.large)
         }
-        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 6)
+        .disabled(isImporting)
     }
 
     @ViewBuilder
@@ -998,13 +1041,8 @@ struct HomeView: View {
         }
     }
 
-    private func searchResultsSection(query searchQuery: String) -> some View {
-        let results = HomeFeedBuilder.search(
-            query: searchQuery,
-            papers: papers,
-            writings: writingLibrary.writings
-        )
-
+    private func searchResultsSection(_ results: HomeSearchResults) -> some View {
+        let active = results.index(afterMoving: 0, from: searchIndex)
         return Group {
             if results.isEmpty {
                 Text("No matching papers or writings", bundle: bundle)
@@ -1023,7 +1061,9 @@ struct HomeView: View {
                                     if index > 0 {
                                         homeRowDivider
                                     }
-                                    searchPaperRow(paper)
+                                    searchPaperRow(paper, index: index)
+                                        .modifier(SearchHighlight(selected: index == active))
+                                        .id(index)
                                 }
                             }
                         }
@@ -1038,7 +1078,9 @@ struct HomeView: View {
                                     if index > 0 {
                                         homeRowDivider
                                     }
-                                    searchWritingRow(writing)
+                                    searchWritingRow(writing, citation: results.matchedCitations[writing.id])
+                                        .modifier(SearchHighlight(selected: index + results.papers.count == active))
+                                        .id(index + results.papers.count)
                                 }
                             }
                         }
@@ -1048,13 +1090,16 @@ struct HomeView: View {
         }
     }
 
-    private func searchPaperRow(_ paper: Paper) -> some View {
+    private func searchPaperRow(_ paper: Paper, index: Int) -> some View {
         let subtitleParts: [String] = [
             paper.authors.isEmpty ? nil : paper.authors.prefix(2).joined(separator: ", "),
             paper.arxivID.map { "arXiv:\($0)" } ?? paper.doi
         ].compactMap { $0 }
 
-        return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onSelectPaper(paper.id) }) {
+        return HomePlainRow(isPaperAppearance: isPaperAppearance, action: {
+            searchIndex = index
+            onSelectPaper(paper.id)
+        }) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(paper.title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
@@ -1074,25 +1119,23 @@ struct HomeView: View {
         }
     }
 
-    private func searchWritingRow(_ writing: WritingMetadata) -> some View {
+    private func searchWritingRow(_ writing: WritingMetadata, citation: String?) -> some View {
         let title = writing.title.isEmpty
             ? String(localized: "Untitled Writing", bundle: bundle)
             : writing.title
 
         return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onOpenWriting(writing.id) }) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                Spacer(minLength: 8)
-
-                Text(writingMetadataLabel(for: writing))
+                Text(citation.map { AppLocalization.format("Cites “%@”", bundle: bundle, $0) } ?? writingMetadataLabel(for: writing))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
@@ -1105,10 +1148,14 @@ struct HomeView: View {
             startArxivImport(rawInput)
         case .webPage(_, let rawInput):
             startWebPageImport(rawInput)
-        case .search(let searchQuery):
-            if let onAskAgent, HomeInputIntent.submitsToAgent(searchQuery, libraryTitles: papers.lazy.map(\.title)) {
-                query = ""
-                onAskAgent(searchQuery, ResearchAgentSeedContext(entryPoint: .homeOmnibar))
+        case .search:
+            let matches = results
+            guard !matches.isEmpty else { return }
+            searchIndex = matches.index(afterMoving: 0, from: searchIndex)
+            if searchIndex < matches.papers.count {
+                onSelectPaper(matches.papers[searchIndex].id)
+            } else {
+                onOpenWriting(matches.writings[searchIndex - matches.papers.count].id)
             }
         case .empty:
             break
@@ -1287,6 +1334,35 @@ private struct HomeCardModifier: ViewModifier {
     }
 }
 
+private struct SearchHighlight: ViewModifier {
+    @Environment(\.localizationBundle) private var bundle
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.trailing, 60)
+            .overlay(alignment: .trailing) {
+                if selected {
+                    HStack(spacing: 4) {
+                        Text("Open", bundle: bundle)
+                        Image(systemName: "return")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+                }
+            }
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.control)
+                        .fill(Color.accentColor.opacity(0.11))
+                        .padding(.horizontal, -8)
+                }
+            }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 /// Frameless list row whose text sits flush with its section header at rest and gains a soft
 /// rounded hover cushion without shifting layout bounds.
 private struct HomePlainRow<Content: View>: View {
@@ -1397,6 +1473,14 @@ private struct HomeOmnibarInlineAction: View {
 final class HomeOmnibarAppKitTextField: NSTextField {
     var allowProgrammaticFocus = false
     var onFocusChange: ((Bool) -> Void)?
+    var askAgent: (() -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.keyCode == 36, event.modifierFlags.contains(.command),
+           let editor = currentEditor() as? NSTextView, !editor.hasMarkedText(),
+           askAgent?() == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override var acceptsFirstResponder: Bool {
         guard isEnabled else { return false }
@@ -1456,12 +1540,16 @@ final class HomeOmnibarAppKitTextField: NSTextField {
     }
 }
 
-private struct HomeOmnibarTextField: NSViewRepresentable {
+/// Also used by the library sidebar's search field: it takes focus only on click or Tab,
+/// never automatically when the window opens.
+struct HomeOmnibarTextField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
     @Binding var isFocused: Bool
     let focusRequestID: Int
     let isDisabled: Bool
+    let moveSelection: (Int) -> Bool
+    let askAgent: () -> Bool
     let onSubmit: () -> Void
     /// Returns `true` if Escape handled clearing state and should keep focus, `false` to resign focus.
     let onEscape: () -> Bool
@@ -1509,6 +1597,9 @@ private struct HomeOmnibarTextField: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: HomeOmnibarAppKitTextField, context: Context) {
+        nsView.askAgent = askAgent
+        context.coordinator.moveSelection = moveSelection
+        context.coordinator.askAgent = askAgent
         context.coordinator.onSubmit = onSubmit
         context.coordinator.onEscape = onEscape
         nsView.placeholderString = placeholder
@@ -1532,6 +1623,8 @@ private struct HomeOmnibarTextField: NSViewRepresentable {
         @Binding private var text: String
         @Binding private var isFocused: Bool
         var lastFocusRequestID: Int
+        var moveSelection: (Int) -> Bool = { _ in false }
+        var askAgent: () -> Bool = { false }
         var onSubmit: () -> Void
         var onEscape: () -> Bool
 
@@ -1579,8 +1672,11 @@ private struct HomeOmnibarTextField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            if commandSelector == #selector(NSResponder.moveDown(_:)) { return moveSelection(1) }
+            if commandSelector == #selector(NSResponder.moveUp(_:)) { return moveSelection(-1) }
             if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                guard !textView.hasMarkedText() else { return false }
+                if NSApp.currentEvent?.modifierFlags.contains(.command) == true && askAgent() { return true }
                 onSubmit()
                 return true
             }
@@ -2109,9 +2205,9 @@ private struct HomeReadingHand: View {
                     }
 
                     Text(summary)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
             }
             .id(item.id)
@@ -2137,6 +2233,10 @@ private struct HomeReadingHand: View {
             }
         } else if let pageCount {
             parts.append(AppLocalization.format("Page %1$lld of %2$lld", bundle: bundle, item.pageIndex + 1, pageCount))
+            if let fraction = item.readFraction(pageCount: pageCount) {
+                let percent = Int((fraction * 100).rounded())
+                parts.append(AppLocalization.format("%lld%% read", bundle: bundle, percent))
+            }
         } else {
             parts.append(AppLocalization.format("Page %lld", bundle: bundle, item.pageIndex + 1))
         }

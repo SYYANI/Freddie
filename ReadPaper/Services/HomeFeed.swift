@@ -155,13 +155,19 @@ struct HomeRecentPaperItem: Identifiable, Equatable {
 struct HomeSearchResults: Equatable {
     var papers: [Paper]
     var writings: [WritingMetadata]
+    var matchedCitations: [UUID: String] = [:]
 
     var isEmpty: Bool {
         papers.isEmpty && writings.isEmpty
     }
 
+    func index(afterMoving delta: Int, from index: Int) -> Int {
+        let last = max(0, papers.count + writings.count - 1)
+        return min(last, max(0, min(index, last) + delta))
+    }
+
     static func == (lhs: HomeSearchResults, rhs: HomeSearchResults) -> Bool {
-        lhs.papers.elementsEqual(rhs.papers, by: ===) && lhs.writings == rhs.writings
+        lhs.papers.elementsEqual(rhs.papers, by: ===) && lhs.writings == rhs.writings && lhs.matchedCitations == rhs.matchedCitations
     }
 }
 
@@ -397,6 +403,14 @@ enum HomeFeedBuilder {
         }
     }
 
+    static func paperMatcher(_ query: String) -> (Paper) -> Bool {
+        let tokens = query.split(whereSeparator: \.isWhitespace).map { foldSearchText(String($0)) }
+        return { paper in
+            let fields = searchableFields(for: paper)
+            return tokens.allSatisfy { token in fields.contains { $0.contains(token) } }
+        }
+    }
+
     static func search(
         query: String,
         papers: [Paper],
@@ -421,12 +435,7 @@ enum HomeFeedBuilder {
         let matchedPapers: [Paper]
         if paperLimit > 0 {
             matchedPapers = Array(
-                papers.lazy.filter { paper in
-                    let fields = searchableFields(for: paper)
-                    return tokens.allSatisfy { token in
-                        fields.contains { $0.contains(token) }
-                    }
-                }
+                papers.lazy.filter(paperMatcher(query))
                 .prefix(paperLimit)
             )
         } else {
@@ -449,7 +458,15 @@ enum HomeFeedBuilder {
             matchedWritings = []
         }
 
-        return HomeSearchResults(papers: matchedPapers, writings: matchedWritings)
+        var matches = HomeSearchResults(papers: matchedPapers, writings: matchedWritings)
+        for writing in matchedWritings {
+            let title = foldSearchText(writing.title)
+            if let token = tokens.first(where: { !title.contains($0) }),
+               let id = writing.citedPaperIDs.first(where: { paperTitlesByID[$0]?.contains(token) == true }) {
+                matches.matchedCitations[writing.id] = papers.first { $0.id == id }?.title
+            }
+        }
+        return matches
     }
 
     static func writingExcerpt(from markdown: String, maxLength: Int = 96) -> String? {

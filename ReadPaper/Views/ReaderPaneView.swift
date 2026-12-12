@@ -111,6 +111,8 @@ struct ReaderPaneView: View {
     @Binding var storedReaderMode: ReaderMode
     @Binding var displayMode: TranslationDisplayMode
     @Binding var isInspectorCollapsed: Bool
+    @Binding var focusReading: Bool
+    @Binding var translatedHTMLPaperID: UUID?
     @Binding var noteSelectionContext: NoteSelectionContext?
     @Binding var noteNavigationRequest: NoteNavigationRequest?
     @Binding var sidenoteFocusRequest: SidenoteFocusRequest?
@@ -208,6 +210,8 @@ struct ReaderPaneView: View {
     @State private var selectionRecallTask: Task<Void, Never>?
     @State private var openQuestionNotice: LearningOpenQuestionNotice?
     @State private var homeImport = HomeImportModel()
+    @State private var homeQuery = ""
+    @State private var homeSearchIndex = 0
     @State private var isOpenQuestionListPresented = false
     @State private var htmlSelectionHighlightResetToken = 0
     @State private var htmlNativeSelectionClearToken = 0
@@ -1005,6 +1009,16 @@ struct ReaderPaneView: View {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
 
+            ToolbarItem(placement: .primaryAction) {
+                Button { focusReading.toggle() } label: {
+                    Label(
+                        focusReading ? String(localized: "Exit Focus Reading", bundle: bundle) : String(localized: "Focus Reading", bundle: bundle),
+                        systemImage: focusReading ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                    )
+                }
+                .help(focusReading ? String(localized: "Exit Focus Reading", bundle: bundle) : String(localized: "Focus Reading", bundle: bundle))
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     toggleInspectorCollapsed()
@@ -2175,7 +2189,9 @@ struct ReaderPaneView: View {
                         onOpenWriting: onOpenWriting,
                         onCreateWriting: onCreateWriting,
                         onOpenCitation: onOpenCitation,
-                        onAskAgent: onLaunchAgent
+                        onAskAgent: onLaunchAgent,
+                        query: $homeQuery,
+                        searchIndex: $homeSearchIndex
                     )
                 } else {
                     switch readerMode {
@@ -2628,6 +2644,7 @@ struct ReaderPaneView: View {
                     },
                     onSegmentTranslated: { update in
                         displayMode = .bilingual
+                        if translatedHTMLPaperID != paper.id { translatedHTMLPaperID = paper.id }
                         htmlSegmentUpdate = update
                     }
                 )

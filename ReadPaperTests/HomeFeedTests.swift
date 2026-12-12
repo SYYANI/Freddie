@@ -304,6 +304,16 @@ final class HomeFeedTests: XCTestCase {
 
     // MARK: - Search
 
+    func testReadingColumnsKeepRoomForText() {
+        XCTAssertFalse(ReadingColumns.hidesLibrary(window: 1040, reading: false, bilingual: false))
+        XCTAssertTrue(ReadingColumns.hidesLibrary(window: 1040, reading: true, bilingual: false))
+        XCTAssertFalse(ReadingColumns.hidesLibrary(window: 1220, reading: true, bilingual: false))
+        XCTAssertTrue(ReadingColumns.hidesLibrary(window: 1600, reading: true, bilingual: true))
+        XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1040, sidebar: 240), 280)
+        XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1220, sidebar: 340), 360)
+        XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1600, sidebar: 0), 640)
+    }
+
     func testSearchMatchesAllTokensAcrossPaperAndWritingFields() {
         let attentionPaper = Paper(
             arxivID: "1706.03762",
@@ -348,6 +358,15 @@ final class HomeFeedTests: XCTestCase {
         )
         XCTAssertTrue(combined.papers.isEmpty)
         XCTAssertEqual(combined.writings, [synthesisWriting])
+        XCTAssertEqual(combined.matchedCitations[synthesisWriting.id], attentionPaper.title)
+
+        let matches = HomeFeedBuilder.search(query: "attention", papers: [attentionPaper], writings: [synthesisWriting])
+        XCTAssertEqual(matches.index(afterMoving: 1, from: 0), 1)
+        XCTAssertEqual(matches.index(afterMoving: 1, from: 1), 1)
+        XCTAssertEqual(matches.index(afterMoving: -1, from: 1), 0)
+        XCTAssertEqual(combined.index(afterMoving: 0, from: 5), 0)
+        XCTAssertTrue(HomeFeedBuilder.paperMatcher("frechet heusel")(fidPaper))
+        XCTAssertFalse(HomeFeedBuilder.paperMatcher("frechet heusel")(attentionPaper))
 
         let authorAndTag = HomeFeedBuilder.search(
             query: "vaswani classic",

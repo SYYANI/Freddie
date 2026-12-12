@@ -661,6 +661,23 @@
         }
       }
     },
+    "Add to Context" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Context"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入上下文"
+          }
+        }
+      }
+    },
     "Add to Favorites" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2266,6 +2283,22 @@
         }
       }
     },
+    "Cites “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cites “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用了《%1$@》"
+          }
+        }
+      }
+    },
     "Clear" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2440,6 +2473,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在收集论文上下文..."
+          }
+        }
+      }
+    },
+    "Compact List" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compact List"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紧凑列表"
           }
         }
       }
@@ -3833,6 +3882,23 @@
         }
       }
     },
+    "Exit Focus Reading" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Focus Reading"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出专注阅读"
+          }
+        }
+      }
+    },
     "Expand Section" : {
       "localizations" : {
         "en" : {
@@ -3866,6 +3932,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已展开"
+          }
+        }
+      }
+    },
+    "Explain" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解释"
           }
         }
       }
@@ -4384,6 +4467,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加第一篇论文"
+          }
+        }
+      }
+    },
+    "Focus Reading" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus Reading"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "专注阅读"
           }
         }
       }
@@ -6999,6 +7099,7 @@
       }
     },
     "No papers yet" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -7753,6 +7854,22 @@
         }
       }
     },
+    "Paper link, web address or arXiv ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper link, web address or arXiv ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "论文链接、网页地址或 arXiv 编号"
+          }
+        }
+      }
+    },
     "Paper not found." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7838,6 +7955,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留给下一个问题的原文。在划词浮层里按住 Option 点按“询问 Agent”可以继续添加。"
+          }
+        }
+      }
+    },
+    "Paste a link, enter an arXiv ID, or drop a PDF anywhere." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste a link, enter an arXiv ID, or drop a PDF anywhere."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴链接、输入 arXiv 编号，或把 PDF 拖到窗口中。"
           }
         }
       }
@@ -9536,6 +9669,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查找范围"
+          }
+        }
+      }
+    },
+    "Search Library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Library"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索资料库"
           }
         }
       }

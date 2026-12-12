@@ -80,6 +80,8 @@ struct IPadReaderPaneView: View {
     @State private var isAnnotating = false
     @State private var translationContinuationPaperID: UUID?
     @State private var homeImport = HomeImportModel()
+    @State private var homeQuery = ""
+    @State private var homeSearchIndex = 0
     @StateObject private var pdfAnnotationSession = PDFAnnotationSession()
 
     private var pdfAttachment: PaperAttachment? {
@@ -228,7 +230,9 @@ struct IPadReaderPaneView: View {
                     onCreateWriting: onCreateWriting,
                     onOpenCitation: onOpenCitation,
                     onOpenSettings: onOpenSettings,
-                    onAskAgent: onAskAgent
+                    onAskAgent: onAskAgent,
+                    query: $homeQuery,
+                    searchIndex: $homeSearchIndex
                 )
                 .overlay(alignment: .bottom) {
                     translationActivityCapsule

@@ -419,68 +419,95 @@ struct SelectionAssistantOverlay: View {
             .frame(width: SelectionAssistantLayout.questionFieldWidth)
             .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         } else {
-            HStack(spacing: 4) {
-                actionButton(
-                    .explain,
-                    title: String(localized: "Explain Selected Text", bundle: bundle),
-                    systemImage: "sparkles"
-                )
-                actionButton(
-                    .ask,
-                    title: String(localized: "Ask AI About Selected Text", bundle: bundle),
-                    systemImage: "bubble.left"
-                )
-                actionButton(
-                    .translate,
-                    title: String(localized: "Translate Selected Text", bundle: bundle),
-                    systemImage: "translate"
-                )
-                if let onAskAgent {
-                    Button {
-                        if let onCollectForAgent, NSEvent.modifierFlags.contains(.option) {
-                            onCollectForAgent(selection)
-                            return
-                        }
-                        onInteractionBegan()
-                        onAskAgent(selection, nil)
-                    } label: {
-                        Image(systemName: "sparkles.rectangle.stack")
-                            .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(SelectionAssistantCircleButtonStyle())
-                    .help(
-                        onCollectForAgent == nil
-                            ? String(localized: "Ask Agent", bundle: bundle)
-                            : String(localized: "Ask Agent (Option-click to set the passage aside for your next question)", bundle: bundle)
-                    )
-                    .accessibilityLabel(String(localized: "Ask Agent", bundle: bundle))
-                    .accessibilityAction(named: Text("Set Aside for Agent", bundle: bundle)) {
-                        onCollectForAgent?(selection)
-                    }
-                }
-                if let quoteInWriting {
-                    Divider()
-                        .frame(height: 18)
-                        .padding(.horizontal, 2)
-                    Button {
-                        onInteractionBegan()
-                        quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
-                    } label: {
-                        Image(systemName: "text.quote")
-                            .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(SelectionAssistantCircleButtonStyle())
-                    .help(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
-                    .accessibilityLabel(String(localized: "Quote in Writing", bundle: bundle))
-                }
+            ViewThatFits(in: .horizontal) {
+                selectionActions(labels: true)
+                selectionActions(labels: false)
             }
             .padding(6)
             .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         }
+    }
+
+    private func selectionActions(labels: Bool) -> some View {
+        HStack(spacing: 4) {
+            actionButton(
+                .explain,
+                label: labels ? String(localized: "Explain", bundle: bundle) : nil,
+                title: String(localized: "Explain Selected Text", bundle: bundle),
+                systemImage: "sparkles"
+            )
+            actionButton(
+                .ask,
+                title: String(localized: "Ask AI About Selected Text", bundle: bundle),
+                systemImage: "bubble.left"
+            )
+            actionButton(
+                .translate,
+                label: labels ? String(localized: "Translate", bundle: bundle) : nil,
+                title: String(localized: "Translate Selected Text", bundle: bundle),
+                systemImage: "translate"
+            )
+            if let onAskAgent {
+                Button {
+                    if let onCollectForAgent, NSEvent.modifierFlags.contains(.option) {
+                        onCollectForAgent(selection)
+                        return
+                    }
+                    onInteractionBegan()
+                    onAskAgent(selection, nil)
+                } label: {
+                    selectionLabel("sparkles.rectangle.stack", text: labels ? String(localized: "Ask Agent", bundle: bundle) : nil)
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle())
+                .help(
+                    onCollectForAgent == nil
+                        ? String(localized: "Ask Agent", bundle: bundle)
+                        : String(localized: "Ask Agent (Option-click to set the passage aside for your next question)", bundle: bundle)
+                )
+                .accessibilityLabel(String(localized: "Ask Agent", bundle: bundle))
+                .accessibilityAction(named: Text("Set Aside for Agent", bundle: bundle)) {
+                    onCollectForAgent?(selection)
+                }
+            }
+            if let onCollectForAgent {
+                let title = String(localized: "Add to Context", bundle: bundle)
+                Button { onCollectForAgent(selection) } label: {
+                    selectionLabel("plus", text: labels ? title : nil)
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle())
+                .help(title)
+                .accessibilityLabel(title)
+            }
+            if let quoteInWriting {
+                Divider()
+                    .frame(height: 18)
+                    .padding(.horizontal, 2)
+                Button {
+                    onInteractionBegan()
+                    quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
+                } label: {
+                    Image(systemName: "text.quote")
+                        .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle())
+                .help(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
+                .accessibilityLabel(String(localized: "Quote in Writing", bundle: bundle))
+            }
+        }
+        .fixedSize()
+    }
+
+    private func selectionLabel(_ symbol: String, text: String?) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
+            if let text { Text(verbatim: text).font(.footnote) }
+        }
+        .padding(.horizontal, text == nil ? 0 : 6)
+        .frame(minWidth: 28, minHeight: 28)
+        .contentShape(Capsule())
     }
 
     private var resultCard: some View {
@@ -712,6 +739,7 @@ struct SelectionAssistantOverlay: View {
 
     private func actionButton(
         _ action: SelectionAssistantAction,
+        label: String? = nil,
         title: String,
         systemImage: String
     ) -> some View {
@@ -726,10 +754,7 @@ struct SelectionAssistantOverlay: View {
                 runInitialAction(action, question: nil)
             }
         } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
-                .frame(width: 28, height: 28)
-                .contentShape(Circle())
+            selectionLabel(systemImage, text: label)
         }
         .buttonStyle(SelectionAssistantCircleButtonStyle())
         .disabled(isWorking)
@@ -1254,10 +1279,11 @@ struct SelectionAssistantConversationView: View {
                 } else {
                     // Static Markdown rendering updates asynchronously and can
                     // produce a few sequential geometry changes. Wait for those
-                    // updates to settle before animating to the requested target.
+                    // updates to settle. Finish immediately so the animation
+                    // cannot snap a subsequent manual scroll back to the question.
                     try? await Task.sleep(for: .milliseconds(50))
                     guard Task.isCancelled == false else { return }
-                    withAnimation(.easeOut(duration: 0.22)) {
+                    withTransaction(Transaction(animation: nil)) {
                         proxy.scrollTo(target, anchor: target == .bottom ? .bottom : .top)
                     }
                 }
@@ -1468,16 +1494,27 @@ private struct SelectionAssistantConversationScrollUpdate: Equatable {
 }
 
 private struct SelectionAssistantCircleButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
     func makeBody(configuration: Configuration) -> some View {
+        SelectionAssistantCircleButtonBody(configuration: configuration)
+    }
+}
+
+/// Hover state must live in a view: `@State` on a `ButtonStyle` is never installed
+/// and keeps its initial value.
+private struct SelectionAssistantCircleButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    var body: some View {
         configuration.label
-            .foregroundStyle(configuration.isPressed ? Color.accentColor : Color.primary)
+            .foregroundStyle(Color.primary)
             .background {
-                Circle()
-                    .fill(configuration.isPressed ? Color.accentColor.opacity(0.14) : Color.clear)
+                Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.13 : hovered && isEnabled ? 0.07 : 0))
             }
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .onHover { hovered = $0 }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(isEnabled ? 1 : 0.5)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

@@ -9,6 +9,16 @@ private enum InspectorColumnMetrics {
     static let maxWidth: CGFloat = 640
 }
 
+enum ReadingColumns {
+    static func inspectorLimit(window: CGFloat, sidebar: CGFloat) -> CGFloat {
+        min(InspectorColumnMetrics.maxWidth, max(InspectorColumnMetrics.minWidth, window - sidebar - 520))
+    }
+
+    static func hidesLibrary(window: CGFloat, reading: Bool, bilingual: Bool) -> Bool {
+        reading && (bilingual || window < 1200)
+    }
+}
+
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.localizationBundle) private var bundle
@@ -25,6 +35,13 @@ struct ContentView: View {
     @AppStorage(InspectorMode.userDefaultsKey) private var inspectorModeRawValue = InspectorMode.paper.rawValue
 
     @State private var selectedPaperID: UUID?
+    @State private var windowWidth = MainWindowMetrics.defaultWidth
+    @State private var sidebarWidth: CGFloat = 260
+    @State private var focusReading = false
+    @State private var sidebarVisible = true
+    @State private var sidebarOverride: Bool?
+    @State private var inspectorOverride: Bool?
+    @State private var translatedHTMLPaperID: UUID?
     @State private var readerMode: ReaderMode = .pdf
     @State private var displayMode: TranslationDisplayMode = .bilingual
     @State private var noteSelectionContext: NoteSelectionContext?
@@ -98,8 +115,39 @@ struct ContentView: View {
         return papers.first { $0.id == selectedPaperID }
     }
 
+    private var bilingual: Bool {
+        selectedPaperID != nil && (readerMode == .bilingualPDF || (readerMode == .html && displayMode == .bilingual && translatedHTMLPaperID == selectedPaperID))
+    }
+
+    private var hidesLibrary: Bool {
+        ReadingColumns.hidesLibrary(window: windowWidth, reading: selectedPaperID != nil, bilingual: bilingual)
+    }
+
+    private var showsSidebar: Bool {
+        !focusReading && (sidebarOverride ?? (sidebarVisible && !hidesLibrary))
+    }
+
+    /// In a two-column split view `.doubleColumn` means sidebar *and* detail, so the
+    /// hidden state there is `.detailOnly`; in the three-column layout `.doubleColumn`
+    /// hides only the sidebar (`.detailOnly` would also hide the reader).
+    private func columnVisibility(twoColumn: Bool) -> Binding<NavigationSplitViewVisibility> {
+        let hidden: NavigationSplitViewVisibility = twoColumn ? .detailOnly : .doubleColumn
+        return Binding {
+            showsSidebar ? .all : hidden
+        } set: { visibility in
+            let show = visibility != hidden
+            guard show != showsSidebar else { return }
+            focusReading = false
+            if hidesLibrary { sidebarOverride = show } else { sidebarVisible = show }
+        }
+    }
+
+    private var maxInspectorWidth: CGFloat {
+        ReadingColumns.inspectorLimit(window: windowWidth, sidebar: showsSidebar ? sidebarWidth : 0)
+    }
+
     private var isInspectorCollapsed: Bool {
-        settings?.resolvedInspectorCollapsed ?? false
+        focusReading || (inspectorOverride ?? (bilingual || (settings?.resolvedInspectorCollapsed ?? false)))
     }
 
     private var inspectorModeBinding: Binding<InspectorMode> {
@@ -136,6 +184,12 @@ struct ContentView: View {
     }
 
     private func updateInspectorCollapsed(_ isCollapsed: Bool, transaction: Transaction) {
+        guard isCollapsed != isInspectorCollapsed else { return }
+        focusReading = false
+        if bilingual {
+            inspectorOverride = isCollapsed
+            return
+        }
         if #available(macOS 26.0, *), isCollapsed == false, isInspectorCollapsed {
             revealInspectorWithRelaxedWindowMinimum(transaction: transaction)
         } else {
@@ -197,7 +251,13 @@ struct ContentView: View {
         )) {
             refreshHTMLTranslatedPaperIDs()
         }
-        .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 340)
+        // Observe the width inside the column-width modifier: a modifier applied after it
+        // hides the width from the split view, which then shrinks the sidebar to ~140pt
+        // and pushes its toolbar buttons into the overflow menu.
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+            if width >= 240 { sidebarWidth = width }
+        }
+        .navigationSplitViewColumnWidth(min: 240, ideal: min(260, windowWidth - 800), max: min(340, windowWidth - 800))
         .overlay(alignment: .trailing) {
             if #unavailable(macOS 26.0) {
                 StableNavigationSplitDividerHandle()
@@ -205,6 +265,18 @@ struct ContentView: View {
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    // HTML defaults to bilingual even on an untranslated page. Look up only
+    // this paper and stop at one segment, leaving ordinary web reading alone.
+    private func refreshBilingualHTML() {
+        guard readerMode == .html, let id = selectedPaperID else { return }
+        var request = FetchDescriptor<TranslationSegment>(predicate: #Predicate {
+            $0.paperID == id && $0.sourceType == "html"
+        })
+        request.fetchLimit = 1
+        request.propertiesToFetch = [\.paperID]
+        translatedHTMLPaperID = try? modelContext.fetch(request).first?.paperID
     }
 
     private func readerColumn(paper: Paper?, notes paperNotes: [Note]) -> some View {
@@ -217,6 +289,8 @@ struct ContentView: View {
             storedReaderMode: $readerMode,
             displayMode: $displayMode,
             isInspectorCollapsed: inspectorCollapsedBinding,
+            focusReading: $focusReading,
+            translatedHTMLPaperID: $translatedHTMLPaperID,
             noteSelectionContext: $noteSelectionContext,
             noteNavigationRequest: $noteNavigationRequest,
             sidenoteFocusRequest: $sidenoteFocusRequest,
@@ -238,6 +312,7 @@ struct ContentView: View {
             onAddPaper: { isAddingPaper = true }
         )
         .equatable()
+        .task(id: readerMode == .html ? paperID : nil) { refreshBilingualHTML() }
         .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         .background {
             if !isPaperAppearance {
@@ -281,7 +356,7 @@ struct ContentView: View {
         let paperNotes = notes.filter { $0.paperID == paperID }
 
         if #available(macOS 26.0, *) {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: columnVisibility(twoColumn: true)) {
                 sidebarColumn(itemTypes: itemTypes, selectedPaper: paper)
             } detail: {
                 readerColumn(paper: paper, notes: paperNotes)
@@ -289,14 +364,14 @@ struct ContentView: View {
                         inspectorColumn(isCollapsed: false, itemTypes: itemTypes, paper: paper, notes: paperNotes)
                             .inspectorColumnWidth(
                                 min: InspectorColumnMetrics.minWidth,
-                                ideal: InspectorColumnMetrics.idealWidth,
-                                max: InspectorColumnMetrics.maxWidth
+                                ideal: min(InspectorColumnMetrics.idealWidth, maxInspectorWidth),
+                                max: maxInspectorWidth
                             )
                     }
             }
         } else {
             let effectiveInspectorCollapsed = paper == nil || isInspectorCollapsed
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: columnVisibility(twoColumn: false)) {
                 sidebarColumn(itemTypes: itemTypes, selectedPaper: paper)
             } content: {
                 readerColumn(paper: paper, notes: paperNotes)
@@ -304,8 +379,8 @@ struct ContentView: View {
                 inspectorColumn(isCollapsed: effectiveInspectorCollapsed, itemTypes: itemTypes, paper: paper, notes: paperNotes)
                     .navigationSplitViewColumnWidth(
                         min: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.minWidth,
-                        ideal: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.idealWidth,
-                        max: effectiveInspectorCollapsed ? 0 : InspectorColumnMetrics.maxWidth
+                        ideal: effectiveInspectorCollapsed ? 0 : min(InspectorColumnMetrics.idealWidth, maxInspectorWidth),
+                        max: effectiveInspectorCollapsed ? 0 : maxInspectorWidth
                     )
             }
         }
@@ -313,6 +388,14 @@ struct ContentView: View {
 
     var body: some View {
         mainNavigation
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+            if width >= MainWindowMetrics.minWidth { windowWidth = width }
+        }
+        .onChange(of: hidesLibrary) { sidebarOverride = nil }
+        .onChange(of: bilingual) {
+            sidebarOverride = nil
+            inspectorOverride = nil
+        }
         .frame(minWidth: mainWindowMinWidth, minHeight: MainWindowMetrics.minHeight)
         .background {
             ZStack {
@@ -493,6 +576,9 @@ struct ContentView: View {
             ReadingResumeStore.shared.flush()
         }
         .onChange(of: selectedPaperID) { oldValue, newValue in
+            sidebarOverride = nil
+            inspectorOverride = nil
+            if newValue == nil { focusReading = false }
             collectLearningEvents(for: oldValue)
             noteSelectionContext = nil
             focusedNoteID = nil

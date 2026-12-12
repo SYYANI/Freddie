@@ -3,6 +3,18 @@ import XCTest
 
 final class LocalizationBehaviorTests: XCTestCase {
     @MainActor
+    func testLibraryControlsFollowLanguage() {
+        let original = LanguageManager.shared.languageOverride
+        defer { LanguageManager.shared.setLanguage(original) }
+        for (language, search, focus) in [("en", "Search Library", "Focus Reading"), ("zh-Hans", "搜索资料库", "专注阅读")] {
+            LanguageManager.shared.setLanguage(language)
+            let bundle = LanguageManager.shared.bundle
+            XCTAssertEqual(String(localized: "Search Library", bundle: bundle), search)
+            XCTAssertEqual(String(localized: "Focus Reading", bundle: bundle), focus)
+        }
+    }
+
+    @MainActor
     func testOutputTokenLimitErrorExplainsRecoveryInBothLanguages() {
         let originalOverride = LanguageManager.shared.languageOverride
         defer { LanguageManager.shared.setLanguage(originalOverride) }

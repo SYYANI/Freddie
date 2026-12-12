@@ -166,6 +166,8 @@ struct InspectorPaneView: View {
 
     private var modePicker: some View {
         let label = String(localized: "Inspector", bundle: bundle)
+        let count = ResearchAgentCenter.shared.pendingSeed?.collectedSelections?.count ?? 0
+        let agentTitle = String(localized: "Agent", bundle: bundle)
         let options: [ReadPaperSegmentedPicker<InspectorMode>.Option] = [
             .init(value: .paper, title: String(localized: "Paper", bundle: bundle)),
             .init(value: .writing, title: String(localized: "Writing", bundle: bundle)),
@@ -175,11 +177,11 @@ struct InspectorPaneView: View {
                 showsBadge: paper != nil && mode != .learning
                     && LearningEchoModel.shared.hasUnacknowledgedReadingEchoes
             ),
-            .init(value: .agent, title: String(localized: "Agent", bundle: bundle)),
+            .init(value: .agent, title: count > 0 ? "\(agentTitle) · \(count)" : agentTitle),
         ]
         #if os(macOS)
         return VStack(spacing: 0) {
-            HStack(spacing: 20) {
+            HStack(spacing: 14) {
                 ForEach(options, id: \.value) { option in
                     let selected = mode == option.value
                     Button {
@@ -213,7 +215,7 @@ struct InspectorPaneView: View {
                 }
             }
             .font(.body)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
