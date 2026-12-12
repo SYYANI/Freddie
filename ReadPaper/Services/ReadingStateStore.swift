@@ -11,7 +11,13 @@ struct ReadingStateStore {
         return states.first
     }
 
+    /// Writes the position and saves. With `savesImmediately` false, an update to an existing
+    /// state is left unsaved for a later save, because every save makes all `@Query`s refetch
+    /// and republish (about 40 ms of main thread on a library of ~130 papers). A new state is
+    /// still saved at once: a `@Query` may not list it until it is saved, and restoring the
+    /// paper reads the position from one. Returns whether an update was left unsaved.
     @MainActor
+    @discardableResult
     func upsertState(
         for paperID: UUID,
         attachmentID: UUID?,
@@ -21,8 +27,9 @@ struct ReadingStateStore {
         zoomScale: Double = 1,
         htmlAnchor: String? = nil,
         knownStatesByDescendingModificationDate: [ReadingState]? = nil,
+        savesImmediately: Bool = true,
         in modelContext: ModelContext
-    ) throws {
+    ) throws -> Bool {
         let knownStates = knownStatesByDescendingModificationDate?.filter {
             $0.paperID == paperID
         } ?? []
@@ -56,7 +63,7 @@ struct ReadingStateStore {
                 readingState.zoomScale != zoomScale ||
                 readingState.htmlAnchor != htmlAnchor ||
                 states.count > 1 else {
-            return
+            return false
         }
 
         readingState.attachmentID = attachmentID
@@ -66,7 +73,11 @@ struct ReadingStateStore {
         readingState.zoomScale = zoomScale
         readingState.htmlAnchor = htmlAnchor
         readingState.modifiedAt = Date()
+        if savesImmediately == false && states.isEmpty == false {
+            return true
+        }
         try modelContext.save()
+        return false
     }
 
     static func resolvedReaderMode(

@@ -21,6 +21,9 @@ struct ReaderPaneView: View {
     }
 
     private static let readingStatePersistenceDelay: Duration = .milliseconds(600)
+    /// How long the previous paper's position may wait, after switching papers, for a save
+    /// that happens anyway (the next scroll, autosave) before it is saved on its own.
+    private static let deferredReadingStateSaveDelay: Duration = .seconds(5)
     private static let performanceLog = OSLog(
         subsystem: "com.yiyan.ReadPaper",
         category: .pointsOfInterest
@@ -177,6 +180,7 @@ struct ReaderPaneView: View {
     @State private var suspendReadingStatePersistence = false
     @State private var pendingReadingStatePersistence: ReadingStatePersistenceSnapshot?
     @State private var readingStatePersistenceTask: Task<Void, Never>?
+    @State private var deferredReadingStateSaveTask: Task<Void, Never>?
     @State private var showPDFTranslationScopeDialog = false
     @State private var pdfTranslationTotalPages: Int = 0
     @State private var scannedPDFTranslationOffer: ScannedPDFTranslationOffer?
@@ -556,7 +560,8 @@ struct ReaderPaneView: View {
                 dismissTranslationActivityOutcome()
                 finishHTMLRegionEditing()
                 htmlHiddenRegionCount = 0
-                flushPendingReadingStatePersistence()
+                // Saving here would make every @Query refetch while the next paper loads.
+                flushPendingReadingStatePersistence(deferringSave: true)
                 deactivatePDFTranslationDebugMode()
                 pdfAnnotationSession.resetForDocumentChange()
                 noteSelectionContext = nil
@@ -600,11 +605,16 @@ struct ReaderPaneView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 flushHTMLRegionChanges()
                 HTMLRegionWriter.shared.finishBeforeTermination()
+                saveDeferredReadingStateNow()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                saveDeferredReadingStateNow()
             }
             .onDisappear {
                 outlineModel.cancel()
                 finishHTMLRegionEditing()
                 flushReadingStatePersistence()
+                saveDeferredReadingStateNow()
                 deactivatePDFTranslationDebugMode()
                 clearSelectionAssistant()
                 dismissCopyToast()
@@ -980,10 +990,11 @@ struct ReaderPaneView: View {
             ToolbarItem(placement: .primaryAction) {
                 pdfZoomControls
             }
-            if readerMode == .html {
-                ToolbarItem(placement: .primaryAction) {
-                    htmlRegionEditButton
-                }
+            // HTML only, but present (disabled) in PDF mode too: inserting or removing an item
+            // makes AppKit re-tile the toolbar with animation, which cost ~140 ms of main
+            // thread on every switch between an HTML and a PDF paper.
+            ToolbarItem(placement: .primaryAction) {
+                htmlRegionEditButton
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
@@ -1289,13 +1300,16 @@ struct ReaderPaneView: View {
                 .labelStyle(.iconOnly)
                 .foregroundStyle(isEditingHTMLRegions ? Color.accentColor : Color.primary)
         }
-        .disabled(htmlAttachment == nil || (isWorking && isEditingHTMLRegions == false))
+        .disabled(readerMode != .html || htmlAttachment == nil || (isWorking && isEditingHTMLRegions == false))
         .help(htmlRegionEditHelpText)
     }
 
     private var htmlRegionEditHelpText: String {
         if isEditingHTMLRegions {
             return String(localized: "Finish Editing Regions", bundle: bundle)
+        }
+        if readerMode != .html || htmlAttachment == nil {
+            return String(localized: "Hiding parts of the page is available for web pages", bundle: bundle)
         }
         if isWorking {
             return String(localized: "Regions can't be edited while a translation is running.", bundle: bundle)
@@ -4345,12 +4359,37 @@ struct ReaderPaneView: View {
         persistReadingState(snapshot)
     }
 
-    private func flushPendingReadingStatePersistence() {
+    private func flushPendingReadingStatePersistence(deferringSave: Bool = false) {
         readingStatePersistenceTask?.cancel()
         readingStatePersistenceTask = nil
         guard let snapshot = pendingReadingStatePersistence else { return }
         pendingReadingStatePersistence = nil
-        persistReadingState(snapshot)
+        persistReadingState(snapshot, deferringSave: deferringSave)
+    }
+
+    private func scheduleDeferredReadingStateSave() {
+        deferredReadingStateSaveTask?.cancel()
+        deferredReadingStateSaveTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: Self.deferredReadingStateSaveDelay)
+            } catch {
+                return
+            }
+            guard Task.isCancelled == false else { return }
+            saveDeferredReadingStateNow()
+        }
+    }
+
+    private func saveDeferredReadingStateNow() {
+        guard let task = deferredReadingStateSaveTask else { return }
+        task.cancel()
+        deferredReadingStateSaveTask = nil
+        guard modelContext.hasChanges else { return }
+        do {
+            try modelContext.save()
+        } catch {
+            assertionFailure("Failed to save reading state: \(error.localizedDescription)")
+        }
     }
 
     private func flushReadingStatePersistence() {
@@ -4361,7 +4400,10 @@ struct ReaderPaneView: View {
         }
     }
 
-    private func persistReadingState(_ snapshot: ReadingStatePersistenceSnapshot) {
+    private func persistReadingState(
+        _ snapshot: ReadingStatePersistenceSnapshot,
+        deferringSave: Bool = false
+    ) {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(
             .begin,
@@ -4379,15 +4421,23 @@ struct ReaderPaneView: View {
         }
 
         do {
-            try ReadingStateStore().upsertState(
+            let leftUnsaved = try ReadingStateStore().upsertState(
                 for: snapshot.paperID,
                 attachmentID: snapshot.attachmentID,
                 readerMode: snapshot.readerMode,
                 pageIndex: snapshot.pageIndex,
                 scrollRatio: snapshot.scrollRatio,
                 knownStatesByDescendingModificationDate: readingStates,
+                savesImmediately: deferringSave == false,
                 in: modelContext
             )
+            if leftUnsaved {
+                scheduleDeferredReadingStateSave()
+            } else if modelContext.hasChanges == false {
+                // A save, this one or another, already wrote the deferred position.
+                deferredReadingStateSaveTask?.cancel()
+                deferredReadingStateSaveTask = nil
+            }
         } catch {
             assertionFailure("Failed to save reading state: \(error.localizedDescription)")
         }
