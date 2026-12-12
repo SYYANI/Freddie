@@ -260,11 +260,7 @@ struct ReadPaperEmptyState<Actions: View>: View {
 
             if !title.isEmpty {
                 Text(verbatim: title)
-                    .font(.system(
-                        size: titleSize,
-                        weight: .medium,
-                        design: displayAppearance == .paper ? .serif : .default
-                    ))
+                    .font(.system(size: titleSize, weight: .medium))
                     .tracking(prominence == .page ? -0.3 : 0)
                     .foregroundStyle(prominence == .page ? .primary : .secondary)
                     .multilineTextAlignment(.center)

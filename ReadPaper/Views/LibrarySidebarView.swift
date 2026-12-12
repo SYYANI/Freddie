@@ -922,19 +922,12 @@ private struct LibraryPaperRow: View, Equatable {
 private struct PaperRowView: View {
     @AppStorage("compactLibrary") private var compact = false
     var paper: Paper
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.localizationBundle) private var bundle
-
-    private var titleDesign: Font.Design {
-        displayAppearance == .paper
-            ? .serif
-            : .default
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 2 : 4) {
             Text(paper.title)
-                .font(.system(.headline, design: titleDesign).weight(.medium))
+                .font(.headline.weight(.medium))
                 .lineLimit(compact ? 1 : 2)
             HStack(spacing: 4) {
                 if paper.isFavorite {

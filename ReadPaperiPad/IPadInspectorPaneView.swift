@@ -10,14 +10,13 @@ struct InsetTextView: View {
     var onFocusApplied: () -> Void
     var onEditingBegan: () -> Void = {}
     var onEditingEnded: () -> Void = {}
-    var usesPaperTypography = false
     @FocusState private var isFocused: Bool
     @State private var errorMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             TextEditor(text: $text)
-                .font(.system(.body, design: usesPaperTypography ? .serif : .default))
+                .font(.body)
                 .scrollContentBackground(.hidden)
                 .focused($isFocused)
                 .frame(minHeight: 120)

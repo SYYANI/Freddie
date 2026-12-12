@@ -281,7 +281,7 @@ private struct QuickTranslationBubble: View {
 
     var body: some View {
         content
-            .font(.system(size: ReadPaperFontSize.body, design: isPaperAppearance ? .serif : .default))
+            .font(.system(size: ReadPaperFontSize.body, ))
             .lineSpacing(2)
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 11)

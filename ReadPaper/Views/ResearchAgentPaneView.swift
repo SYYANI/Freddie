@@ -466,7 +466,7 @@ struct ResearchAgentPaneView: View {
         return VStack(alignment: isWindow ? .center : .leading, spacing: 14) {
             VStack(alignment: isWindow ? .center : .leading, spacing: 6) {
                 Text("Research Agent", bundle: bundle)
-                    .font(.system(size: isWindow ? ReadPaperFontSize.hero : ReadPaperFontSize.title, weight: .medium, design: displayAppearance == .paper ? .serif : .default))
+                    .font(.system(size: isWindow ? ReadPaperFontSize.hero : ReadPaperFontSize.title, weight: .medium))
                     .tracking(isWindow ? -0.4 : -0.2)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(isWindow ? .center : .leading)

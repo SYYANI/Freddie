@@ -277,7 +277,7 @@ struct PDFDropOverlay: View {
                     Text("Drop PDFs to Import", bundle: bundle)
                 }
             }
-            .font(.system(.title3, design: isPaperAppearance ? .serif : .rounded, weight: .medium))
+            .font(.system(.title3, design: .rounded, weight: .medium))
             .multilineTextAlignment(.center)
             .contentTransition(.opacity)
         }

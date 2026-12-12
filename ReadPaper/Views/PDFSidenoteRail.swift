@@ -224,7 +224,6 @@ private struct PDFSidenoteCard: View {
                         note.modifiedAt = Date()
                     }
                 ),
-                usesPaperTypography: displayAppearance == .paper,
                 onEndEditing: onEndEditing
             )
             .overlay(alignment: .topLeading) {
@@ -268,7 +267,6 @@ private struct PDFSidenoteCard: View {
 /// settings as the inspector's note editor to keep system text services quiet.
 private struct SidenoteTextView: NSViewRepresentable {
     @Binding var text: String
-    var usesPaperTypography: Bool
     var onEndEditing: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -328,11 +326,7 @@ private struct SidenoteTextView: NSViewRepresentable {
     }
 
     private var font: NSFont {
-        let size: CGFloat = 12
-        if usesPaperTypography, let paperFont = NSFont(name: "New York", size: size) {
-            return paperFont
-        }
-        return .systemFont(ofSize: size)
+        .systemFont(ofSize: 12)
     }
 
     @MainActor

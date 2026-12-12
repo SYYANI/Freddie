@@ -53,13 +53,7 @@ struct WritingTypography: Equatable {
     }
 
     func font(size: CGFloat, weight: NSFont.Weight) -> NSFont {
-        let font = NSFont.systemFont(ofSize: size, weight: weight)
-        guard usesPaperAppearance,
-              let descriptor = font.fontDescriptor.withDesign(.serif),
-              let serif = NSFont(descriptor: descriptor, size: size) else {
-            return font
-        }
-        return serif
+        NSFont.systemFont(ofSize: size, weight: weight)
     }
 
     func font(_ font: NSFont, bold: Bool, italic: Bool) -> NSFont {

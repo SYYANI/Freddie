@@ -85,7 +85,6 @@ struct AgentWindowView: View {
             }
             .ignoresSafeArea()
         }
-        .fontDesign(displayAppearance == .paper ? .serif : .default)
         .navigationTitle(title)
         .modifier(AgentWindowTitleBarStyle())
         .onAppear {

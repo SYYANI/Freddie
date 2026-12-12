@@ -96,7 +96,6 @@ private extension PDFDisplayAppearance {
             body.rp-readability-body .rp-readability-content h5,
             body.rp-readability-body .rp-readability-content h6 {
                 color: #211b14 !important;
-                font-family: "New York", "Iowan Old Style", "Songti SC", "STSong", Georgia, serif !important;
             }
             body.rp-readability-body .rp-readability-byline,
             body.rp-readability-body .rp-readability-excerpt {
@@ -1547,7 +1546,6 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
                         line-height: inherit;
                     }
                     html[data-rp-reader-appearance='paper'] .rp-sidenote {
-                        font-family: "New York", "Iowan Old Style", "Songti SC", "STSong", Georgia, serif;
                         color: #726752;
                     }
                     html[data-rp-reader-appearance='paper'] .rp-sidenote:is(.is-editing, .is-open) {

@@ -117,7 +117,6 @@ final class IPadWritingDocumentCenter {
 
 struct IPadWritingPaneView: View {
     @Environment(\.localizationBundle) private var bundle
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.scenePhase) private var scenePhase
     var library: WritingLibrary = .shared
     var center: IPadWritingDocumentCenter = .shared
@@ -149,7 +148,7 @@ struct IPadWritingPaneView: View {
                             return .handled
                         })
                     } else {
-                        IPadWritingEditor(document: document, usesPaperTypography: displayAppearance == .paper)
+                        IPadWritingEditor(document: document)
                             .id(writing.id)
                     }
                 } else {
@@ -472,7 +471,6 @@ private struct IPadWritingPreview: View {
 
 private struct IPadWritingEditor: UIViewRepresentable {
     let document: IPadWritingDocument
-    let usesPaperTypography: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(document: document) }
 
@@ -496,10 +494,7 @@ private struct IPadWritingEditor: UIViewRepresentable {
             view.text = document.markdown
             view.selectedRange = document.selection
         }
-        let font = UIFont.preferredFont(forTextStyle: .body)
-        if usesPaperTypography, let descriptor = font.fontDescriptor.withDesign(.serif) {
-            view.font = UIFont(descriptor: descriptor, size: font.pointSize)
-        } else { view.font = font }
+        view.font = UIFont.preferredFont(forTextStyle: .body)
         if context.coordinator.lastFocusRequest != document.focusRequest {
             context.coordinator.lastFocusRequest = document.focusRequest
             DispatchQueue.main.async { [weak view] in view?.becomeFirstResponder() }

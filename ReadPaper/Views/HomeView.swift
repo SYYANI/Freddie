@@ -781,7 +781,7 @@ struct HomeView: View {
 
             if recentWritings.isEmpty {
                 Text("No Writings Yet", bundle: bundle)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default))
+                    .font(.system(.callout))
                     .foregroundStyle(.tertiary)
                     .padding(.vertical, 9)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -807,7 +807,7 @@ struct HomeView: View {
 
     private func sectionHeader(_ title: Text) -> some View {
         title
-            .font(.system(size: ReadPaperFontSize.body, weight: .medium, design: isPaperAppearance ? .serif : .default))
+            .font(.system(size: ReadPaperFontSize.body, weight: .medium))
             .foregroundStyle(.secondary)
     }
 
@@ -815,7 +815,7 @@ struct HomeView: View {
         HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onSelectPaper(item.paper.id) }) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(item.paper.title)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default))
+                    .font(.system(.callout))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -851,7 +851,7 @@ struct HomeView: View {
         return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onOpenWriting(writing.id) }) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                    .font(.system(.callout).weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -956,7 +956,7 @@ struct HomeView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(item.question)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                    .font(.system(.callout).weight(.medium))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1102,7 +1102,7 @@ struct HomeView: View {
         }) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(paper.title)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                    .font(.system(.callout).weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -1127,7 +1127,7 @@ struct HomeView: View {
         return HomePlainRow(isPaperAppearance: isPaperAppearance, action: { onOpenWriting(writing.id) }) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(.callout, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                    .font(.system(.callout).weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -2091,7 +2091,7 @@ private struct HomeReadingHand: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             Text(item.paper.title)
-                .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold, design: isPaperAppearance ? .serif : .default))
+                .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold))
                 .foregroundStyle(Color.black.opacity(0.85))
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2160,7 +2160,7 @@ private struct HomeReadingHand: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.paper.title)
-                            .font(.system(.title3, design: isPaperAppearance ? .serif : .default).weight(.medium))
+                            .font(.system(.title3).weight(.medium))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .lineLimit(3)

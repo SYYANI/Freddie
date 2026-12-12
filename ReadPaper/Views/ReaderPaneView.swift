@@ -943,10 +943,7 @@ struct ReaderPaneView: View {
         HStack {
             if let paper {
                 Text(paper.title)
-                    .font(.system(
-                        .subheadline,
-                        design: pdfDisplayAppearance == .paper ? .serif : .default
-                    ).weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
