@@ -25,7 +25,7 @@ It focuses on three practical reading workflows:
 
 - On Home, use ↑ and ↓ to select a search result. Press Enter to open it or `Cmd+Enter` to ask the Research Agent. Returning Home restores the search.
 - Search the library from the sidebar while reading. The filter menu includes **Compact List**. Hover over a truncated paper title to read it in full.
-- Use `Cmd+Shift+F` to toggle **Focus Reading**. Switching a paper to **Bilingual** hides the library, and switching back shows it again; opening a paper leaves the library as it is. Bilingual reading starts with the Inspector hidden. You can reopen either pane from the toolbar.
+- Use `Cmd+Shift+F` to toggle **Focus Reading**. The library stays as you left it when you open a paper or switch to bilingual. Bilingual reading starts with the Inspector hidden. You can reopen it from the toolbar.
 - Select a passage and choose **Add to Context** to save it for your next Agent question. The Agent tab shows the number of collected passages.
 
 ## Library sync

@@ -35,7 +35,6 @@ struct ContentView: View {
     @State private var sidebarWidth: CGFloat = 260
     @State private var focusReading = false
     @State private var sidebarVisible = true
-    @State private var sidebarHiddenForBilingual = false
     @State private var inspectorOverride: Bool?
     @State private var translatedHTMLPaperID: UUID?
     @State private var readerMode: ReaderMode = .pdf
@@ -115,9 +114,8 @@ struct ContentView: View {
         selectedPaperID != nil && (readerMode == .bilingualPDF || (readerMode == .html && displayMode == .bilingual && translatedHTMLPaperID == selectedPaperID))
     }
 
-    /// The library opens and closes when the reader toggles it, turns on focus reading, or
-    /// switches the current paper to bilingual in the toolbar. Choosing a paper leaves it as
-    /// it was, even when that paper opens in bilingual view.
+    /// The library opens and closes only when the reader toggles it (or focus reading):
+    /// choosing a paper or switching to bilingual leaves it as it was.
     private var showsSidebar: Bool {
         !focusReading && sidebarVisible
     }
@@ -134,20 +132,6 @@ struct ContentView: View {
             guard show != showsSidebar else { return }
             focusReading = false
             sidebarVisible = show
-            sidebarHiddenForBilingual = false
-        }
-    }
-
-    /// Switching to bilingual makes room for the two columns by closing the library;
-    /// switching back reopens it only if it was closed that way.
-    private func updateSidebarForDisplayChoice() {
-        if bilingual {
-            guard sidebarVisible else { return }
-            sidebarVisible = false
-            sidebarHiddenForBilingual = true
-        } else if sidebarHiddenForBilingual {
-            sidebarVisible = true
-            sidebarHiddenForBilingual = false
         }
     }
 
@@ -310,7 +294,6 @@ struct ContentView: View {
             onRevealCitation: revealCitation,
             onOpenCitation: openCitation,
             onSelectPaper: { selectedPaperID = $0 },
-            onDisplayChoiceChanged: updateSidebarForDisplayChoice,
             onOpenWriting: openWritingFromHome,
             onCreateWriting: { createWriting() },
             onLaunchAgent: launchAgent,
@@ -585,7 +568,6 @@ struct ContentView: View {
         }
         .onChange(of: selectedPaperID) { oldValue, newValue in
             inspectorOverride = nil
-            sidebarHiddenForBilingual = false
             if newValue == nil { focusReading = false }
             collectLearningEvents(for: oldValue)
             noteSelectionContext = nil

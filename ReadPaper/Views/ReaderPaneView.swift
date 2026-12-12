@@ -130,9 +130,6 @@ struct ReaderPaneView: View {
     /// Opens a passage of any paper, for learning records that point outside this one.
     var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
     var onSelectPaper: (UUID) -> Void = { _ in }
-    /// Called after the reader picks Original / Bilingual / Translated in the toolbar,
-    /// not when a paper's saved mode is restored or a translation switches the view.
-    var onDisplayChoiceChanged: () -> Void = {}
     var onOpenWriting: (UUID) -> Void = { _ in }
     var onCreateWriting: () -> Void = {}
     var onLaunchAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
@@ -1013,7 +1010,11 @@ struct ReaderPaneView: View {
             }
 
             ToolbarItem(placement: .primaryAction) {
-                Button { focusReading.toggle() } label: {
+                Button {
+                    // Both side columns move in one animated transaction; without it the library
+                    // jumps a frame before the Inspector slides.
+                    withAnimation(.easeInOut(duration: 0.18)) { focusReading.toggle() }
+                } label: {
                     Label(
                         focusReading ? String(localized: "Exit Focus Reading", bundle: bundle) : String(localized: "Focus Reading", bundle: bundle),
                         systemImage: focusReading ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
@@ -1214,7 +1215,6 @@ struct ReaderPaneView: View {
                 } else {
                     pdfReaderModeSelection.wrappedValue = choice.pdfReaderMode
                 }
-                onDisplayChoiceChanged()
             }
         )
     }
