@@ -106,10 +106,13 @@ struct LibrarySidebarView: View {
                             .onSubmit { if let first = results.orderedPaperIDs.first { selectedPaperID = first } }
                         #endif
                     }
-                    .padding(.horizontal, 8)
+                    // The field's edges line up with the selection highlight of the rows
+                    // below, and its icon with their text column.
+                    .padding(.leading, 5)
+                    .padding(.trailing, 8)
                     .padding(.vertical, 5)
                     .readPaperFieldWell(isFocused: searchFocused)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                 }
                 List(selection: sidebarSelectionBinding) {
@@ -301,16 +304,6 @@ struct LibrarySidebarView: View {
             )
             .equatable()
             .tag(SidebarSelection.paper(paper.id))
-            #if os(macOS)
-            .overlay(alignment: .leading) {
-                if paper.id == selectedPaperID {
-                    Capsule().fill(Color.accentColor)
-                        .frame(width: 3)
-                        .offset(x: -7)
-                        .allowsHitTesting(false)
-                }
-            }
-            #endif
             #if os(iOS)
             .listRowBackground(SidebarRowSelectionBackground(isSelected: paper.id == selectedPaperID))
             .listRowSeparator(.hidden)
@@ -375,6 +368,10 @@ struct LibrarySidebarView: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
+        #if os(macOS)
+        // Section headers sit ~2.5pt left of row content; keep one text column.
+        .padding(.leading, 2.5)
+        #endif
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -642,10 +639,6 @@ struct LibrarySidebarView: View {
         return Text("Home", bundle: bundle)
             .font(.body.weight(.medium))
             .frame(maxWidth: .infinity, alignment: .leading)
-            #if os(macOS)
-            // Sidebar rows sit ~2pt further right than section headers; pull Home flush with the headers below.
-            .padding(.leading, -2)
-            #endif
             .padding(.vertical, 2)
             .contentShape(Rectangle())
             .onTapGesture {

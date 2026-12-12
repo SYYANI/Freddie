@@ -13,10 +13,6 @@ enum ReadingColumns {
     static func inspectorLimit(window: CGFloat, sidebar: CGFloat) -> CGFloat {
         min(InspectorColumnMetrics.maxWidth, max(InspectorColumnMetrics.minWidth, window - sidebar - 520))
     }
-
-    static func hidesLibrary(window: CGFloat, reading: Bool, bilingual: Bool) -> Bool {
-        reading && (bilingual || window < 1200)
-    }
 }
 
 struct ContentView: View {
@@ -39,7 +35,7 @@ struct ContentView: View {
     @State private var sidebarWidth: CGFloat = 260
     @State private var focusReading = false
     @State private var sidebarVisible = true
-    @State private var sidebarOverride: Bool?
+    @State private var sidebarHiddenForBilingual = false
     @State private var inspectorOverride: Bool?
     @State private var translatedHTMLPaperID: UUID?
     @State private var readerMode: ReaderMode = .pdf
@@ -119,12 +115,11 @@ struct ContentView: View {
         selectedPaperID != nil && (readerMode == .bilingualPDF || (readerMode == .html && displayMode == .bilingual && translatedHTMLPaperID == selectedPaperID))
     }
 
-    private var hidesLibrary: Bool {
-        ReadingColumns.hidesLibrary(window: windowWidth, reading: selectedPaperID != nil, bilingual: bilingual)
-    }
-
+    /// The library opens and closes when the reader toggles it, turns on focus reading, or
+    /// switches the current paper to bilingual in the toolbar. Choosing a paper leaves it as
+    /// it was, even when that paper opens in bilingual view.
     private var showsSidebar: Bool {
-        !focusReading && (sidebarOverride ?? (sidebarVisible && !hidesLibrary))
+        !focusReading && sidebarVisible
     }
 
     /// In a two-column split view `.doubleColumn` means sidebar *and* detail, so the
@@ -138,7 +133,21 @@ struct ContentView: View {
             let show = visibility != hidden
             guard show != showsSidebar else { return }
             focusReading = false
-            if hidesLibrary { sidebarOverride = show } else { sidebarVisible = show }
+            sidebarVisible = show
+            sidebarHiddenForBilingual = false
+        }
+    }
+
+    /// Switching to bilingual makes room for the two columns by closing the library;
+    /// switching back reopens it only if it was closed that way.
+    private func updateSidebarForDisplayChoice() {
+        if bilingual {
+            guard sidebarVisible else { return }
+            sidebarVisible = false
+            sidebarHiddenForBilingual = true
+        } else if sidebarHiddenForBilingual {
+            sidebarVisible = true
+            sidebarHiddenForBilingual = false
         }
     }
 
@@ -301,6 +310,7 @@ struct ContentView: View {
             onRevealCitation: revealCitation,
             onOpenCitation: openCitation,
             onSelectPaper: { selectedPaperID = $0 },
+            onDisplayChoiceChanged: updateSidebarForDisplayChoice,
             onOpenWriting: openWritingFromHome,
             onCreateWriting: { createWriting() },
             onLaunchAgent: launchAgent,
@@ -391,9 +401,7 @@ struct ContentView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             if width >= MainWindowMetrics.minWidth { windowWidth = width }
         }
-        .onChange(of: hidesLibrary) { sidebarOverride = nil }
         .onChange(of: bilingual) {
-            sidebarOverride = nil
             inspectorOverride = nil
         }
         .frame(minWidth: mainWindowMinWidth, minHeight: MainWindowMetrics.minHeight)
@@ -576,8 +584,8 @@ struct ContentView: View {
             ReadingResumeStore.shared.flush()
         }
         .onChange(of: selectedPaperID) { oldValue, newValue in
-            sidebarOverride = nil
             inspectorOverride = nil
+            sidebarHiddenForBilingual = false
             if newValue == nil { focusReading = false }
             collectLearningEvents(for: oldValue)
             noteSelectionContext = nil

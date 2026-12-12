@@ -305,10 +305,6 @@ final class HomeFeedTests: XCTestCase {
     // MARK: - Search
 
     func testReadingColumnsKeepRoomForText() {
-        XCTAssertFalse(ReadingColumns.hidesLibrary(window: 1040, reading: false, bilingual: false))
-        XCTAssertTrue(ReadingColumns.hidesLibrary(window: 1040, reading: true, bilingual: false))
-        XCTAssertFalse(ReadingColumns.hidesLibrary(window: 1220, reading: true, bilingual: false))
-        XCTAssertTrue(ReadingColumns.hidesLibrary(window: 1600, reading: true, bilingual: true))
         XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1040, sidebar: 240), 280)
         XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1220, sidebar: 340), 360)
         XCTAssertEqual(ReadingColumns.inspectorLimit(window: 1600, sidebar: 0), 640)

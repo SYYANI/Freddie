@@ -130,6 +130,9 @@ struct ReaderPaneView: View {
     /// Opens a passage of any paper, for learning records that point outside this one.
     var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
     var onSelectPaper: (UUID) -> Void = { _ in }
+    /// Called after the reader picks Original / Bilingual / Translated in the toolbar,
+    /// not when a paper's saved mode is restored or a translation switches the view.
+    var onDisplayChoiceChanged: () -> Void = {}
     var onOpenWriting: (UUID) -> Void = { _ in }
     var onCreateWriting: () -> Void = {}
     var onLaunchAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
@@ -1211,6 +1214,7 @@ struct ReaderPaneView: View {
                 } else {
                     pdfReaderModeSelection.wrappedValue = choice.pdfReaderMode
                 }
+                onDisplayChoiceChanged()
             }
         )
     }
