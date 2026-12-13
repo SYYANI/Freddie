@@ -204,6 +204,7 @@ struct DualPDFReaderView: View {
     @Environment(\.localizationBundle) private var bundle
     var paperID: UUID? = nil
     var originalURL: URL?
+    var originalRevision = 0
     var originalAttachmentID: UUID? = nil
     /// Replaces the Original label, such as a menu choosing the scan or its transcription.
     var originalLabel: AnyView? = nil
@@ -270,6 +271,7 @@ struct DualPDFReaderView: View {
             fileURL: originalURL,
             attachmentID: originalAttachmentID,
             pageIndex: $pageIndex,
+            reloadToken: originalRevision,
             selectionResetToken: originalSelectionResetToken,
             noteNavigationRequest: originalNoteNavigationRequest,
             findRequest: findTarget == .original ? findRequest : nil,
@@ -402,6 +404,7 @@ struct DualPDFReaderView: View {
                 scrollSync: scrollSync,
                 scrollSyncSide: side
             )
+            .preparedForSwitching(secondary: side == .translated)
         }
     }
 

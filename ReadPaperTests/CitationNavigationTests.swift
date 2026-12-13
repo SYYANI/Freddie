@@ -20,6 +20,138 @@ final class CitationNavigationTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    func testLibraryIndexKeepsQueryOrderAndIsolatesAttachmentsAndNotes() {
+        let a = Paper(title: "A"), b = Paper(title: "B")
+        let first = Note(paperID: b.id), second = Note(paperID: b.id)
+        let translation = PaperAttachment(paperID: a.id, kind: .translatedPDF, source: .generated,
+                                          filename: "translated.pdf", filePath: "translated.pdf")
+        let index = PaperLibraryIndex(papers: [b, a], attachments: [translation],
+                                      notes: [first, second], folders: [], memberships: [], assignments: [])
+        XCTAssertEqual(index.ids, [b.id, a.id])
+        XCTAssertTrue(index.byID[a.id] === a)
+        XCTAssertEqual(index.notes[b.id]?.map(\.id), [first.id, second.id])
+        XCTAssertEqual(index.noted, [b.id])
+        XCTAssertNil(index.notes[a.id])
+        XCTAssertNil(index.attachments[b.id])
+        XCTAssertTrue(index.attachments[a.id]?.first === translation)
+        XCTAssertEqual(index.translatedPDFs, [a.id])
+    }
+
+    func testPDFCacheOnlyLendsDetachedViewsOnceAndRejectsAtomicReplacement() throws {
+        let url = try writePDF(named: "replace.pdf", pageCount: 1, passages: [:])
+        let key = ReaderResource(url: url, attachment: UUID(), revision: 1)
+        let stamp = try XCTUnwrap(key.stamp())
+        let view = PDFView()
+        let pool = ReaderSurfacePool()
+        let host = ReaderMount(view)
+        pool.store(view, for: key, stamp: stamp)
+        XCTAssertNil(pool.take(PDFView.self, for: key, stamp: stamp))
+        host.surface.removeFromSuperview()
+        pool.store(view, for: key, stamp: stamp)
+        XCTAssertTrue(pool.take(PDFView.self, for: key, stamp: stamp) === view)
+        XCTAssertNil(pool.take(PDFView.self, for: key, stamp: stamp))
+        pool.store(view, for: key, stamp: stamp)
+        let newer = ReaderResource(url: url, attachment: key.attachment, revision: 2)
+        XCTAssertNil(pool.take(PDFView.self, for: newer, stamp: stamp))
+        pool.store(view, for: key, stamp: stamp)
+        let original = try Data(contentsOf: url)
+        try original.write(to: url, options: .atomic)
+        XCTAssertNil(pool.take(PDFView.self, for: key, stamp: key.stamp()))
+    }
+
+    func testPoolKeepsTheThreeNewestPDFViewsAndPurgeEmptiesIt() throws {
+        let pool = ReaderSurfacePool()
+        var keys: [ReaderResource] = []
+        for i in 0..<4 {
+            let url = try writePDF(named: "paper-\(i).pdf", pageCount: 1, passages: [:])
+            let key = ReaderResource(url: url, attachment: UUID(), revision: 0)
+            pool.store(PDFView(), for: key, stamp: key.stamp())
+            keys.append(key)
+        }
+        XCTAssertNil(pool.take(PDFView.self, for: keys[0], stamp: keys[0].stamp()))
+        XCTAssertNotNil(pool.take(PDFView.self, for: keys[1], stamp: keys[1].stamp()))
+        pool.purge()
+        XCTAssertNil(pool.take(PDFView.self, for: keys[3], stamp: keys[3].stamp()))
+    }
+
+    func testPoolRejectsViewsWhoseFileWasDeletedAfterOpening() throws {
+        // Deleting the open paper purges the pool before its reader is dismantled,
+        // so the dismantled view must not land back in the pool.
+        let url = try writePDF(named: "deleted.pdf", pageCount: 1, passages: [:])
+        let key = ReaderResource(url: url, attachment: UUID(), revision: 0)
+        let openedStamp = try XCTUnwrap(key.stamp())
+        let pool = ReaderSurfacePool()
+        pool.purge()
+        try FileManager.default.removeItem(at: url)
+        pool.store(PDFView(), for: key, stamp: openedStamp)
+        XCTAssertNil(pool.take(PDFView.self, for: key, stamp: openedStamp))
+    }
+
+    func testCachedPageWhoseProcessDiesIsNeverLent() throws {
+        let url = try writePDF(named: "page.html", pageCount: 1, passages: [:])
+        let key = ReaderResource(url: url, attachment: UUID(), revision: 0)
+        let pool = ReaderSurfacePool()
+        let page = WKWebView()
+        let watcher = ReaderPooledWebViewWatcher(pool: pool)
+        page.navigationDelegate = watcher
+        pool.store(page, for: key, stamp: key.stamp(), retaining: watcher)
+        page.navigationDelegate?.webViewWebContentProcessDidTerminate?(page)
+        XCTAssertNil(pool.take(WKWebView.self, for: key, stamp: key.stamp()))
+
+        pool.store(page, for: key, stamp: key.stamp(), retaining: watcher)
+        XCTAssertTrue(pool.take(WKWebView.self, for: key, stamp: key.stamp()) === page)
+    }
+
+    func testPrewarmLendsOnceAndCancelledPreparationPublishesNothing() async throws {
+        let url = try writePDF(named: "recent.pdf", pageCount: 2, passages: [:])
+        let key = ReaderResource(url: url, attachment: UUID(), revision: 0)
+        let pool = ReaderSurfacePool()
+        let stale = Task { @MainActor in await pool.prewarm([key]) }
+        stale.cancel()
+        await stale.value
+        XCTAssertNil(pool.takeDocument(for: key, stamp: key.stamp()))
+        await pool.prewarm([key])
+        XCTAssertEqual(pool.takeDocument(for: key, stamp: key.stamp())?.pageCount, 2)
+        XCTAssertNil(pool.takeDocument(for: key, stamp: key.stamp()))
+    }
+
+    func testPrewarmedDocumentIgnoresTheReadersReloadRevision() async throws {
+        let url = try writePDF(named: "synced.pdf", pageCount: 2, passages: [:])
+        let attachment = UUID()
+        let pool = ReaderSurfacePool()
+        await pool.prewarm([ReaderResource(url: url, attachment: attachment, revision: 0)])
+        // The original reader's revision grows after a library sync and survives paper switches.
+        let reader = ReaderResource(url: url, attachment: attachment, revision: 3)
+        XCTAssertEqual(pool.takeDocument(for: reader, stamp: reader.stamp())?.pageCount, 2)
+
+        await pool.prewarm([ReaderResource(url: url, attachment: attachment, revision: 0)])
+        let other = ReaderResource(url: url, attachment: UUID(), revision: 0)
+        XCTAssertNil(pool.takeDocument(for: other, stamp: other.stamp()))
+    }
+
+    func testPreparedPartialTranslationDoesNotPullOriginalBackOnReopen() async throws {
+        let url = try writePDF(named: "partial.pdf", pageCount: 3, passages: [:])
+        let saved = ReadingState(paperID: UUID(), readerMode: .bilingualPDF, pageIndex: 8)
+        let opened = await PreparedPDF.open(url)
+        let document = try XCTUnwrap(opened)
+        let view = PDFView()
+        view.document = document
+        let binding = Binding<Int>(get: {
+            DualPDFPageIndexSync.translatedPageIndex(forOriginalPageIndex: saved.pageIndex,
+                                                     translatedPageCount: document.pageCount)
+        }, set: { saved.pageIndex = $0 })
+        let coordinator = PDFReaderView.Coordinator(attachmentID: UUID(), pageIndex: binding,
+                                                    onNoteSelectionChanged: nil)
+        coordinator.attach(to: view)
+        defer { coordinator.detach() }
+        let target = PDFReadingPosition(pageIndex: binding.wrappedValue)
+        coordinator.prepareForProgrammaticPageRestore(to: target)
+        coordinator.restoreReadingPosition(target, in: view, suppressIntermediateUpdates: true)
+        coordinator.updateCurrentPageIndexIfNeeded()
+        XCTAssertEqual(currentPageIndex(of: view), 2)
+        XCTAssertEqual(saved.pageIndex, 8)
+    }
+
     func testPDFReaderLandsOnTheCitedPassageOfTheNewPaper() async throws {
         let paperA = try writePDF(named: "a.pdf", pageCount: 10, passages: [:])
         let paperB = try writePDF(named: "b.pdf", pageCount: 10, passages: [5: "Cited passage near the bottom"])

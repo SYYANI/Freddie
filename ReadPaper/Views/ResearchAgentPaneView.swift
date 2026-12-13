@@ -98,6 +98,7 @@ struct ResearchAgentPaneView: View {
     @State private var showsHistoryPopover = false
     @State private var paneWidth: CGFloat = 420
     @State private var isCollectedListExpanded = false
+    @State private var answerMenuListenerBox = AnswerMenuListenerBox()
     @Environment(\.colorScheme) private var colorScheme
 
     private var showsWindowPlaceholder: Bool {
@@ -842,10 +843,25 @@ struct ResearchAgentPaneView: View {
     }
 
     private var answerMenuListener: ReadPaperMarkdownMenuListener {
-        let center = center
-        return ReadPaperMarkdownMenuListener { id, selectedText in
-            guard id == Self.followUpMenuItemID else { return }
-            center.followUp(onExcerpt: selectedText)
+        answerMenuListenerBox.listener(for: center, followUpMenuItemID: Self.followUpMenuItemID)
+    }
+
+    private final class AnswerMenuListenerBox {
+        private weak var boundCenter: ResearchAgentCenter?
+        private var cached: ReadPaperMarkdownMenuListener?
+
+        @MainActor
+        func listener(for center: ResearchAgentCenter, followUpMenuItemID: String) -> ReadPaperMarkdownMenuListener {
+            if let cached, boundCenter === center {
+                return cached
+            }
+            let created = ReadPaperMarkdownMenuListener { [weak center] id, selectedText in
+                guard id == followUpMenuItemID else { return }
+                center?.followUp(onExcerpt: selectedText)
+            }
+            boundCenter = center
+            cached = created
+            return created
         }
     }
 

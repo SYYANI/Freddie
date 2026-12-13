@@ -205,9 +205,9 @@ struct ResearchAgentOrchestrator: Sendable {
         )
 
         let registrySnapshot = registry.items
-        let response: LLMCompletionResponse
-        do {
-            response = try await provider.completeStreaming(request: synthesisRequest) { partialRaw in
+        let throttler = SelectionAssistantPartialAnswerThrottler(
+            interval: .milliseconds(50),
+            emit: { partialRaw in
                 let verifiedPreview = ResearchAgentCitationVerifier.verify(
                     rawText: partialRaw,
                     registry: registrySnapshot
@@ -216,7 +216,15 @@ struct ResearchAgentOrchestrator: Sendable {
                     onPartialMarkdown(verifiedPreview.markdown)
                 }
             }
+        )
+        let response: LLMCompletionResponse
+        do {
+            response = try await provider.completeStreaming(request: synthesisRequest) { partialRaw in
+                await throttler.submit(partialRaw)
+            }
+            await throttler.finish()
         } catch {
+            await throttler.cancel()
             if Self.isCancellation(error) || Task.isCancelled {
                 throw CancellationError()
             }

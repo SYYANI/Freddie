@@ -147,6 +147,22 @@ private extension PDFDisplayAppearance {
     }
 }
 
+#if os(macOS)
+/// The navigation delegate of a page waiting in `ReaderSurfacePool`.
+@MainActor
+final class ReaderPooledWebViewWatcher: NSObject, WKNavigationDelegate {
+    private weak var pool: ReaderSurfacePool?
+
+    init(pool: ReaderSurfacePool) {
+        self.pool = pool
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pool?.evict(webView)
+    }
+}
+#endif
+
 struct HTMLReaderView: PlatformHTMLViewRepresentable {
     var fileURL: URL
     var attachmentID: UUID? = nil
@@ -182,16 +198,31 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
     var onOutlineChanged: (([DocumentOutlineEntry], String?) -> Void)? = nil
 
     #if os(macOS)
-    func makeNSView(context: Context) -> WKWebView {
-        makeView(context: context)
+    func makeNSView(context: Context) -> ReaderMount<WKWebView> {
+        let coordinator = context.coordinator
+        coordinator.pool = context.environment.readerSurfacePool
+        let key = ReaderResource(url: fileURL, attachment: attachmentID, revision: reloadToken)
+        let stamp = coordinator.pool == nil ? nil : key.stamp()
+        coordinator.cacheStamp = stamp
+        if let view = coordinator.pool?.take(WKWebView.self, for: key, stamp: stamp),
+           view.url?.standardizedFileURL == fileURL.standardizedFileURL {
+            Self.connect(coordinator, to: view.configuration.userContentController)
+            view.navigationDelegate = coordinator
+            coordinator.resume(key, scrollRatio: initialScrollRatio)
+            return ReaderMount(view)
+        }
+        return ReaderMount(makeView(context: context))
     }
 
-    func updateNSView(_ view: WKWebView, context: Context) {
-        updateView(view, context: context)
+    func updateNSView(_ view: ReaderMount<WKWebView>, context: Context) {
+        updateView(view.surface, context: context)
     }
-    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+
+    static func dismantleNSView(_ host: ReaderMount<WKWebView>, coordinator: Coordinator) {
         LibrarySyncActivity.shared.removeNoteEditor(coordinator.syncNoteEditorID)
         coordinator.attachSelectionAnchor(nil)
+        coordinator.readingFocusSink?.model.stopObservingMarks(owner: coordinator)
+        coordinator.retire(host.surface)
     }
     #else
     func makeUIView(context: Context) -> WKWebView {
@@ -221,16 +252,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.userContentController.add(coordinator, name: Coordinator.scrollMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: Coordinator.selectionMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: Coordinator.selectionResetMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: Coordinator.selectionRectMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: Coordinator.sidenoteMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: Coordinator.citationMarkMessageHandlerName)
-        configuration.userContentController.add(coordinator, name: HTMLRegionEditing.messageHandlerName)
-        configuration.userContentController.add(coordinator, name: HTMLDocumentOutline.messageHandlerName)
-        configuration.userContentController.add(coordinator, name: HTMLReadingFocus.messageHandlerName)
-        configuration.userContentController.add(coordinator, name: HTMLReadingFocus.markMessageHandlerName)
+        connect(coordinator, to: configuration.userContentController)
         configuration.userContentController.addUserScript(
             WKUserScript(
                 source: Coordinator.mediaPreparationScript,
@@ -292,6 +314,20 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         return configuration
     }
 
+    @MainActor
+    private static func connect(_ coordinator: Coordinator, to controller: WKUserContentController) {
+        controller.add(coordinator, name: Coordinator.scrollMessageHandlerName)
+        controller.add(coordinator, name: Coordinator.selectionMessageHandlerName)
+        controller.add(coordinator, name: Coordinator.selectionResetMessageHandlerName)
+        controller.add(coordinator, name: Coordinator.selectionRectMessageHandlerName)
+        controller.add(coordinator, name: Coordinator.sidenoteMessageHandlerName)
+        controller.add(coordinator, name: Coordinator.citationMarkMessageHandlerName)
+        controller.add(coordinator, name: HTMLRegionEditing.messageHandlerName)
+        controller.add(coordinator, name: HTMLDocumentOutline.messageHandlerName)
+        controller.add(coordinator, name: HTMLReadingFocus.messageHandlerName)
+        controller.add(coordinator, name: HTMLReadingFocus.markMessageHandlerName)
+    }
+
     private func updateView(_ view: WKWebView, context: Context) {
         context.coordinator.attachmentID = attachmentID
         context.coordinator.displayMode = displayMode
@@ -321,7 +357,6 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         context.coordinator.onOutlineChanged = onOutlineChanged
         context.coordinator.readingFocusSink = context.environment.readingFocusSink
         context.coordinator.observeEchoMarks(in: view)
-        applyHostDisplayAppearance(displayAppearance, to: view)
         context.coordinator.clearSelectionHighlightIfNeeded(
             resetToken: selectionHighlightResetToken,
             in: view
@@ -359,6 +394,13 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             return
         }
 
+        #if os(macOS)
+        if context.coordinator.finishResume(in: view, request: noteNavigationRequest) {
+            context.coordinator.applySegmentUpdateIfNeeded(segmentUpdate, to: view)
+            context.coordinator.applyRegionEditCommandIfNeeded(to: view)
+            return
+        }
+        #endif
         context.coordinator.applyDisplayMode(to: view)
         context.coordinator.applyReaderTypography(to: view)
         context.coordinator.applyDisplayAppearance(to: view)
@@ -2135,7 +2177,13 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         /// The marks the page should show, sent again after every load.
         private var echoMarks: [LearningEchoMark] = []
         var loadedReloadToken: Int?
-        var attachmentID: UUID?
+        var attachmentID: UUID? {
+            didSet {
+                guard oldValue != attachmentID else { return }
+                appliedHistory = nil
+                appliedCitations = nil
+            }
+        }
         var displayMode: TranslationDisplayMode = .bilingual
         var displayAppearance: PDFDisplayAppearance = .defaultMode
         var fontSize: Double = HTMLReaderTypography.defaultFontSize
@@ -2145,7 +2193,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         var selectionAssistantHistoryAnchors: [SelectionAssistantHistoryAnchor] = []
         var citationMarks: [WritingCitationMark] = []
         var onCitationMarksActivated: (([String]) -> Void)?
-        private var lastCitationMarkSignature: String?
+        private var appliedCitations: [WritingCitationMark]?
         var sidenotes: [HTMLSidenote] = []
         var sidenoteLabels = HTMLSidenoteLabels()
         var renderSidenoteMarkdown: (String) -> String = HTMLSidenote.plainTextHTML
@@ -2178,9 +2226,89 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         #endif
         private var lastSelectionHighlightResetToken = 0
         private var lastNativeSelectionClearToken = 0
-        private var lastSelectionAssistantHistorySignature: String?
+        private var appliedHistory: [SelectionAssistantHistoryAnchor]?
         private var isLoading = false
         private var isDocumentReady = false
+        private var appliedMode: TranslationDisplayMode?
+        private var appliedSize: Double?
+        private var appliedAppearance: PDFDisplayAppearance?
+        #if os(macOS)
+        weak var pool: ReaderSurfacePool?
+        var cacheStamp: ReaderResource.Stamp?
+        private var resuming = false
+        private var retired = false
+        private var hasEditedPage = false
+        private var terminationReload: (url: URL, token: Int)?
+
+        func resume(_ resource: ReaderResource, scrollRatio: Double) {
+            loadedURL = resource.url
+            loadedReloadToken = resource.revision
+            pendingScrollRatio = Self.clampedScrollRatio(scrollRatio)
+            resuming = true
+        }
+
+        func finishResume(in view: WKWebView, request: NoteNavigationRequest?) -> Bool {
+            guard resuming else { return false }
+            resuming = false
+            queueNoteNavigationForNewDocument(request)
+            applyLoadedPage(in: view)
+            runJavaScript("window.__rpRefreshOutline?.(); window.__rpRefreshFocus?.();", in: view)
+            return true
+        }
+
+        func retire(_ view: WKWebView) {
+            // Edited DOM, unfinished translations and navigation in flight must
+            // reopen from disk. Cached pages never retain their Swift callbacks.
+            let reusable = isDocumentReady && !isLoading && !view.isLoading &&
+                !isRegionEditing && !hasEditedPage && lastAppliedSegmentSequence == nil
+            retired = true
+            // Each document gets its own coordinator, so the old outline is cleared here;
+            // the next page republishes its own (also on every scroll report).
+            if !outlineEntries.isEmpty, let onOutlineChanged {
+                outlineEntries = []
+                Task { @MainActor in onOutlineChanged([], nil) }
+            }
+            onNoteSelectionChanged = nil
+            onSelectionAssistantDismissed = nil
+            onFindStatusChanged = nil
+            onSidenoteFocusHandled = nil
+            onOutlineChanged = nil
+            readingFocusSink = nil
+            view.navigationDelegate = nil
+            view.configuration.userContentController.removeAllScriptMessageHandlers()
+            guard reusable, let pool, let loadedURL, let loadedReloadToken else {
+                view.stopLoading()
+                return
+            }
+            view.pauseAllMediaPlayback(completionHandler: nil)
+            runJavaScript("""
+                window.getSelection()?.removeAllRanges();
+                window.__rpClearSelectionAssistantHighlight?.();
+                window.__rpFindClear?.();
+                window.__rpSetEchoMarks?.([]);
+                """, in: view)
+            view.removeFromSuperview()
+            let key = ReaderResource(url: loadedURL, attachment: attachmentID, revision: loadedReloadToken)
+            // Without the coordinator nobody hears WebKit kill the cached page's process;
+            // the watcher evicts it so a blank page is never lent out.
+            let watcher = ReaderPooledWebViewWatcher(pool: pool)
+            view.navigationDelegate = watcher
+            pool.store(view, for: key, stamp: cacheStamp, retaining: watcher)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // Reload an already displayed page once per file revision. A failed launch,
+            // or a page that crashes again after reloading, must not start a loop.
+            guard !retired, isDocumentReady, !isLoading,
+                  let fileURL = loadedURL, let token = loadedReloadToken,
+                  terminationReload?.url != fileURL || terminationReload?.token != token else { return }
+            terminationReload = (fileURL, token)
+            resetLoadedState()
+            requestLoad(fileURL: fileURL, readAccessURL: fileURL.deletingLastPathComponent(),
+                        reloadToken: token, preserveScrollPosition: false,
+                        targetScrollRatio: scrollRatio.wrappedValue, in: webView)
+        }
+        #endif
         var findRequest: DocumentFindRequest?
         var onFindStatusChanged: ((DocumentFindStatus) -> Void)?
         private var findText: DocumentSearchSegmentedText?
@@ -2213,8 +2341,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             lastAppliedSegmentSequence = nil
             pendingNoteNavigationRequest = nil
             lastAppliedNoteNavigationID = nil
-            lastSelectionAssistantHistorySignature = nil
-            lastCitationMarkSignature = nil
+            appliedHistory = nil
+            appliedCitations = nil
             appliedSidenotes = nil
             appliedRegionEditing = nil
             isLoading = false
@@ -2259,8 +2387,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             }
             isLoading = true
             isDocumentReady = false
-            lastSelectionAssistantHistorySignature = nil
-            lastCitationMarkSignature = nil
+            appliedHistory = nil
+            appliedCitations = nil
             appliedSidenotes = nil
             appliedRegionEditing = nil
             invalidateFindText(keepingPosition: request.preserveScrollPosition)
@@ -2277,7 +2405,10 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
 
             captureScrollRatio(from: webView) { [weak self, weak webView] ratio in
                 Task { @MainActor in
-                    guard let self, let webView else { return }
+                    guard let self, let webView, self.currentRequest == request else { return }
+                    #if os(macOS)
+                    guard !self.retired else { return }
+                    #endif
                     self.pendingScrollRatio = ratio
                     self.beginLoad(request, in: webView)
                 }
@@ -2285,6 +2416,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         }
 
         func applyDisplayMode(to webView: WKWebView) {
+            guard appliedMode != displayMode else { return }
+            appliedMode = displayMode
             guard let displayModeValue = javaScriptStringLiteral(displayMode.rawValue) else {
                 return
             }
@@ -2295,6 +2428,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         }
 
         func applyReaderTypography(to webView: WKWebView) {
+            guard appliedSize != fontSize else { return }
+            appliedSize = fontSize
             runJavaScript(
                 """
                 (() => {
@@ -2317,6 +2452,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         }
 
         func applyDisplayAppearance(to webView: WKWebView) {
+            guard appliedAppearance != displayAppearance else { return }
+            appliedAppearance = displayAppearance
             guard let appearanceValue = javaScriptStringLiteral(displayAppearance.rawValue),
                   let cssValue = javaScriptStringLiteral(displayAppearance.htmlReaderCSS) else {
                 return
@@ -2354,7 +2491,14 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
 
         @MainActor
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applyLoadedPage(in: webView)
+        }
+
+        private func applyLoadedPage(in webView: WKWebView) {
             isDocumentReady = true
+            appliedMode = nil
+            appliedSize = nil
+            appliedAppearance = nil
             applyDisplayMode(to: webView)
             applyReaderTypography(to: webView)
             applyDisplayAppearance(to: webView)
@@ -2439,6 +2583,9 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
 
         @MainActor
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            #if os(macOS)
+            guard !retired else { return }
+            #endif
             switch message.name {
             case Self.scrollMessageHandlerName:
                 handleScrollMessage(message)
@@ -2503,6 +2650,11 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         }
 
         private func beginLoad(_ request: LoadRequest, in webView: WKWebView) {
+            #if os(macOS)
+            if pool != nil {
+                cacheStamp = ReaderResource(url: request.fileURL, attachment: attachmentID, revision: request.reloadToken).stamp()
+            }
+            #endif
             loadedURL = request.fileURL
             loadedReloadToken = request.reloadToken
             webView.loadFileURL(request.fileURL, allowingReadAccessTo: request.readAccessURL)
@@ -2804,22 +2956,22 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
 
         func applySelectionAssistantHistoryAnchors(to webView: WKWebView) {
             guard isDocumentReady, isLoading == false else { return }
+            guard appliedHistory != selectionAssistantHistoryAnchors else { return }
             let matchingAnchors = selectionAssistantHistoryAnchors.filter {
                 $0.attachmentID == nil || $0.attachmentID == attachmentID
             }
             guard let data = try? JSONEncoder().encode(matchingAnchors),
                   let json = String(data: data, encoding: .utf8) else { return }
-            let signature = Hashing.sha256Hex(json)
-            guard signature != lastSelectionAssistantHistorySignature else { return }
             runJavaScript(
                 "window.__rpSetSelectionAssistantHistory?.(\(json));",
                 in: webView
             )
-            lastSelectionAssistantHistorySignature = signature
+            appliedHistory = selectionAssistantHistoryAnchors
         }
 
         func applyCitationMarks(to webView: WKWebView) {
             guard isDocumentReady, isLoading == false else { return }
+            guard appliedCitations != citationMarks else { return }
             struct Entry: Encodable {
                 let id: String
                 let htmlSelector: String
@@ -2835,10 +2987,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             }
             guard let data = try? JSONEncoder().encode(entries),
                   let json = String(data: data, encoding: .utf8) else { return }
-            let signature = Hashing.sha256Hex(json)
-            guard signature != lastCitationMarkSignature else { return }
             runJavaScript("window.__rpSetCitationMarks?.(\(json));", in: webView)
-            lastCitationMarkSignature = signature
+            appliedCitations = citationMarks
         }
 
         func applySidenotes(to webView: WKWebView) {
@@ -2908,6 +3058,9 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             }
             let isEntering = isRegionEditing && appliedRegionEditing != true
             runJavaScript("window.__rpSetRegionEditing?.(\(isRegionEditing), \(labelsJSON));", in: webView)
+            #if os(macOS)
+            if isRegionEditing { hasEditedPage = true }
+            #endif
             appliedRegionEditing = isRegionEditing
             appliedRegionEditLabels = regionEditLabels
             // Faded hidden regions change what is visible to find.
@@ -2981,6 +3134,9 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             }
             switch action {
             case "editing":
+                #if os(macOS)
+                hasEditedPage = true
+                #endif
                 LibrarySyncActivity.shared.noteEditing(noteID, owner: syncNoteEditorID, active: body["active"] as? Bool == true, paperID: sidenotes.first { $0.id == noteID }?.paperID)
             case "update", "commit":
                 guard let text = body["body"] as? String else { return }

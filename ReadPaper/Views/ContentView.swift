@@ -16,27 +16,72 @@ enum ReadingColumns {
 }
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.localizationBundle) private var bundle
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
-    @Environment(\.openWindow) private var openWindow
     @Query(sort: \Paper.modifiedAt, order: .reverse) private var papers: [Paper]
     @Query(sort: \PaperAttachment.createdAt) private var attachments: [PaperAttachment]
     @Query(sort: \Note.modifiedAt, order: .reverse) private var notes: [Note]
     @Query private var folders: [PaperFolder]
     @Query private var folderMemberships: [PaperFolderMembership]
     @Query private var itemTypeAssignments: [PaperItemTypeAssignment]
+
+    // Observe the library above the window's selection, geometry and toolbar state.
+    // Moving the selection only updates LibraryWindow, never these groupings.
+    var body: some View {
+        LibraryWindow(index: PaperLibraryIndex(
+            papers: papers, attachments: attachments, notes: notes, folders: folders,
+            memberships: folderMemberships, assignments: itemTypeAssignments
+        ))
+    }
+}
+
+@MainActor
+struct PaperLibraryIndex {
+    let papers: [Paper]
+    let ids: [UUID]
+    let byID: [UUID: Paper]
+    let attachments: [UUID: [PaperAttachment]]
+    let notes: [UUID: [Note]]
+    let translatedPDFs: Set<UUID>
+    let noted: Set<UUID>
+    let grouping: PaperLibraryGrouping
+    let types: PaperItemTypeResolution
+
+    init(papers: [Paper], attachments: [PaperAttachment], notes: [Note], folders: [PaperFolder],
+         memberships: [PaperFolderMembership], assignments: [PaperItemTypeAssignment]) {
+        self.papers = papers
+        ids = papers.map(\.id)
+        byID = Dictionary(papers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.attachments = Dictionary(grouping: attachments, by: \.paperID)
+        self.notes = Dictionary(grouping: notes, by: \.paperID)
+        noted = Set(self.notes.keys)
+        translatedPDFs = PaperLibraryFilter.translatedPaperIDs(attachments: attachments, htmlTranslatedPaperIDs: [])
+        grouping = PaperLibraryGrouping(papers: papers, folders: folders, memberships: memberships)
+        types = PaperItemTypeResolution(papers: papers, attachments: attachments, assignments: assignments)
+    }
+}
+
+private struct LibraryWindow: View {
+    let index: PaperLibraryIndex
+    private var papers: [Paper] { index.papers }
+    private var itemTypeResolution: PaperItemTypeResolution { index.types }
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.localizationBundle) private var bundle
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @Environment(\.openWindow) private var openWindow
     @Query private var settingsRows: [AppSettings]
     @AppStorage(InspectorMode.userDefaultsKey) private var inspectorModeRawValue = InspectorMode.paper.rawValue
 
     @State private var selectedPaperID: UUID?
+    @State private var surfacePool = ReaderSurfacePool()
     @State private var windowWidth = MainWindowMetrics.defaultWidth
     @State private var sidebarWidth: CGFloat = 260
     @State private var focusReading = false
     @State private var sidebarVisible = true
+    @State private var storedInspectorCollapsed: Bool?
     @State private var inspectorOverride: Bool?
     @State private var translatedHTMLPaperID: UUID?
+    @State private var resolvedHTMLPaperID: UUID?
+    @State private var previousHTMLBilingual = false
     @State private var readerMode: ReaderMode = .pdf
     @State private var displayMode: TranslationDisplayMode = .bilingual
     @State private var noteSelectionContext: NoteSelectionContext?
@@ -73,14 +118,6 @@ struct ContentView: View {
         displayAppearance == .paper
     }
 
-    private var libraryGrouping: PaperLibraryGrouping {
-        PaperLibraryGrouping(papers: papers, folders: folders, memberships: folderMemberships)
-    }
-
-    private var itemTypeResolution: PaperItemTypeResolution {
-        PaperItemTypeResolution(papers: papers, attachments: attachments, assignments: itemTypeAssignments)
-    }
-
     /// The grouping the sidebar shows. The open paper stays listed even when it
     /// stops matching, so unfavoriting it does not pull the row out from under
     /// the pointer.
@@ -88,15 +125,12 @@ struct ContentView: View {
         itemTypes: PaperItemTypeResolution,
         pinnedPaperID: UUID?
     ) -> PaperLibraryGrouping {
-        let grouping = libraryGrouping
+        let grouping = index.grouping
         guard libraryFilter.isActive else { return grouping }
 
         let facts = PaperLibraryFilter.Facts(
-            translatedPaperIDs: PaperLibraryFilter.translatedPaperIDs(
-                attachments: attachments,
-                htmlTranslatedPaperIDs: htmlTranslatedPaperIDs
-            ),
-            notedPaperIDs: Set(notes.map(\.paperID)),
+            translatedPaperIDs: index.translatedPDFs.union(htmlTranslatedPaperIDs),
+            notedPaperIDs: index.noted,
             itemTypes: itemTypes
         )
         return grouping.filtered { paper in
@@ -104,14 +138,17 @@ struct ContentView: View {
         }
     }
 
-    /// A linear search over the library: views read it once per update and pass it on.
     private var selectedPaper: Paper? {
         guard let selectedPaperID else { return nil }
-        return papers.first { $0.id == selectedPaperID }
+        return index.byID[selectedPaperID]
     }
 
     private var bilingual: Bool {
-        selectedPaperID != nil && (readerMode == .bilingualPDF || (readerMode == .html && displayMode == .bilingual && translatedHTMLPaperID == selectedPaperID))
+        guard let id = selectedPaperID else { return false }
+        guard readerMode == .html, displayMode == .bilingual else { return readerMode == .bilingualPDF }
+        // Keep the current width until we know whether the next HTML has translations.
+        if translatedHTMLPaperID == id { return true }
+        return resolvedHTMLPaperID != id && previousHTMLBilingual
     }
 
     /// The library opens and closes only when the reader toggles it (or focus reading):
@@ -140,7 +177,10 @@ struct ContentView: View {
     }
 
     private var isInspectorCollapsed: Bool {
-        focusReading || (inspectorOverride ?? (bilingual || (settings?.resolvedInspectorCollapsed ?? false)))
+        let preferred = storedInspectorCollapsed ?? PaperSelectionStore.savedInspectorCollapsed(
+            settingsCollapsed: settings?.resolvedInspectorCollapsed ?? false
+        )
+        return focusReading || (inspectorOverride ?? (bilingual || preferred))
     }
 
     private var inspectorModeBinding: Binding<InspectorMode> {
@@ -214,15 +254,10 @@ struct ContentView: View {
     }
 
     private func persistInspectorCollapsed(_ isCollapsed: Bool) {
-        if let settings = settings, settings.inspectorCollapsed != isCollapsed {
-            settings.inspectorCollapsed = isCollapsed
-            settings.modifiedAt = Date()
-            do {
-                try modelContext.save()
-            } catch {
-                assertionFailure("Failed to save inspector collapsed state: \(error.localizedDescription)")
-            }
-        }
+        // Keep inspector toggles off SwiftData and UserDefaults.standard so toggling
+        // doesn't trigger a full @Query refetch mid-animation; sync back on quit.
+        storedInspectorCollapsed = isCollapsed
+        PaperSelectionStore.saveInspectorCollapsed(isCollapsed)
     }
 
     private func sidebarColumn(itemTypes: PaperItemTypeResolution, selectedPaper: Paper?) -> some View {
@@ -239,9 +274,12 @@ struct ContentView: View {
         .equatable()
         .task(id: HTMLTranslationLookupKey(
             isNeeded: libraryFilter.criteria.contains(.translated),
-            selectedPaperID: selectedPaperID,
+            selectedPaperID: libraryFilter.criteria.contains(.translated) ? selectedPaperID : nil,
             paperCount: papers.count
         )) {
+            guard libraryFilter.criteria.contains(.translated) else { return }
+            // Only refresh the optional filter after keyboard navigation settles.
+            do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
             refreshHTMLTranslatedPaperIDs()
         }
         // Observe the width inside the column-width modifier: a modifier applied after it
@@ -269,14 +307,18 @@ struct ContentView: View {
         })
         request.fetchLimit = 1
         request.propertiesToFetch = [\.paperID]
-        translatedHTMLPaperID = try? modelContext.fetch(request).first?.paperID
+        let translated = try? modelContext.fetch(request).first?.paperID
+        resolvedHTMLPaperID = id
+        translatedHTMLPaperID = translated
+        previousHTMLBilingual = translated != nil
     }
 
     private func readerColumn(paper: Paper?, notes paperNotes: [Note]) -> some View {
         let paperID = paper?.id
         return ReaderPaneView(
             paper: paper,
-            attachments: attachments.filter { $0.paperID == paperID },
+            surfacePool: surfacePool,
+            attachments: paperID.flatMap { index.attachments[$0] } ?? [],
             notes: paperNotes,
             settings: settings,
             storedReaderMode: $readerMode,
@@ -306,6 +348,17 @@ struct ContentView: View {
         )
         .equatable()
         .task(id: readerMode == .html ? paperID : nil) { refreshBilingualHTML() }
+        .task(id: paperID, priority: .utility) {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            let recent = ReadingResumeStore.shared.openedAt.sorted { $0.value > $1.value }
+            let resources = recent.lazy.filter { $0.key != paperID }.compactMap { item -> ReaderResource? in
+                guard let attachment = index.attachments[item.key]?.first(where: { $0.kind == .pdf }) else {
+                    return nil
+                }
+                return ReaderResource(url: attachment.fileURL, attachment: attachment.id, revision: 0)
+            }
+            await surfacePool.prewarm(Array(resources.prefix(2)))
+        }
         .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         .background {
             if !isPaperAppearance {
@@ -346,7 +399,7 @@ struct ContentView: View {
         let itemTypes = itemTypeResolution
         let paper = selectedPaper
         let paperID = paper?.id
-        let paperNotes = notes.filter { $0.paperID == paperID }
+        let paperNotes = paperID.flatMap { index.notes[$0] } ?? []
 
         if #available(macOS 26.0, *) {
             NavigationSplitView(columnVisibility: columnVisibility(twoColumn: true)) {
@@ -559,7 +612,7 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: papers.map(\.id)) { _, _ in
+        .onChange(of: index.ids) { _, _ in
             syncSelectionWithAvailablePapers()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
@@ -610,6 +663,7 @@ struct ContentView: View {
 
         do {
             try PaperDeletionService().delete(paper, modelContext: modelContext)
+            surfacePool.purge()
             selectedPaperID = nextSelection
             if savedPaperID == paper.id {
                 PaperSelectionStore.saveSelection(nextSelection)
@@ -694,19 +748,30 @@ struct ContentView: View {
         }
     }
 
-    /// The selection is saved in `PaperSelectionStore` as it changes; the settings field is
-    /// only brought up to date when the app quits (see `PaperSelectionStore.lastOpenedPaperIDKey`).
+    /// The selection and inspector collapse state are saved in `PaperSelectionStore` as they
+    /// change; the settings fields are brought up to date when the app quits.
     private func persistSelectedPaperIDIfNeeded(_ paperID: UUID?) {
         guard let settings else { return }
-        guard settings.lastOpenedPaperID != paperID else { return }
+        var changed = false
+        if settings.lastOpenedPaperID != paperID {
+            settings.lastOpenedPaperID = paperID
+            changed = true
+        }
+        let collapsed = storedInspectorCollapsed ?? PaperSelectionStore.savedInspectorCollapsed(
+            settingsCollapsed: settings.resolvedInspectorCollapsed
+        )
+        if settings.inspectorCollapsed != collapsed {
+            settings.inspectorCollapsed = collapsed
+            changed = true
+        }
+        guard changed else { return }
 
-        settings.lastOpenedPaperID = paperID
         settings.modifiedAt = Date()
 
         do {
             try modelContext.save()
         } catch {
-            assertionFailure("Failed to save selected paper: \(error.localizedDescription)")
+            assertionFailure("Failed to save window state: \(error.localizedDescription)")
         }
     }
 
@@ -714,9 +779,9 @@ struct ContentView: View {
     /// update the paper's record when enough is new. File work happens off the main thread
     /// and nothing is saved to SwiftData or UserDefaults.
     private func collectLearningEvents(for paperID: UUID?) {
-        guard let paperID, let paper = papers.first(where: { $0.id == paperID }) else { return }
+        guard let paperID, let paper = index.byID[paperID] else { return }
         let context = LearningOrganizer.PaperContext(id: paperID, title: paper.title, abstract: paper.abstractText)
-        let values = notes.filter { $0.paperID == paperID }.map(LearningEventSources.NoteValue.init)
+        let values = (index.notes[paperID] ?? []).map(LearningEventSources.NoteValue.init)
         Task {
             await LearningRecorder.shared.collect(paperID: paperID, notes: values)
             await LearningOrganizer.shared.organize(context, trigger: .automatic, modelContext: modelContext)

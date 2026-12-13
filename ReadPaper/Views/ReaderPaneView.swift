@@ -106,6 +106,7 @@ struct ReaderPaneView: View {
     private var quickTranslateOnSelectionEnabled = false
 
     var paper: Paper?
+    var surfacePool: ReaderSurfacePool
     var attachments: [PaperAttachment]
     var notes: [Note]
     var settings: AppSettings?
@@ -152,6 +153,7 @@ struct ReaderPaneView: View {
     /// The paper whose reading state `storedReaderMode` and `storedPDFPageIndex` hold.
     @State private var readingStatePaperID: UUID?
     @State private var htmlScrollRatio = 0.0
+    @State private var originalPDFRevision = 0
     @State private var htmlReloadToken = 0
     @State private var pdfReloadToken = 0
     @State private var htmlSegmentUpdate: HTMLTranslationSegmentUpdate?
@@ -204,6 +206,10 @@ struct ReaderPaneView: View {
     @State private var selectionAssistantDismissTask: Task<Void, Never>?
     @State private var selectionAssistantProgress: SelectionAssistantProgress?
     @State private var selectionAssistantInitialConversation: SelectionAssistantConversationSnapshot?
+    @State private var historyTask: Task<Void, Never>?
+    @State private var noticeTask: Task<Void, Never>?
+    @State private var diagnosticsTask: Task<Void, Never>?
+    @State private var historyPaperID: UUID?
     @State private var selectionAssistantHistoryAnchors: [SelectionAssistantHistoryAnchor] = []
     @State private var selectionAssistantAutoRun: SelectionAssistantAutoRun?
     @State private var selectionAssistantAutoRunTask: Task<Void, Never>?
@@ -222,6 +228,9 @@ struct ReaderPaneView: View {
     @State private var sidenotePendingDeletion: Note?
     @State private var pdfSidenoteLayout = PDFSidenoteLayoutModel()
     @State private var originalPDFPageCount: Int?
+    /// The request `originalPDFPageCount` and `extractablePDFRequest` were resolved for,
+    /// so a rerun for the same PDF (the view reappearing) keeps them instead of blinking.
+    @State private var resolvedPDFPageCountRequest: PDFPageCountRequest?
     /// Enable ordinary PDF translation only after inspecting this exact attachment.
     @State private var extractablePDFRequest: PDFPageCountRequest?
     @State private var isFindBarVisible = false
@@ -485,6 +494,7 @@ struct ReaderPaneView: View {
 
     private var readerBody: some View {
         readerSurface
+            .environment(\.readerSurfacePool, surfacePool)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 ReadPaperAppearanceSurface(role: .reader)
@@ -535,6 +545,8 @@ struct ReaderPaneView: View {
                 refreshOpenQuestionNotice()
             }
             .modifier(LibrarySyncReaderObserver(activity: LibrarySyncReaderActivity(paperID: paper?.id, isBusy: isWorking || isEditingHTMLRegions || pdfAnnotationSession.interactionMode != .browse)) {
+                surfacePool.purge()
+                originalPDFRevision &+= 1
                 htmlReloadToken += 1
                 pdfReloadToken += 1
                 restorePDFTranslationDiagnostics()
@@ -585,7 +597,7 @@ struct ReaderPaneView: View {
                     finishHTMLRegionEditing()
                     lastPDFReaderMode = normalizedPDFReaderMode(newValue)
                 }
-                persistReadingStateImmediatelyIfNeeded()
+                persistReadingStateImmediatelyIfNeeded(deferringSave: true)
             }
             .onChange(of: pdfPageIndex) { _, _ in
                 scheduleReadingStatePersistence()
@@ -611,6 +623,9 @@ struct ReaderPaneView: View {
                 saveDeferredReadingStateNow()
             }
             .onDisappear {
+                historyTask?.cancel()
+                noticeTask?.cancel()
+                diagnosticsTask?.cancel()
                 outlineModel.cancel()
                 finishHTMLRegionEditing()
                 flushReadingStatePersistence()
@@ -2223,7 +2238,7 @@ struct ReaderPaneView: View {
                                 scrollRatio: $htmlScrollRatio,
                                 segmentUpdate: htmlSegmentUpdate,
                                 noteNavigationRequest: outlineNavigationRequest ?? noteNavigationRequest,
-                                selectionAssistantHistoryAnchors: selectionAssistantHistoryAnchors,
+                                selectionAssistantHistoryAnchors: historyPaperID == paper?.id ? selectionAssistantHistoryAnchors : [],
                                 citationMarks: citationMarks,
                                 onCitationMarksActivated: handleCitationMarksActivated,
                                 selectionHighlightResetToken: htmlSelectionHighlightResetToken,
@@ -2244,6 +2259,7 @@ struct ReaderPaneView: View {
                                 onRegionEditEvent: handleHTMLRegionEditEvent,
                                 onOutlineChanged: { entries, current in outlineModel.updateHTML(entries, currentID: current) }
                             )
+                            .id(ReaderResource(url: htmlFileURL, attachment: htmlAttachment?.id, revision: 0))
                         } else {
                             centeredUnavailableView(
                                 String(localized: "No HTML available", bundle: bundle),
@@ -2257,13 +2273,15 @@ struct ReaderPaneView: View {
                             includesUnattributedSidenotes: true,
                             badgeLabel: nil,
                             showsOriginalVersionMenu: true,
-                            emptyTitle: String(localized: "No PDF available", bundle: bundle)
+                            emptyTitle: String(localized: "No PDF available", bundle: bundle),
+                            reloadToken: originalPDFRevision
                         )
                     case .bilingualPDF:
                         if translatedPDFAttachment != nil {
                             DualPDFReaderView(
                                 paperID: paper?.id,
                                 originalURL: originalPDFAttachment?.fileURL,
+                                originalRevision: originalPDFRevision,
                                 originalAttachmentID: originalPDFAttachment?.id,
                                 originalLabel: scanTranscriptionAttachment == nil ? nil : AnyView(originalVersionMenu),
                                 translatedURL: translatedPDFAttachment?.fileURL,
@@ -2273,7 +2291,7 @@ struct ReaderPaneView: View {
                                 pageIndex: pdfPageIndexBinding,
                                 reloadToken: pdfReloadToken,
                                 noteNavigationRequest: outlineNavigationRequest ?? noteNavigationRequest,
-                                selectionAssistantHistoryAnchors: selectionAssistantHistoryAnchors,
+                                selectionAssistantHistoryAnchors: historyPaperID == paper?.id ? selectionAssistantHistoryAnchors : [],
                                 citationMarks: citationMarks,
                                 onCitationMarksActivated: handleCitationMarksActivated,
                                 annotationSession: pdfAnnotationSession,
@@ -2890,7 +2908,7 @@ struct ReaderPaneView: View {
             handleTranslationError(ScannedPDFTranslationError.unsupportedTargetLanguage)
             return
         }
-        guard let pageCount = PDFDocument(url: pdfAttachment.fileURL)?.pageCount, pageCount > 0 else {
+        guard let pageCount = originalPDFPageCount ?? PDFDocument(url: pdfAttachment.fileURL)?.pageCount, pageCount > 0 else {
             handleTranslationError(ScannedPDFTranslationError.unreadablePDF)
             return
         }
@@ -3100,10 +3118,7 @@ struct ReaderPaneView: View {
             return
         }
 
-        let url = pdfAttachment.fileURL
-        guard let document = PDFDocument(url: url) else { return }
-
-        let totalPages = document.pageCount
+        guard let totalPages = originalPDFPageCount ?? PDFDocument(url: pdfAttachment.fileURL)?.pageCount, totalPages > 0 else { return }
         if totalPages > pdfTranslationBatchSize {
             pdfTranslationTotalPages = totalPages
             showPDFTranslationScopeDialog = true
@@ -3445,37 +3460,57 @@ struct ReaderPaneView: View {
     }
 
     private func restorePDFTranslationDiagnostics() {
+        diagnosticsTask?.cancel()
         guard !isWorking else { return }
-        let wasShowingDiagnosticsNotice = pdfTranslationDiagnosticsNoticeID != nil
+        guard let paperID = paper?.id, let translatedPDF = translatedPDFAttachment?.fileURL else {
+            clearRestoredDiagnostics()
+            return
+        }
+        // A notice for this same translated PDF stays until the file is read again, so a
+        // reload (such as after a sync) does not blink it away; another paper's goes now.
+        let showsThisPDF = pdfTranslationDiagnosticsNoticeID != nil &&
+            pdfTranslationErrorLogURL == BabelDocRunner.diagnosticsURL(for: translatedPDF)
+        if !showsThisPDF { clearRestoredDiagnostics() }
+        diagnosticsTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            let diagnostics = await Self.readDiagnostics(translatedPDF)
+            guard !Task.isCancelled, !isWorking else { return }
+            guard let diagnostics, diagnostics.isDegraded else {
+                clearRestoredDiagnostics()
+                return
+            }
+            showRestoredDiagnostics(diagnostics, paperID: paperID, translatedPDF: translatedPDF)
+        }
+    }
+
+    private func clearRestoredDiagnostics() {
+        if pdfTranslationDiagnosticsNoticeID != nil { statusMessage = nil }
         pdfTranslationDiagnosticsNoticeID = nil
+        pdfTranslationErrorLogURL = nil
+    }
 
-        guard let paperID = paper?.id,
-              let translatedPDF = translatedPDFAttachment?.fileURL else {
-            pdfTranslationErrorLogURL = nil
-            if wasShowingDiagnosticsNotice {
-                statusMessage = nil
-            }
-            return
-        }
+    @concurrent
+    nonisolated private static func readDiagnostics(_ url: URL) async -> BabelDocTranslationDiagnostics? {
+        try? BabelDocRunner.readDiagnostics(for: url)
+    }
+
+    private func showRestoredDiagnostics(
+        _ diagnostics: BabelDocTranslationDiagnostics, paperID: UUID, translatedPDF: URL
+    ) {
         let diagnosticsURL = BabelDocRunner.diagnosticsURL(for: translatedPDF)
-        guard FileManager.default.fileExists(atPath: diagnosticsURL.path),
-              let diagnostics = try? BabelDocRunner.readDiagnostics(for: translatedPDF),
-              diagnostics.isDegraded else {
-            pdfTranslationErrorLogURL = nil
-            if wasShowingDiagnosticsNotice {
-                statusMessage = nil
-            }
-            return
-        }
-
         let noticeStore = PDFTranslationDiagnosticsNoticeStore()
         let noticeID = noticeStore.noticeID(
             outputPDF: translatedPDF,
             diagnostics: diagnostics
         )
         guard !noticeStore.isDismissed(paperID: paperID, noticeID: noticeID) else {
-            pdfTranslationErrorLogURL = nil
-            statusMessage = nil
+            // This runs after a delay: only take down this notice, never a status line
+            // another flow set in the meantime.
+            if pdfTranslationDiagnosticsNoticeID != nil {
+                statusMessage = nil
+                pdfTranslationDiagnosticsNoticeID = nil
+            }
+            if pdfTranslationErrorLogURL == diagnosticsURL { pdfTranslationErrorLogURL = nil }
             return
         }
 
@@ -3688,7 +3723,7 @@ struct ReaderPaneView: View {
                             pageIndex: pdfPageIndexBinding,
                             reloadToken: reloadToken,
                             noteNavigationRequest: outlineNavigationRequest ?? noteNavigationRequest,
-                            selectionAssistantHistoryAnchors: selectionAssistantHistoryAnchors,
+                            selectionAssistantHistoryAnchors: historyPaperID == paper?.id ? selectionAssistantHistoryAnchors : [],
                             annotationSession: pdfAnnotationSession,
                             handToolEnabled: pdfHandToolEnabled,
                             onNoteSelectionChanged: handleNoteSelectionChange,
@@ -3703,6 +3738,7 @@ struct ReaderPaneView: View {
                             onCitationMarksActivated: handleCitationMarksActivated,
                             onOutlineLocationChanged: { page, fraction in outlineModel.updatePDFLocation(page: page, fraction: fraction) }
                         )
+                        .preparedForSwitching()
 
                         if anchors.isEmpty == false {
                             let anchoredIDs = Set(anchors.map(\.id))
@@ -3905,10 +3941,9 @@ struct ReaderPaneView: View {
               selectionAssistantInitialConversation == nil,
               let attachmentID = selection.attachmentID,
               let attachment = attachments.first(where: { $0.id == attachmentID }),
-              QuickTranslationEligibility.canTranslate(
+              QuickTranslationEligibility.hasEligibleScope(
                   quote: selection.quote,
-                  attachmentKind: attachment.kind,
-                  targetLanguage: settings.targetLanguage
+                  attachmentKind: attachment.kind
               )
         else {
             quickTranslation.dismiss()
@@ -3917,6 +3952,7 @@ struct ReaderPaneView: View {
         quickTranslation.selectionChanged(
             selection,
             targetLanguage: settings.targetLanguage,
+            skipIfInTargetLanguage: true,
             translate: performQuickTranslation
         )
     }
@@ -4011,12 +4047,14 @@ struct ReaderPaneView: View {
     }
 
     private func refreshOpenQuestionNotice() {
+        noticeTask?.cancel()
         isOpenQuestionListPresented = false
         openQuestionNotice = nil
         guard let paperID = paper?.id else { return }
-        Task { @MainActor in
+        noticeTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
             let notice = await LearningOpenQuestionNotice.load(paperID: paperID)
-            guard paper?.id == paperID else { return }
+            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) {
                 openQuestionNotice = notice
             }
@@ -4137,12 +4175,19 @@ struct ReaderPaneView: View {
 
     @MainActor
     private func refreshSelectionAssistantHistoryAnchors() {
-        guard let paper else {
+        historyTask?.cancel()
+        guard let id = paper?.id else {
+            historyPaperID = nil
             selectionAssistantHistoryAnchors = []
             return
         }
-        selectionAssistantHistoryAnchors = (try? SelectionAssistantConversationStore()
-            .historyAnchors(paperID: paper.id)) ?? []
+        historyTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(70)) } catch { return }
+            let anchors = await SelectionAssistantConversationStore.readHistory(for: id)
+            guard !Task.isCancelled else { return }
+            historyPaperID = id
+            selectionAssistantHistoryAnchors = anchors
+        }
     }
 
     private func askAgentAboutSelection(_ selection: NoteSelectionContext, question: String?) {
@@ -4291,9 +4336,16 @@ struct ReaderPaneView: View {
         guard let request else {
             originalPDFPageCount = nil
             extractablePDFRequest = nil
+            resolvedPDFPageCountRequest = nil
             return
         }
 
+        if resolvedPDFPageCountRequest != request {
+            originalPDFPageCount = nil
+            extractablePDFRequest = nil
+            resolvedPDFPageCountRequest = nil
+        }
+        do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
         let (pageCount, hasExtractableText) = await Task.detached(priority: .utility) {
             guard let document = CGPDFDocument(request.fileURL as CFURL) else {
                 return (nil as Int?, false)
@@ -4304,6 +4356,7 @@ struct ReaderPaneView: View {
         guard !Task.isCancelled, originalPDFPageCountRequest == request else { return }
         originalPDFPageCount = pageCount
         extractablePDFRequest = hasExtractableText ? request : nil
+        resolvedPDFPageCountRequest = request
     }
 
     private func readingStatePersistenceSnapshot() -> ReadingStatePersistenceSnapshot? {
@@ -4351,12 +4404,12 @@ struct ReaderPaneView: View {
         }
     }
 
-    private func persistReadingStateImmediatelyIfNeeded() {
+    private func persistReadingStateImmediatelyIfNeeded(deferringSave: Bool = false) {
         readingStatePersistenceTask?.cancel()
         readingStatePersistenceTask = nil
         pendingReadingStatePersistence = nil
         guard let snapshot = readingStatePersistenceSnapshot() else { return }
-        persistReadingState(snapshot)
+        persistReadingState(snapshot, deferringSave: deferringSave)
     }
 
     private func flushPendingReadingStatePersistence(deferringSave: Bool = false) {

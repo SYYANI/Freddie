@@ -322,6 +322,253 @@ struct PDFDebugRegionSelection: Equatable, Sendable {
     var selectedBounds: CGRect
 }
 
+#if os(macOS)
+/// The SwiftUI host is never recycled. Only a detached child, without its event
+/// handlers, can be checked out by a new coordinator in the same window.
+@MainActor
+final class ReaderMount<Surface: NSView>: NSView {
+    let surface: Surface
+    init(_ surface: Surface) {
+        self.surface = surface
+        super.init(frame: surface.frame)
+        surface.frame = bounds
+        surface.autoresizingMask = [.width, .height]
+        addSubview(surface)
+    }
+    required init?(coder: NSCoder) { nil }
+}
+
+struct ReaderResource: Hashable {
+    let url: URL
+    let attachment: UUID?
+    let revision: Int
+
+    struct Stamp: Equatable {
+        let inode: UInt64
+        let date: Date
+        let size: UInt64
+    }
+
+    func stamp() -> Stamp? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let inode = attrs[.systemFileNumber] as? NSNumber,
+              let date = attrs[.modificationDate] as? Date,
+              let size = attrs[.size] as? NSNumber else { return nil }
+        return Stamp(inode: inode.uint64Value, date: date, size: size.uint64Value)
+    }
+}
+
+@MainActor
+final class ReaderSurfacePool {
+    private struct Entry {
+        let resource: ReaderResource
+        let stamp: ReaderResource.Stamp
+        let surface: NSView
+        /// Kept alive while the surface waits, such as a page's navigation delegate.
+        let retainer: AnyObject?
+    }
+    private var pdf: [Entry] = []
+    private var html: [Entry] = []
+    private var warm: [(resource: ReaderResource, stamp: ReaderResource.Stamp, document: PDFDocument)] = []
+    private var generation = 0
+    /// Only set on the main actor; cancelled in `deinit`, and `cancel()` is thread-safe.
+    nonisolated(unsafe) private var pressure: DispatchSourceMemoryPressure?
+
+    deinit {
+        pressure?.cancel()
+    }
+
+    private func monitorMemory() {
+        guard pressure == nil else { return }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.purge() }
+        }
+        pressure = source
+        source.activate()
+    }
+
+    func purge() {
+        generation &+= 1
+        warm.removeAll()
+        pdf.removeAll()
+        html.removeAll()
+    }
+
+    /// Keep up to two unopened recent originals in addition to three detached views.
+    /// No PDFKit object is ever shared between visible views or different windows.
+    func prewarm(_ resources: [ReaderResource]) async {
+        monitorMemory()
+        let start = generation
+        for key in resources.prefix(2) {
+            guard !Task.isCancelled, generation == start else { return }
+            guard !pdf.contains(where: { Self.sameFile($0.resource, key) }),
+                  let stamp = key.stamp(), stamp.size <= 32 * 1024 * 1024,
+                  !warm.contains(where: { Self.sameFile($0.resource, key) && $0.stamp == stamp }) else { continue }
+            guard let document = await PreparedPDF.open(key.url), !Task.isCancelled,
+                  generation == start, key.stamp() == stamp else { continue }
+            warm.removeAll { $0.resource.url == key.url }
+            warm.insert((key, stamp, document), at: 0)
+            if warm.count > 2 { warm.removeLast() }
+        }
+    }
+
+    func takeDocument(for key: ReaderResource, stamp: ReaderResource.Stamp?) -> PDFDocument? {
+        guard let index = warm.firstIndex(where: { $0.resource.url == key.url }) else { return nil }
+        let entry = warm.remove(at: index)
+        return entry.stamp == stamp && Self.sameFile(entry.resource, key) ? entry.document : nil
+    }
+
+    /// A prewarmed document has never been shown, so the reader's reload revision
+    /// (which outlives paper switches) does not apply; the file stamp checks content.
+    private static func sameFile(_ lhs: ReaderResource, _ rhs: ReaderResource) -> Bool {
+        lhs.url == rhs.url && lhs.attachment == rhs.attachment
+    }
+
+    func store(
+        _ surface: NSView, for resource: ReaderResource, stamp: ReaderResource.Stamp?,
+        retaining retainer: AnyObject? = nil
+    ) {
+        // The stamp was taken when the file was opened. A file deleted or replaced since
+        // (such as the paper being deleted while open) could never be lent out again.
+        guard surface.superview == nil, let stamp, resource.stamp() == stamp else { return }
+        monitorMemory()
+        warm.removeAll { $0.resource.url == resource.url }
+        let entry = Entry(resource: resource, stamp: stamp, surface: surface, retainer: retainer)
+        if surface is PDFView {
+            pdf.removeAll { $0.resource.url == resource.url }
+            pdf.insert(entry, at: 0)
+            if pdf.count > 3 { pdf.removeLast() }
+        } else {
+            html.removeAll { $0.resource.url == resource.url }
+            html.insert(entry, at: 0)
+            if html.count > 2 { html.removeLast() }
+        }
+    }
+
+    /// Drops a waiting surface that can no longer be shown, such as a page whose
+    /// WebContent process was terminated.
+    func evict(_ surface: NSView) {
+        pdf.removeAll { $0.surface === surface }
+        html.removeAll { $0.surface === surface }
+    }
+
+    func take<T: NSView>(_ type: T.Type, for resource: ReaderResource, stamp: ReaderResource.Stamp?) -> T? {
+        let entry: Entry
+        if type is PDFView.Type {
+            guard let index = pdf.firstIndex(where: { $0.resource.url == resource.url }) else { return nil }
+            entry = pdf.remove(at: index)
+        } else {
+            guard let index = html.firstIndex(where: { $0.resource.url == resource.url }) else { return nil }
+            entry = html.remove(at: index)
+        }
+        guard resource == entry.resource, stamp == entry.stamp, entry.surface.superview == nil else { return nil }
+        return entry.surface as? T
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var readerSurfacePool: ReaderSurfacePool? = nil
+}
+
+@MainActor
+struct PreparedPDF {
+    let resource: ReaderResource
+    let stamp: ReaderResource.Stamp?
+    let view: PDFView?
+    let document: PDFDocument?
+    let annotations: Result<[PDFAnnotationRecord], Error>
+
+    // A fresh instance is transferred once. Only the main actor touches it after that.
+    @concurrent
+    nonisolated static func open(_ url: URL) async -> sending PDFDocument? {
+        guard !Task.isCancelled else { return nil }
+        return PDFDocument(url: url)
+    }
+
+    @concurrent
+    nonisolated static func records(paper: UUID, attachment: UUID) async -> Result<[PDFAnnotationRecord], Error> {
+        Result {
+            try Task.checkCancellation()
+            return try PDFAnnotationStore().load(paperID: paper, attachmentID: attachment)
+        }
+    }
+}
+
+private struct SwitchingPDFReader: View {
+    @Environment(\.readerSurfacePool) private var pool
+    let reader: PDFReaderView
+    let resource: ReaderResource
+    let paper: UUID
+    let attachment: UUID
+    let secondary: Bool
+    @State private var prepared: PreparedPDF?
+    private static let log = OSLog(subsystem: "com.yiyan.ReadPaper", category: .pointsOfInterest)
+
+    var body: some View {
+        Group {
+            if let prepared {
+                reader.using(prepared)
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: resource) {
+            guard prepared?.resource != resource else { return }
+            let id = OSSignpostID(log: Self.log)
+            os_signpost(.begin, log: Self.log, name: "Prepare PDF", signpostID: id)
+            defer { os_signpost(.end, log: Self.log, name: "Prepare PDF", signpostID: id) }
+            // Let the outgoing view detach first, including single-to-dual transitions.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            let stamp = resource.stamp()
+            var cached = prepared == nil ? pool?.take(PDFView.self, for: resource, stamp: stamp) : nil
+            let ready = cached?.document ?? pool?.takeDocument(for: resource, stamp: stamp)
+            if ready == nil && prepared == nil {
+                // Coalesce keyboard repeats. Give the original pane first use of the UI.
+                do { try await Task.sleep(for: .milliseconds(secondary ? 55 : 18)) } catch { return }
+                // SwiftUI can dismantle the old single pane after creating the new split.
+                cached = pool?.take(PDFView.self, for: resource, stamp: stamp)
+            }
+            async let records = PreparedPDF.records(paper: paper, attachment: attachment)
+            let document: PDFDocument?
+            if let existing = ready ?? cached?.document {
+                document = existing
+                os_signpost(.event, log: Self.log, name: "PDF cache hit")
+            } else {
+                document = await PreparedPDF.open(resource.url)
+            }
+            let annotations = await records
+            guard !Task.isCancelled else { return }
+            prepared = PreparedPDF(resource: resource, stamp: stamp, view: cached, document: document, annotations: annotations)
+        }
+    }
+}
+
+extension PDFReaderView {
+    @ViewBuilder
+    func preparedForSwitching(secondary: Bool = false) -> some View {
+        if let fileURL, let paperID, let attachmentID {
+            let resource = ReaderResource(url: fileURL, attachment: attachmentID, revision: reloadToken)
+            SwitchingPDFReader(reader: self, resource: resource, paper: paperID, attachment: attachmentID,
+                               secondary: secondary)
+                // Keep the coordinator on in-place translation updates: it captures
+                // the point inside the page before replacing the old document.
+                .id(ReaderResource(url: fileURL, attachment: attachmentID, revision: 0))
+        } else {
+            self
+        }
+    }
+
+    fileprivate func using(_ prepared: PreparedPDF) -> Self {
+        var reader = self
+        reader.prepared = prepared
+        reader.reloadToken = prepared.resource.revision
+        return reader
+    }
+}
+#endif
+
 struct PDFReaderView: PlatformPDFViewRepresentable {
     var fileURL: URL?
     var paperID: UUID? = nil
@@ -357,16 +604,32 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
     #endif
 
     #if os(macOS)
-    func makeNSView(context: Context) -> PDFView {
-        makeView(context: context)
+    var prepared: PreparedPDF? = nil
+
+    func makeNSView(context: Context) -> ReaderMount<PDFView> {
+        let view = makeView(context: context)
+        return ReaderMount(view)
     }
 
-    func updateNSView(_ view: PDFView, context: Context) {
-        updateView(view, context: context)
+    func updateNSView(_ view: ReaderMount<PDFView>, context: Context) {
+        if let prepared {
+            context.coordinator.pool = context.environment.readerSurfacePool
+            context.coordinator.resource = prepared.resource
+            context.coordinator.stamp = prepared.stamp
+        }
+        updateView(view.surface, context: context)
     }
 
-    static func dismantleNSView(_ nsView: PDFView, coordinator: Coordinator) {
+    static func dismantleNSView(_ nsView: ReaderMount<PDFView>, coordinator: Coordinator) {
         coordinator.detach()
+        let view = nsView.surface
+        guard let pool = coordinator.pool, let key = coordinator.resource,
+              view.document != nil else { return }
+        (view as? InteractivePDFView)?.resetReaderInteractions()
+        view.clearSelection()
+        view.highlightedSelections = nil
+        view.removeFromSuperview()
+        pool.store(view, for: key, stamp: coordinator.stamp)
     }
     #else
     func makeUIView(context: Context) -> PDFView {
@@ -384,7 +647,7 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
 
     private func makeView(context: Context) -> PDFView {
         #if os(macOS)
-        let view = InteractivePDFView()
+        let view = prepared?.view ?? InteractivePDFView()
         #else
         let view = TouchPDFView()
         #endif
@@ -492,9 +755,15 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
                 keepingPosition: context.coordinator.loadedURL == fileURL &&
                     context.coordinator.loadedAttachmentID == attachmentID
             )
+            #if os(macOS)
+            let document = prepared == nil ? PDFDocument(url: fileURL) : prepared?.document
+            #else
             let document = PDFDocument(url: fileURL)
-            context.coordinator.withoutLeadingScrollSync {
-                view.document = document
+            #endif
+            if view.document !== document {
+                context.coordinator.withoutLeadingScrollSync {
+                    view.document = document
+                }
             }
             context.coordinator.loadedURL = fileURL
             context.coordinator.loadedPaperID = paperID
@@ -504,7 +773,11 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
                 document?.pageCount ?? 0,
                 force: true
             )
+            #if os(macOS)
+            context.coordinator.loadAnnotations(in: view, prepared: prepared?.annotations)
+            #else
             context.coordinator.loadAnnotations(in: view)
+            #endif
             context.coordinator.clearSelectionAfterViewUpdate()
             context.coordinator.restoreReadingPosition(
                 restorePosition,
@@ -617,6 +890,13 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         private weak var registeredAnnotationSession: PDFAnnotationSession?
         private var registeredAnnotationAttachmentID: UUID?
         private var annotationStore: PDFAnnotationStore
+        #if os(macOS)
+        weak var pool: ReaderSurfacePool?
+        var resource: ReaderResource?
+        var stamp: ReaderResource.Stamp?
+        private var annotationsByPage: [Int: [PDFAnnotationRecord]] = [:]
+        private var renderedPages: Set<Int> = []
+        #endif
         private var annotationRecords: [PDFAnnotationRecord] = []
         private var renderedAnnotations: [UUID: PDFAnnotation] = [:]
         private var undoAnnotationHistory: [AnnotationHistoryEntry] = []
@@ -1086,6 +1366,13 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         }
 
         func detach() {
+            #if os(macOS)
+            clearRenderedPages()
+            #endif
+            clearProgrammaticPageRestore()
+            onFindStatusChanged = nil
+            onNoteSelectionChanged = nil
+            onOutlineLocationChanged = nil
             readingFocusTask?.cancel()
             readingFocusTask = nil
             readingFocusSink?.model.stopObservingMarks(owner: self)
@@ -1885,7 +2172,10 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
             return true
         }
 
-        func loadAnnotations(in pdfView: PDFView) {
+        func loadAnnotations(in pdfView: PDFView, prepared: Result<[PDFAnnotationRecord], Error>? = nil) {
+            #if os(macOS)
+            clearRenderedPages()
+            #endif
             renderedAnnotations = [:]
             guard let paperID, let attachmentID else {
                 annotationRecords = []
@@ -1894,7 +2184,7 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
             }
 
             do {
-                annotationRecords = try annotationStore.load(
+                annotationRecords = try prepared?.get() ?? annotationStore.load(
                     paperID: paperID,
                     attachmentID: attachmentID
                 )
@@ -2251,25 +2541,61 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
             }
             renderedAnnotations = [:]
             guard let document = pdfView.document else { return }
-            for record in annotationRecords {
-                #if os(iOS)
-                // Keep iPad ink in the page overlay. Switching from the live
-                // overlay to PDFKit's cached annotation renderer causes a
-                // visible flash and a softer-looking stroke after Pencil-up.
-                if record.kind == .ink { continue }
-                #endif
-                guard let page = document.page(at: record.pageIndex) else { continue }
-                let annotation = PDFAnnotationRenderer.makeAnnotation(
-                    from: record,
-                    invertedColor: false
-                )
-                page.addAnnotation(annotation)
-                renderedAnnotations[record.id] = annotation
+            #if os(macOS)
+            renderedPages = []
+            annotationsByPage = Dictionary(grouping: annotationRecords, by: \.pageIndex)
+            updateVisibleAnnotations(in: pdfView, target: pendingProgrammaticPosition?.pageIndex)
+            #else
+            // Ink on iPad lives in a separate page overlay.
+            for record in annotationRecords where record.kind != .ink {
+                render(record, in: document)
             }
-            #if os(iOS)
             refreshPencilInkOverlays(in: pdfView)
             #endif
         }
+
+        private func render(_ record: PDFAnnotationRecord, in document: PDFDocument) {
+            guard renderedAnnotations[record.id] == nil,
+                  record.pageIndex >= 0, record.pageIndex < document.pageCount,
+                  let page = document.page(at: record.pageIndex) else { return }
+            let annotation = PDFAnnotationRenderer.makeAnnotation(from: record, invertedColor: false)
+            page.addAnnotation(annotation)
+            renderedAnnotations[record.id] = annotation
+        }
+
+        #if os(macOS)
+        private func clearRenderedPages() {
+            for annotation in renderedAnnotations.values {
+                annotation.page?.removeAnnotation(annotation)
+            }
+            renderedAnnotations.removeAll()
+            annotationsByPage.removeAll()
+            renderedPages.removeAll()
+        }
+
+        /// The entire record set stays available to edit, undo and export. PDFKit
+        /// objects are needed only within two pages of the visible range.
+        func updateVisibleAnnotations(in view: PDFView, target: Int? = nil) {
+            guard !annotationsByPage.isEmpty, let document = view.document, document.pageCount > 0 else { return }
+            let visible = view.visiblePages.map { document.index(for: $0) }.filter { $0 != NSNotFound }
+            let fallback = target ?? view.currentPage.map { document.index(for: $0) } ?? 0
+            let first = min(document.pageCount - 1, max(0, target ?? visible.min() ?? fallback))
+            let last = min(document.pageCount - 1, max(first, target ?? visible.max() ?? first))
+            let pages = Set(max(0, first - 2)...min(document.pageCount - 1, last + 2))
+            guard pages != renderedPages else { return }
+            for index in renderedPages.subtracting(pages) {
+                for record in annotationsByPage[index] ?? [] {
+                    if let annotation = renderedAnnotations.removeValue(forKey: record.id) {
+                        annotation.page?.removeAnnotation(annotation)
+                    }
+                }
+            }
+            for index in pages.subtracting(renderedPages) {
+                for record in annotationsByPage[index] ?? [] { render(record, in: document) }
+            }
+            renderedPages = pages
+        }
+        #endif
 
         private func activateAnnotationDocument() {
             annotationSession?.activate(attachmentID: attachmentID)
@@ -2289,6 +2615,9 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         }
 
         func clearLoadedAnnotations() {
+            #if os(macOS)
+            clearRenderedPages()
+            #endif
             clearSelectionAssistantHistoryAnnotations()
             annotationRecords = []
             renderedAnnotations = [:]
@@ -2303,7 +2632,7 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         }
 
         func observeOutlineGeometry(in view: PDFView) {
-            guard onOutlineLocationChanged != nil || readingFocusSink != nil else { return }
+            guard onOutlineLocationChanged != nil || readingFocusSink != nil || !annotationRecords.isEmpty else { return }
             func findScroll(_ view: PlatformOutlineView) -> PlatformOutlineScrollView? {
                 if let scroll = view as? PlatformOutlineScrollView { return scroll }
                 return view.subviews.lazy.compactMap { findScroll($0) }.first
@@ -2354,6 +2683,9 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
                 guard let self else { return }
                 self.isPageIndexUpdateScheduled = false
                 self.updateCurrentPageIndexIfNeeded()
+                #if os(macOS)
+                if let view = self.pdfView { self.updateVisibleAnnotations(in: view) }
+                #endif
                 self.publishOutlineLocation()
                 self.scheduleReadingFocusReport()
             }
@@ -2666,7 +2998,7 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
 
             guard suppressIntermediateUpdates else { return }
             Task { @MainActor [weak self, weak pdfView] in
-                guard let self, let pdfView else { return }
+                guard let self, let pdfView, self.pdfView === pdfView else { return }
                 self.restoreDeferredReadingPosition(targetPosition, in: pdfView)
             }
         }
@@ -3361,6 +3693,20 @@ private final class InteractivePDFView: PDFView, PDFPreferredManualScaling {
         self.handPan = nil
         NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: handPan.scrollView)
         window?.invalidateCursorRects(for: self)
+    }
+
+    func resetReaderInteractions() {
+        pendingSingleClick?.cancel()
+        pendingSingleClick = nil
+        cancelInteraction()
+        onDebugRegionSelected = nil
+        onInteractionBegan = nil
+        onLinkActivated = nil
+        onBrowseClick = nil
+        onBrowseSingleClick = nil
+        onInkStrokeCompleted = nil
+        onEraseRequested = nil
+        onTextNoteRequested = nil
     }
 
     private func cancelInteraction() {

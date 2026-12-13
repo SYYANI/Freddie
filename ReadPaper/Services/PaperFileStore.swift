@@ -54,6 +54,13 @@ struct PaperFileStore {
         try directory(for: paper.id).appendingPathComponent("Resources", isDirectory: true)
     }
 
+    /// Background readers may finish after a paper was deleted. Never create its
+    /// directory tree on a read, even when the file is absent.
+    func notesDirectoryForReading(for paperID: UUID) throws -> URL {
+        try libraryDirectory.appendingPathComponent(paperID.uuidString, isDirectory: true)
+            .appendingPathComponent("notes", isDirectory: true)
+    }
+
     func notesDirectory(for paperID: UUID) throws -> URL {
         try directory(for: paperID).appendingPathComponent("notes", isDirectory: true)
     }

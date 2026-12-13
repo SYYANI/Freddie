@@ -371,6 +371,12 @@ actor SelectionAssistantPartialAnswerThrottler {
         scheduleFlushIfNeeded()
     }
 
+    func cancel() {
+        flushTask?.cancel()
+        flushTask = nil
+        latestText = nil
+    }
+
     func finish() async {
         if let flushTask {
             flushTask.cancel()

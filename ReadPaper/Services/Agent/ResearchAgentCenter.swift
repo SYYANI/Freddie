@@ -418,7 +418,10 @@ final class ResearchAgentCenter {
                         self?.liveSteps.append(step)
                     },
                     onPartialMarkdown: { [weak self] markdown in
-                        self?.livePartialMarkdown = markdown
+                        // The throttler flushes from its own task, which can outlive a
+                        // cancelled run; a stale preview must not land in the next run.
+                        guard let self, self.activeRunID == runID else { return }
+                        self.livePartialMarkdown = markdown
                     }
                 )
 

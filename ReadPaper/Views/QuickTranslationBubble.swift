@@ -56,6 +56,7 @@ final class QuickTranslationModel {
     func selectionChanged(
         _ selection: NoteSelectionContext,
         targetLanguage: String,
+        skipIfInTargetLanguage: Bool = false,
         translate: @escaping Translate
     ) {
         let key = [targetLanguage, selection.selectionAssistantIdentity].joined(separator: "|")
@@ -75,6 +76,10 @@ final class QuickTranslationModel {
             } while isSelecting()
 
             guard let self, self.currentKey == key else { return }
+            if skipIfInTargetLanguage,
+               QuickTranslationEligibility.isWritten(selection.quote, in: targetLanguage) {
+                return
+            }
             self.presentation = Presentation(key: key, text: "", phase: .loading)
             do {
                 let translation = try await translate(selection) { [weak self] partial in
@@ -115,6 +120,18 @@ final class QuickTranslationModel {
 }
 
 enum QuickTranslationEligibility {
+    /// Cheap pre-debounce check (attachment kind and character bounds) that avoids running
+    /// `NLLanguageRecognizer` on every drag tick.
+    static func hasEligibleScope(
+        quote: String,
+        attachmentKind: AttachmentKind
+    ) -> Bool {
+        guard attachmentKind != .translatedPDF else { return false }
+        let count = quote.count
+        return count >= SelectionAssistantPreferences.quickGlossMinimumCharacterCount
+            && count <= SelectionAssistantPreferences.quickTranslateMaximumCharacterCount
+    }
+
     /// Whether a selection gets the bubble: long enough to be more than a stray click,
     /// short enough to fit next to the text, not in the translated PDF, and not already
     /// written in the target language.
@@ -123,10 +140,7 @@ enum QuickTranslationEligibility {
         attachmentKind: AttachmentKind,
         targetLanguage: String
     ) -> Bool {
-        guard attachmentKind != .translatedPDF else { return false }
-        let count = quote.count
-        guard count >= SelectionAssistantPreferences.quickGlossMinimumCharacterCount,
-              count <= SelectionAssistantPreferences.quickTranslateMaximumCharacterCount else {
+        guard hasEligibleScope(quote: quote, attachmentKind: attachmentKind) else {
             return false
         }
         return isWritten(quote, in: targetLanguage) == false

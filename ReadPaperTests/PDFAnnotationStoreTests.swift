@@ -37,6 +37,12 @@ final class PDFAnnotationStoreTests: XCTestCase {
         super.tearDown()
     }
 
+    func testReadingMissingSidecarDoesNotRecreateDeletedPaper() throws {
+        let directory = try fileStore.libraryDirectory.appendingPathComponent(paperID.uuidString)
+        XCTAssertEqual(try annotationStore.load(paperID: paperID, attachmentID: attachmentID), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     func testSidecarRoundTripAndAttachmentIsolation() throws {
         let record = makeHighlightRecord(pageIndex: 2)
 
@@ -296,6 +302,29 @@ final class PDFAnnotationStoreTests: XCTestCase {
 
         coordinator.onArxivLinkActivated = nil
         XCTAssertFalse(coordinator.handleLinkActivation(arxivURL))
+    }
+
+    @MainActor
+    func testPreparedAnnotationsFollowVisiblePagesWithoutDeletingDistantRecords() throws {
+        let view = PDFView()
+        let document = makePDFDocument(pageCount: 10)
+        view.document = document
+        let coordinator = PDFReaderView.Coordinator(
+            paperID: paperID, attachmentID: attachmentID, pageIndex: .constant(0),
+            onNoteSelectionChanged: nil, annotationStore: annotationStore
+        )
+        coordinator.attach(to: view)
+        let records = [makeHighlightRecord(pageIndex: 0), makeHighlightRecord(pageIndex: 9)]
+        try annotationStore.save(records, paperID: paperID, attachmentID: attachmentID)
+        coordinator.loadAnnotations(in: view, prepared: .success(records))
+        for index in [0, 9, 0] {
+            coordinator.updateVisibleAnnotations(in: view, target: index)
+            XCTAssertEqual(freddieAnnotationCount(on: document.page(at: index)), 1)
+            XCTAssertEqual(freddieAnnotationCount(on: document.page(at: 9 - index)), 0)
+        }
+        coordinator.detach()
+        XCTAssertEqual(freddieAnnotationCount(on: document.page(at: 0)), 0)
+        XCTAssertEqual(try annotationStore.load(paperID: paperID, attachmentID: attachmentID).count, 2)
     }
 
     @MainActor
