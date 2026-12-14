@@ -105,7 +105,13 @@ struct LearningEventSources: Sendable {
 
     var notes: [NoteValue] = []
     var conversations: [SelectionAssistantConversationSnapshot] = []
+    struct HTMLAnnotation: Equatable, Sendable {
+        var attachmentID: UUID
+        var record: HTMLAnnotationRecord
+    }
+
     var annotations: [Annotation] = []
+    var htmlAnnotations: [HTMLAnnotation] = []
     var citations: [WritingCitationMark] = []
 }
 
@@ -135,6 +141,7 @@ enum LearningEventCollector {
         var events: [LearningEvent] = []
         events += sources.notes.compactMap { noteEvent($0, paperID: paperID) }
         events += annotationEvents(sources.annotations, paperID: paperID)
+        events += sources.htmlAnnotations.compactMap { htmlAnnotationEvent($0, paperID: paperID) }
         events += sources.conversations.flatMap { conversationEvents($0, paperID: paperID) }
         events += sources.citations.compactMap { citationEvent($0, paperID: paperID, now: now) }
         return events
@@ -216,6 +223,26 @@ enum LearningEventCollector {
         }
         flush()
         return events
+    }
+
+    /// A web page highlight is one record however many lines it covers.
+    private static func htmlAnnotationEvent(
+        _ annotation: LearningEventSources.HTMLAnnotation,
+        paperID: UUID
+    ) -> LearningEvent? {
+        guard let quote = normalized(annotation.record.quote) else { return nil }
+        let subject = "html-annotation/\(annotation.record.id.uuidString)"
+        return LearningEvent(
+            id: "\(subject)/\(digest(quote, nil))",
+            subject: subject,
+            paperID: paperID,
+            kind: .highlight,
+            occurredAt: annotation.record.createdAt,
+            isBackfilled: false,
+            attachmentID: annotation.attachmentID,
+            htmlSelector: normalized(annotation.record.htmlSelector),
+            quote: quote
+        )
     }
 
     private static func markupEvent(

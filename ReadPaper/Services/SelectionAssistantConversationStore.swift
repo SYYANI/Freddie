@@ -7,6 +7,21 @@ struct SelectionAssistantConversationStore {
         var conversations: [SelectionAssistantConversationSnapshot]
     }
 
+    private struct FileStamp: Equatable {
+        let modificationDate: Date?
+        let fileSize: NSNumber?
+        let exists: Bool
+    }
+
+    private struct CachedArchive {
+        var stamp: FileStamp
+        var archive: Archive
+    }
+
+    private static let cacheLimit = 32
+    private static var archiveCache: [URL: CachedArchive] = [:]
+    private static var archiveCacheOrder: [URL] = []
+
     private let fileStore: PaperFileStore
 
     init(fileStore: PaperFileStore = PaperFileStore()) {
@@ -32,8 +47,10 @@ struct SelectionAssistantConversationStore {
         archive.conversations.append(normalized)
         archive.conversations.sort { $0.modifiedAt > $1.modifiedAt }
         archive.conversations = Array(archive.conversations.prefix(50))
+        let url = try archiveURL(paperID: paperID)
         let data = try JSONEncoder().encode(archive)
-        try data.write(to: archiveURL(paperID: paperID), options: .atomic)
+        try data.write(to: url, options: .atomic)
+        Self.storeCachedArchive(archive, for: url, stamp: fileStamp(at: url))
     }
 
     /// Removes the conversation for one selection, and with it the history underline
@@ -43,15 +60,31 @@ struct SelectionAssistantConversationStore {
         let count = archive.conversations.count
         archive.conversations.removeAll { $0.selectionIdentity == selectionIdentity }
         guard archive.conversations.count != count else { return }
+        let url = try archiveURL(paperID: paperID)
         let data = try JSONEncoder().encode(archive)
-        try data.write(to: archiveURL(paperID: paperID), options: .atomic)
+        try data.write(to: url, options: .atomic)
+        Self.storeCachedArchive(archive, for: url, stamp: fileStamp(at: url))
     }
 
     func historyAnchors(
         paperID: UUID,
         attachmentID: UUID? = nil
     ) throws -> [SelectionAssistantHistoryAnchor] {
-        try loadArchive(paperID: paperID).conversations.compactMap { snapshot in
+        Self.anchors(in: try loadArchive(paperID: paperID).conversations, attachmentID: attachmentID)
+    }
+
+    @concurrent
+    nonisolated static func readHistory(for paperID: UUID) async -> [SelectionAssistantHistoryAnchor] {
+        guard !Task.isCancelled,
+              let url = try? PaperFileStore().notesDirectoryForReading(for: paperID)
+                .appendingPathComponent(archiveFileName) else { return [] }
+        return anchors(in: snapshots(at: url), attachmentID: nil)
+    }
+
+    nonisolated private static func anchors(
+        in snapshots: [SelectionAssistantConversationSnapshot], attachmentID: UUID?
+    ) -> [SelectionAssistantHistoryAnchor] {
+        snapshots.compactMap { snapshot in
             let legacyAnchor = Self.legacyAnchor(from: snapshot.selectionIdentity)
             let quote = (snapshot.quote ?? legacyAnchor?.quote)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,14 +106,39 @@ struct SelectionAssistantConversationStore {
 
     private func loadArchive(paperID: UUID) throws -> Archive {
         let url = try archiveURL(paperID: paperID)
-        guard fileStore.fileManager.fileExists(atPath: url.path) else {
-            return Archive(version: 1, conversations: [])
+        let stamp = fileStamp(at: url)
+        if let cached = Self.archiveCache[url], cached.stamp == stamp {
+            return cached.archive
+        }
+        guard stamp.exists else {
+            let empty = Archive(version: 1, conversations: [])
+            Self.storeCachedArchive(empty, for: url, stamp: stamp)
+            return empty
         }
         let archive = try JSONDecoder().decode(Archive.self, from: Data(contentsOf: url))
-        guard archive.version == 1 else {
-            return Archive(version: 1, conversations: [])
+        let resolved = archive.version == 1 ? archive : Archive(version: 1, conversations: [])
+        Self.storeCachedArchive(resolved, for: url, stamp: stamp)
+        return resolved
+    }
+
+    private func fileStamp(at url: URL) -> FileStamp {
+        guard let attributes = try? fileStore.fileManager.attributesOfItem(atPath: url.path) else {
+            return FileStamp(modificationDate: nil, fileSize: nil, exists: false)
         }
-        return archive
+        return FileStamp(
+            modificationDate: attributes[.modificationDate] as? Date,
+            fileSize: attributes[.size] as? NSNumber,
+            exists: true
+        )
+    }
+
+    private static func storeCachedArchive(_ archive: Archive, for url: URL, stamp: FileStamp) {
+        if archiveCache.updateValue(CachedArchive(stamp: stamp, archive: archive), forKey: url) == nil {
+            archiveCacheOrder.append(url)
+        }
+        while archiveCacheOrder.count > cacheLimit {
+            archiveCache[archiveCacheOrder.removeFirst()] = nil
+        }
     }
 
     private func archiveURL(paperID: UUID) throws -> URL {
@@ -140,7 +198,7 @@ struct SelectionAssistantConversationStore {
         )
     }
 
-    private static func legacyAnchor(from selectionIdentity: String) -> SelectionAssistantHistoryAnchor? {
+    nonisolated private static func legacyAnchor(from selectionIdentity: String) -> SelectionAssistantHistoryAnchor? {
         let fields = selectionIdentity.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false)
         guard fields.count == 4 else { return nil }
         let attachmentID = fields[0].isEmpty ? nil : UUID(uuidString: String(fields[0]))

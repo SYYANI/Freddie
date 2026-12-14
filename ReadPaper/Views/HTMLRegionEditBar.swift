@@ -27,18 +27,21 @@ struct HTMLRegionEditBar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-            // As many key hints as fit; the tooltip always has the full instructions.
+            // Direct-manipulation gestures that fit; Undo and Done already have buttons on the right.
             ViewThatFits(in: .horizontal) {
                 keyHintRow(allKeyHints)
-                keyHintRow(allKeyHints.filter { $0.key != "⌘Z" })
                 keyHintRow(Array(allKeyHints.prefix(2)))
-                Image(systemName: "questionmark.circle")
-                    .foregroundStyle(.secondary)
+                keyHintRow(Array(allKeyHints.prefix(1)))
+                EmptyView()
             }
             .layoutPriority(1)
             .help(instructions)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(instructions)
+            .accessibilityHidden(true)
+
+            ReadPaperInfoButton(
+                String(localized: "Edit Regions", bundle: bundle),
+                message: instructions
+            )
 
             Spacer(minLength: 8)
 
@@ -81,8 +84,6 @@ struct HTMLRegionEditBar: View {
             KeyHint(key: String(localized: "Click", bundle: bundle), label: String(localized: "Hide/Restore", bundle: bundle)),
             KeyHint(key: String(localized: "⇧ Click", bundle: bundle), label: String(localized: "Range", bundle: bundle)),
             KeyHint(key: "↑ ↓", label: String(localized: "Resize", bundle: bundle)),
-            KeyHint(key: "⌘Z", label: String(localized: "Undo", bundle: bundle)),
-            KeyHint(key: "Esc", label: String(localized: "Done", bundle: bundle)),
         ]
     }
 

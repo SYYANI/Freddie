@@ -56,6 +56,7 @@ enum HTMLDocumentOutline {
             needsRebuild = needsRebuild || rebuild;
             if (!scheduled) { scheduled = true; requestAnimationFrame(publish); }
         };
+        window.__rpRefreshOutline = () => { lastEntries = ''; schedule(true); };
         window.addEventListener('scroll', () => schedule(false), { passive: true });
         window.addEventListener('resize', () => schedule(true), { passive: true });
         window.addEventListener('load', () => schedule(true));

@@ -204,6 +204,7 @@ struct DualPDFReaderView: View {
     @Environment(\.localizationBundle) private var bundle
     var paperID: UUID? = nil
     var originalURL: URL?
+    var originalRevision = 0
     var originalAttachmentID: UUID? = nil
     /// Replaces the Original label, such as a menu choosing the scan or its transcription.
     var originalLabel: AnyView? = nil
@@ -270,6 +271,7 @@ struct DualPDFReaderView: View {
             fileURL: originalURL,
             attachmentID: originalAttachmentID,
             pageIndex: $pageIndex,
+            reloadToken: originalRevision,
             selectionResetToken: originalSelectionResetToken,
             noteNavigationRequest: originalNoteNavigationRequest,
             findRequest: findTarget == .original ? findRequest : nil,
@@ -402,16 +404,17 @@ struct DualPDFReaderView: View {
                 scrollSync: scrollSync,
                 scrollSyncSide: side
             )
+            .preparedForSwitching(secondary: side == .translated)
         }
     }
 
     @ViewBuilder
     private func zoomTargetOverlay(for attachmentID: UUID?) -> some View {
         if let attachmentID, zoomHighlightAttachmentID == attachmentID {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .fill(Color.accentColor.opacity(0.05))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                         .stroke(Color.accentColor.opacity(0.7), lineWidth: 2)
                 }
                 .padding(5)
@@ -422,10 +425,10 @@ struct DualPDFReaderView: View {
 
     private func readerLabel(_ value: String) -> some View {
         Text(value)
-            .font(.caption.weight(.semibold))
+            .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .readPaperGlassEffect(in: RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous))
             .padding(8)
     }
 

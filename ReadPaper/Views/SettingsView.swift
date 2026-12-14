@@ -142,6 +142,7 @@ private struct SettingsForm: View {
     let models: [LLMModelProfile]
 
     @AppStorage(TranslationSetupNavigation.selectedTabKey) private var selectedTabRawValue = SettingsTab.general.rawValue
+    @AppStorage(LaunchDestination.userDefaultsKey) private var launchDestinationRawValue = LaunchDestination.defaultValue.rawValue
     @AppStorage(TranslationSetupNavigation.didDismissGettingStartedKey) private var didDismissGettingStarted = false
     @AppStorage(TranslationSetupNavigation.modelToRevealKey) private var modelToRevealRawValue = ""
     @AppStorage(BabelDocInstallSource.userDefaultsKey) private var babelDocInstallSourceRawValue = BabelDocInstallSource.official.rawValue
@@ -169,6 +170,10 @@ private struct SettingsForm: View {
     @AppStorage(PaperDigestExportConfiguration.directoryDisplayPathKey) private var digestExportDirectoryPath = ""
     @AppStorage(SelectionAssistantPreferences.selectedModelProfileIDKey)
     private var selectedAssistantModelProfileIDRawValue = ""
+    @AppStorage(ResearchAgentPreferences.modelProfileIDKey)
+    private var selectedAgentModelProfileIDRawValue = ""
+    @AppStorage(ResearchAgentPreferences.externalSearchEnabledKey)
+    private var externalAgentSearchEnabled = false
     @AppStorage(ScannedPDFTranslationPreferences.transcriptionModelProfileIDKey)
     private var selectedScannedPageModelProfileIDRawValue = ""
     @AppStorage(SelectionAssistantPreferences.externalSearchEnabledKey)
@@ -358,6 +363,13 @@ private struct SettingsForm: View {
         )
     }
 
+    private var selectedAgentModelProfileIDBinding: Binding<UUID?> {
+        Binding(
+            get: { UUID(uuidString: selectedAgentModelProfileIDRawValue) },
+            set: { selectedAgentModelProfileIDRawValue = $0?.uuidString ?? "" }
+        )
+    }
+
     private var selectedScannedPageModelProfileIDBinding: Binding<UUID?> {
         Binding(
             get: { UUID(uuidString: selectedScannedPageModelProfileIDRawValue) },
@@ -376,6 +388,13 @@ private struct SettingsForm: View {
         Binding(
             get: { LanguageManager.shared.languageOverride },
             set: { LanguageManager.shared.setLanguage($0) }
+        )
+    }
+
+    private var launchDestinationBinding: Binding<LaunchDestination> {
+        Binding(
+            get: { LaunchDestination.resolve(rawValue: launchDestinationRawValue) },
+            set: { launchDestinationRawValue = $0.rawValue }
         )
     }
 
@@ -490,6 +509,7 @@ private struct SettingsForm: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .environment(\.readPaperButtonShape, .formRounded)
         .task {
             loadInitialSelectionIfNeeded()
             revealRequestedModelIfNeeded()
@@ -611,10 +631,18 @@ private struct SettingsForm: View {
     private var generalTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             Form {
-                Section(String(localized: "Getting Started", bundle: bundle)) {
-                    if didDismissGettingStarted {
+                if didDismissGettingStarted {
+                    Section {
+                        EmptyView()
+                    } header: {
+                        Text("Getting Started", bundle: bundle)
+                    } footer: {
                         dismissedGettingStartedPanel
-                    } else {
+                            .controlSize(.regular)
+                            .padding(.top, 2)
+                    }
+                } else {
+                    Section(String(localized: "Getting Started", bundle: bundle)) {
                         gettingStartedPanel
                     }
                 }
@@ -627,6 +655,12 @@ private struct SettingsForm: View {
                         }
                     }
                     .pickerStyle(.menu)
+
+                    Picker(String(localized: "Open at Launch", bundle: bundle), selection: launchDestinationBinding) {
+                        Text("Home", bundle: bundle).tag(LaunchDestination.home)
+                        Text("Last Opened Paper", bundle: bundle).tag(LaunchDestination.lastOpenedPaper)
+                    }
+                    .pickerStyle(.menu)
                 }
 
                 Section(String(localized: "Translation", bundle: bundle)) {
@@ -637,17 +671,25 @@ private struct SettingsForm: View {
                     }
                     .pickerStyle(.menu)
 
-                    Toggle(
+                    infoRow(
                         String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
-                        isOn: $babelDocSemanticHintsEnabled
-                    )
-                    .help(String(localized: "When enabled, ReadPaper uses available arXiv source to improve BabelDOC structure and translation context. No TeX installation is required, and failures fall back to PDF-only analysis.", bundle: bundle))
+                        message: String(localized: "When enabled, ReadPaper uses available arXiv source to improve BabelDOC structure and translation context. No TeX installation is required, and failures fall back to PDF-only analysis.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
+                            isOn: $babelDocSemanticHintsEnabled
+                        )
+                    }
 
-                    Toggle(
+                    infoRow(
                         String(localized: "Translate text inside figures", bundle: bundle),
-                        isOn: $translatesPDFFigureText
-                    )
-                    .help(String(localized: "When off, PDF translation leaves chart labels, legends and tick values in figures exactly as they are. When on, figure titles and legends are translated too.", bundle: bundle))
+                        message: String(localized: "When off, PDF translation leaves chart labels, legends and tick values in figures exactly as they are. When on, figure titles and legends are translated too.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Translate text inside figures", bundle: bundle),
+                            isOn: $translatesPDFFigureText
+                        )
+                    }
 
                     VStack(alignment: .leading, spacing: 8) {
                         ReadPaperInfoLabel(
@@ -656,7 +698,8 @@ private struct SettingsForm: View {
                         )
                         SettingsTemplateTextEditor(
                             text: $translationGlossary,
-                            pendingInsertion: $glossaryInsertion
+                            pendingInsertion: $glossaryInsertion,
+                            accessibilityLabel: String(localized: "Optional glossary", bundle: bundle)
                         )
                         .frame(minHeight: 110)
                         .accessibilityLabel(String(localized: "Optional glossary", bundle: bundle))
@@ -754,30 +797,42 @@ private struct SettingsForm: View {
                     .disabled(htmlReaderFontSizeValue == Int(HTMLReaderTypography.defaultFontSize))
                 }
 
-                Section(String(localized: "Reader Appearance", bundle: bundle)) {
-                    Picker(
+                Section {
+                    infoRow(
                         String(localized: "Reader Appearance", bundle: bundle),
-                        selection: pdfDisplayAppearanceBinding
+                        message: String(localized: "System appearance changes automatically select Default for Light Mode and Paper Tone for Dark Mode. You can switch either option manually afterward.", bundle: bundle)
                     ) {
-                        Text("Default", bundle: bundle).tag(PDFDisplayAppearance.defaultMode)
-                        Text("Paper Tone", bundle: bundle).tag(PDFDisplayAppearance.paper)
+                        Picker(
+                            String(localized: "Reader Appearance", bundle: bundle),
+                            selection: pdfDisplayAppearanceBinding
+                        ) {
+                            Text("Default", bundle: bundle).tag(PDFDisplayAppearance.defaultMode)
+                            Text("Paper Tone", bundle: bundle).tag(PDFDisplayAppearance.paper)
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
-                    .help(String(localized: "System appearance changes automatically select Default for Light Mode and Paper Tone for Dark Mode. You can switch either option manually afterward.", bundle: bundle))
                 }
 
                 Section(String(localized: "Reader Controls", bundle: bundle)) {
-                    Toggle(
+                    infoRow(
                         String(localized: "Enable PDF Hand Tool", bundle: bundle),
-                        isOn: $pdfHandToolEnabled
-                    )
-                    .help(String(localized: "Drag to pan over images and blank areas; selectable text keeps the text-selection cursor. When disabled, non-text areas use the standard arrow cursor.", bundle: bundle))
+                        message: String(localized: "Drag to pan over images and blank areas; selectable text keeps the text-selection cursor. When disabled, non-text areas use the standard arrow cursor.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Enable PDF Hand Tool", bundle: bundle),
+                            isOn: $pdfHandToolEnabled
+                        )
+                    }
 
-                    Toggle(
+                    infoRow(
                         String(localized: "Show PDF Zoom Buttons", bundle: bundle),
-                        isOn: $showPDFZoomButtons
-                    )
-                    .help(String(localized: "Adds zoom-out and zoom-in buttons to the reader toolbar. In HTML they change the font size.", bundle: bundle))
+                        message: String(localized: "Adds zoom-out and zoom-in buttons to the reader toolbar. In HTML they change the font size.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Show PDF Zoom Buttons", bundle: bundle),
+                            isOn: $showPDFZoomButtons
+                        )
+                    }
                 }
 
                 Section(String(localized: "Translation Routes", bundle: bundle)) {
@@ -810,8 +865,11 @@ private struct SettingsForm: View {
                         }
                     }
 
+                }
+
+                Section(String(localized: "Reading Assistant", bundle: bundle)) {
                     Picker(
-                        String(localized: "Reading Assistant Model", bundle: bundle),
+                        String(localized: "Model", bundle: bundle),
                         selection: selectedAssistantModelProfileIDBinding
                     ) {
                         Text("Use HTML Model", bundle: bundle).tag(Optional<UUID>.none)
@@ -820,47 +878,84 @@ private struct SettingsForm: View {
                         }
                     }
 
-                    Toggle(
-                        String(localized: "Allow external search for the reading assistant", bundle: bundle),
-                        isOn: $externalAssistantSearchEnabled
-                    )
-                    .help(String(localized: "Uses the selected model's server-side web search (Responses API or Anthropic Messages API).", bundle: bundle))
+                    infoRow(
+                        String(localized: "Web Search", bundle: bundle),
+                        message: String(localized: "Uses the selected model's server-side web search (Responses API or Anthropic Messages API).", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Web Search", bundle: bundle),
+                            isOn: $externalAssistantSearchEnabled
+                        )
+                    }
 
                     // The two switches exclude each other: both answer the same selection.
-                    Toggle(
+                    infoRow(
                         String(localized: "Show a translation next to text when I select it", bundle: bundle),
-                        isOn: Binding(
-                            get: { quickTranslateOnSelectionEnabled },
-                            set: { isOn in
-                                quickTranslateOnSelectionEnabled = isOn
-                                if isOn {
-                                    quickGlossOnSelectionEnabled = false
+                        message: String(localized: "Shortly after you select text, show its translation next to it. Nothing is saved.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Show a translation next to text when I select it", bundle: bundle),
+                            isOn: Binding(
+                                get: { quickTranslateOnSelectionEnabled },
+                                set: { isOn in
+                                    quickTranslateOnSelectionEnabled = isOn
+                                    if isOn {
+                                        quickGlossOnSelectionEnabled = false
+                                    }
                                 }
-                            }
+                            )
                         )
-                    )
-                    .help(String(localized: "Shortly after you select text, show its translation next to it. Nothing is saved.", bundle: bundle))
-
-                    Toggle(
-                        String(localized: "Translate and explain text when I select it in a PDF", bundle: bundle),
-                        isOn: Binding(
-                            get: { quickGlossOnSelectionEnabled },
-                            set: { isOn in
-                                quickGlossOnSelectionEnabled = isOn
-                                if isOn {
-                                    quickTranslateOnSelectionEnabled = false
-                                }
-                            }
-                        )
-                    )
-                    .help(String(localized: "Shortly after you select a passage in the source PDF, show its translation and a plain-language explanation.", bundle: bundle))
+                    }
 
                     infoRow(
-                        String(localized: "Learning Record Model", bundle: bundle),
+                        String(localized: "Translate and explain text when I select it in a PDF", bundle: bundle),
+                        message: String(localized: "Shortly after you select a passage in the source PDF, show its translation and a plain-language explanation.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Translate and explain text when I select it in a PDF", bundle: bundle),
+                            isOn: Binding(
+                                get: { quickGlossOnSelectionEnabled },
+                                set: { isOn in
+                                    quickGlossOnSelectionEnabled = isOn
+                                    if isOn {
+                                        quickTranslateOnSelectionEnabled = false
+                                    }
+                                }
+                            )
+                        )
+                    }
+
+                }
+
+                Section(String(localized: "Research Agent", bundle: bundle)) {
+                    Picker(
+                        String(localized: "Model", bundle: bundle),
+                        selection: selectedAgentModelProfileIDBinding
+                    ) {
+                        Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
+                        ForEach(sortedModels, id: \.id) { model in
+                            Text(modelDisplayName(model)).tag(Optional(model.id))
+                        }
+                    }
+
+                    infoRow(
+                        String(localized: "Web Search", bundle: bundle),
+                        message: String(localized: "The model may use your notes and draft excerpts in its search queries.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Web Search", bundle: bundle),
+                            isOn: $externalAgentSearchEnabled
+                        )
+                    }
+                }
+
+                Section(String(localized: "Learning Records", bundle: bundle)) {
+                    infoRow(
+                        String(localized: "Model", bundle: bundle),
                         message: String(localized: "Organizing a learning record sends the passages you highlighted, your notes, and your questions with their answers to this model. The paper's full text is not sent.", bundle: bundle)
                     ) {
                         Picker(
-                            String(localized: "Learning Record Model", bundle: bundle),
+                            String(localized: "Model", bundle: bundle),
                             selection: selectedLearningModelProfileIDBinding
                         ) {
                             Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
@@ -870,11 +965,15 @@ private struct SettingsForm: View {
                         }
                     }
 
-                    Toggle(
-                        String(localized: "Organize learning records automatically", bundle: bundle),
-                        isOn: $automaticLearningOrganizingEnabled
-                    )
-                    .help(String(localized: "When off, records are organized only when you click Organize Now in the Learning tab.", bundle: bundle))
+                    infoRow(
+                        String(localized: "Organize Automatically", bundle: bundle),
+                        message: String(localized: "Learning records are organized after you leave a paper, switch away from Freddie or open Echoes, once there are a few new events.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Organize Automatically", bundle: bundle),
+                            isOn: $automaticLearningOrganizingEnabled
+                        )
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -890,11 +989,15 @@ private struct SettingsForm: View {
         VStack(alignment: .leading, spacing: 12) {
             Form {
                 Section(String(localized: "LaTeX Translation", bundle: bundle)) {
-                    Toggle(
+                    infoRow(
                         String(localized: "Enable arXiv LaTeX translation", bundle: bundle),
-                        isOn: $latexTranslationEnabled
-                    )
-                    .help(String(localized: "When enabled, Translate arXiv LaTeX appears in the reader's Translate menu. It downloads the paper source, translates its semantic units, and uses the selected external TeX distribution to compile the translated PDF.", bundle: bundle))
+                        message: String(localized: "When enabled, Translate arXiv LaTeX appears in the reader's Translate menu. It downloads the paper source, translates its semantic units, and uses the selected external TeX distribution to compile the translated PDF.", bundle: bundle)
+                    ) {
+                        Toggle(
+                            String(localized: "Enable arXiv LaTeX translation", bundle: bundle),
+                            isOn: $latexTranslationEnabled
+                        )
+                    }
 
                     if latexTranslationEnabled, activeLaTeXInstallation?.isHealthy != true {
                         Label {
@@ -910,38 +1013,35 @@ private struct SettingsForm: View {
                     }
                 }
 
-                Section(String(localized: "MacTeX", bundle: bundle)) {
-                    Link(
-                        String(localized: "Download MacTeX", bundle: bundle),
-                        destination: URL(string: "https://tug.org/mactex/mactex-download.html")!
-                    )
-                }
-
                 Section(String(localized: "LaTeX Installation", bundle: bundle)) {
-                    Picker(
+                    infoRow(
                         String(localized: "Toolchain directory", bundle: bundle),
-                        selection: $latexToolchainDirectoryPath
+                        message: String(localized: "Automatic detection checks the app's PATH and common MacTeX, Homebrew, and /usr/local locations. A manually selected directory takes precedence and must contain an executable latexmk.", bundle: bundle)
                     ) {
-                        if let automaticLaTeXLocation {
-                            Text(
-                                String(
-                                    format: String(localized: "Automatic (%@)", bundle: bundle),
-                                    automaticLaTeXLocation
+                        Picker(
+                            String(localized: "Toolchain directory", bundle: bundle),
+                            selection: $latexToolchainDirectoryPath
+                        ) {
+                            if let automaticLaTeXLocation {
+                                Text(
+                                    String(
+                                        format: String(localized: "Automatic (%@)", bundle: bundle),
+                                        automaticLaTeXLocation
+                                    )
                                 )
-                            )
-                            .tag("")
-                        } else {
-                            Text("Automatic (not found)", bundle: bundle)
                                 .tag("")
-                        }
+                            } else {
+                                Text("Automatic (not found)", bundle: bundle)
+                                    .tag("")
+                            }
 
-                        ForEach(detectedLaTeXInstallations) { installation in
-                            Text(verbatim: installation.directoryURL.path)
-                                .tag(installation.directoryURL.path)
+                            ForEach(detectedLaTeXInstallations) { installation in
+                                Text(verbatim: installation.directoryURL.path)
+                                    .tag(installation.directoryURL.path)
+                            }
                         }
+                        .pickerStyle(.menu)
                     }
-                    .pickerStyle(.menu)
-                    .help(String(localized: "Automatic detection checks the app's PATH and common MacTeX, Homebrew, and /usr/local locations. A manually selected directory takes precedence and must contain an executable latexmk.", bundle: bundle))
 
                     HStack(spacing: 10) {
                         Button(String(localized: "Refresh", bundle: bundle)) {
@@ -1000,12 +1100,10 @@ private struct SettingsForm: View {
                         }
                         .padding(.vertical, 4)
                     } else {
-                        Text(
-                            "No usable LaTeX installation was found. Install MacTeX, refresh detection, or choose the TeX binary directory manually.",
-                            bundle: bundle
+                        Link(
+                            String(localized: "Download MacTeX", bundle: bundle),
+                            destination: URL(string: "https://tug.org/mactex/mactex-download.html")!
                         )
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -1037,15 +1135,16 @@ private struct SettingsForm: View {
                     }
 
                     HStack(spacing: 10) {
+                        Button(String(localized: "Clear", bundle: bundle)) {
+                            clearDigestExportDirectory()
+                        }
+                        .readPaperPillButtonStyle()
+                        .disabled(digestExportDirectoryPath.isEmpty)
+
                         Button(String(localized: "Choose Folder", bundle: bundle)) {
                             chooseDigestExportDirectory()
                         }
-                        .buttonStyle(.borderedProminent)
-
-                        Button(String(localized: "Clear", bundle: bundle), role: .destructive) {
-                            clearDigestExportDirectory()
-                        }
-                        .disabled(digestExportDirectoryPath.isEmpty)
+                        .readPaperPillButtonStyle(prominent: true)
                     }
 
                 }
@@ -1053,7 +1152,8 @@ private struct SettingsForm: View {
                 Section(String(localized: "Markdown Template", bundle: bundle)) {
                     SettingsTemplateTextEditor(
                         text: $digestExportTemplate,
-                        pendingInsertion: $digestTemplateInsertion
+                        pendingInsertion: $digestTemplateInsertion,
+                        accessibilityLabel: String(localized: "Markdown Template", bundle: bundle)
                     )
                     .frame(minHeight: 280)
                     .accessibilityLabel(String(localized: "Markdown Template", bundle: bundle))
@@ -1115,12 +1215,16 @@ private struct SettingsForm: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(sortedProviders, id: \.id) { provider in
-                        entityListRow(isSelected: selectedProviderID == provider.id) {
-                            providerListRow(provider)
-                        }
-                        .onTapGesture {
+                        Button {
                             selectedProviderID = provider.id
+                        } label: {
+                            entityListRow(isSelected: selectedProviderID == provider.id) {
+                                providerListRow(provider)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedProviderID == provider.id ? .isSelected : [])
 
                         if provider.id != sortedProviders.last?.id {
                             Divider()
@@ -1139,6 +1243,7 @@ private struct SettingsForm: View {
                 Image(systemName: "plus")
             }
             .help(String(localized: "New Provider", bundle: bundle))
+            .accessibilityLabel(String(localized: "New Provider", bundle: bundle))
 
             Button(role: .destructive) {
                 showsProviderDeleteConfirmation = true
@@ -1147,6 +1252,7 @@ private struct SettingsForm: View {
             }
             .disabled(selectedProvider == nil)
             .help(String(localized: "Delete", bundle: bundle))
+            .accessibilityLabel(String(localized: "Delete", bundle: bundle))
         }
     }
 
@@ -1154,10 +1260,16 @@ private struct SettingsForm: View {
         llmDetailPanel {
             llmDetailSection {
                 SettingsFieldRow(String(localized: "Display name", bundle: bundle)) {
-                    SettingsPlainTextField(text: $providerName)
+                    SettingsPlainTextField(
+                        text: $providerName,
+                        accessibilityLabel: String(localized: "Display name", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(String(localized: "Base URL", bundle: bundle)) {
-                    SettingsPlainTextField(text: $providerBaseURL)
+                    SettingsPlainTextField(
+                        text: $providerBaseURL,
+                        accessibilityLabel: String(localized: "Base URL", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(String(localized: "API protocol", bundle: bundle)) {
                     Picker(String(localized: "API protocol", bundle: bundle), selection: $providerAPIStyle) {
@@ -1171,10 +1283,17 @@ private struct SettingsForm: View {
                     String(localized: "API key", bundle: bundle),
                     help: String(localized: "API keys are protected with Touch ID or your device password. After the first approval, this Freddie installation stays authorized until the app is updated or the key changes. Leaving the API key field blank while editing keeps the saved key. Servers on this Mac or your local network, such as http://127.0.0.1:18000/v1, work without a key.", bundle: bundle)
                 ) {
-                    SettingsSecureTextField(text: $providerAPIKey, placeholder: providerAPIKeyPrompt)
+                    SettingsSecureTextField(
+                        text: $providerAPIKey,
+                        placeholder: providerAPIKeyPrompt,
+                        accessibilityLabel: String(localized: "API key", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(String(localized: "Test model", bundle: bundle)) {
-                    SettingsPlainTextField(text: $providerTestModel)
+                    SettingsPlainTextField(
+                        text: $providerTestModel,
+                        accessibilityLabel: String(localized: "Test model", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(String(localized: "Enabled", bundle: bundle)) {
                     Toggle("", isOn: $providerEnabled)
@@ -1183,13 +1302,8 @@ private struct SettingsForm: View {
                 }
             }
 
-            llmDetailSection {
+            llmDetailActions {
                 HStack(spacing: 10) {
-                    Button(String(localized: "Save", bundle: bundle)) {
-                        saveProvider()
-                    }
-                    .buttonStyle(.borderedProminent)
-
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedProvider == nil {
                             resetProviderForm()
@@ -1197,6 +1311,7 @@ private struct SettingsForm: View {
                             applySelectedProvider()
                         }
                     }
+                    .readPaperPillButtonStyle()
 
                     Button(
                         isTestingProvider
@@ -1205,6 +1320,7 @@ private struct SettingsForm: View {
                     ) {
                         testProvider()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(isTestingProvider || isTestingProviderWebSearch)
 
                     Button(
@@ -1214,6 +1330,7 @@ private struct SettingsForm: View {
                     ) {
                         testProviderWebSearch()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(
                         isTestingProvider
                             || isTestingProviderWebSearch
@@ -1224,6 +1341,11 @@ private struct SettingsForm: View {
                             ? String(localized: "Test server-side web search and capture its complete trace.", bundle: bundle)
                             : String(localized: "Web search testing requires the Responses API or the Anthropic Messages API.", bundle: bundle)
                     )
+
+                    Button(String(localized: "Save", bundle: bundle)) {
+                        saveProvider()
+                    }
+                    .readPaperPillButtonStyle(prominent: true)
                 }
 
                 if let providerStatusMessage {
@@ -1292,12 +1414,16 @@ private struct SettingsForm: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(sortedModels, id: \.id) { model in
-                        entityListRow(isSelected: selectedModelID == model.id) {
-                            modelListRow(model)
-                        }
-                        .onTapGesture {
+                        Button {
                             selectedModelID = model.id
+                        } label: {
+                            entityListRow(isSelected: selectedModelID == model.id) {
+                                modelListRow(model)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedModelID == model.id ? .isSelected : [])
 
                         if model.id != sortedModels.last?.id {
                             Divider()
@@ -1316,6 +1442,7 @@ private struct SettingsForm: View {
                 Image(systemName: "plus")
             }
             .help(String(localized: "New Model", bundle: bundle))
+            .accessibilityLabel(String(localized: "New Model", bundle: bundle))
 
             Button(role: .destructive) {
                 showsModelDeleteConfirmation = true
@@ -1324,6 +1451,7 @@ private struct SettingsForm: View {
             }
             .disabled(selectedModel == nil)
             .help(String(localized: "Delete", bundle: bundle))
+            .accessibilityLabel(String(localized: "Delete", bundle: bundle))
         }
     }
 
@@ -1340,13 +1468,19 @@ private struct SettingsForm: View {
                     .labelsHidden()
                 }
                 SettingsFieldRow(String(localized: "Profile name", bundle: bundle)) {
-                    SettingsPlainTextField(text: $modelName)
+                    SettingsPlainTextField(
+                        text: $modelName,
+                        accessibilityLabel: String(localized: "Profile name", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(
                     String(localized: "Model name", bundle: bundle),
                     help: String(localized: "Profile name is only for display inside ReadPaper. Model name must match the real model identifier accepted by your provider.", bundle: bundle)
                 ) {
-                    SettingsPlainTextField(text: $modelIdentifier)
+                    SettingsPlainTextField(
+                        text: $modelIdentifier,
+                        accessibilityLabel: String(localized: "Model name", bundle: bundle)
+                    )
                 }
                 SettingsFieldRow(
                     String(localized: "Model type", bundle: bundle),
@@ -1382,7 +1516,10 @@ private struct SettingsForm: View {
 
                 DisclosureGroup(isExpanded: $showsModelAdvancedOptions) {
                     VStack(alignment: .leading, spacing: 12) {
-                        SettingsFieldRow(String(localized: "Thinking Mode", bundle: bundle)) {
+                        SettingsFieldRow(
+                            String(localized: "Thinking Mode", bundle: bundle),
+                            help: String(localized: "Thinking mode controls whether the model outputs a chain of thought before answering (for example DeepSeek V4). Reasoning effort is omitted while thinking is disabled.", bundle: bundle)
+                        ) {
                             Picker(String(localized: "Thinking Mode", bundle: bundle), selection: $modelThinkingMode) {
                                 Text(String(localized: "Default", bundle: bundle))
                                     .tag(Optional<LLMThinkingMode>.none)
@@ -1393,7 +1530,6 @@ private struct SettingsForm: View {
                             }
                             .labelsHidden()
                         }
-                        .help(String(localized: "Thinking mode controls whether the model outputs a chain of thought before answering (for example DeepSeek V4). Reasoning effort is omitted while thinking is disabled.", bundle: bundle))
                         SettingsFieldRow(String(localized: "Reasoning Effort", bundle: bundle)) {
                             Picker(String(localized: "Reasoning Effort", bundle: bundle), selection: $modelReasoningEffort) {
                                 Text(String(localized: "Default", bundle: bundle))
@@ -1407,16 +1543,25 @@ private struct SettingsForm: View {
                             .disabled(modelThinkingMode == .disabled)
                         }
                         SettingsFieldRow(String(localized: "Temperature", bundle: bundle)) {
-                            SettingsPlainTextField(text: $modelTemperature)
+                            SettingsPlainTextField(
+                                text: $modelTemperature,
+                                accessibilityLabel: String(localized: "Temperature", bundle: bundle)
+                            )
                         }
                         SettingsFieldRow(String(localized: "Top-P", bundle: bundle)) {
-                            SettingsPlainTextField(text: $modelTopP)
+                            SettingsPlainTextField(
+                                text: $modelTopP,
+                                accessibilityLabel: String(localized: "Top-P", bundle: bundle)
+                            )
                         }
                         SettingsFieldRow(
                             String(localized: "Max tokens", bundle: bundle),
                             help: String(localized: "Limits output tokens, including reasoning tokens. Leave blank to use the default limit. If a response is cut off, increase this value or lower Reasoning Effort.", bundle: bundle)
                         ) {
-                            SettingsPlainTextField(text: $modelMaxTokens)
+                            SettingsPlainTextField(
+                                text: $modelMaxTokens,
+                                accessibilityLabel: String(localized: "Max tokens", bundle: bundle)
+                            )
                         }
                     }
                     .padding(.top, 8)
@@ -1426,13 +1571,8 @@ private struct SettingsForm: View {
                 }
             }
 
-            llmDetailSection {
+            llmDetailActions {
                 HStack(spacing: 10) {
-                    Button(String(localized: "Save", bundle: bundle)) {
-                        saveModel()
-                    }
-                    .buttonStyle(.borderedProminent)
-
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedModel == nil {
                             resetModelForm()
@@ -1440,6 +1580,7 @@ private struct SettingsForm: View {
                             applySelectedModel()
                         }
                     }
+                    .readPaperPillButtonStyle()
 
                     Button(
                         isTestingModel
@@ -1448,7 +1589,13 @@ private struct SettingsForm: View {
                     ) {
                         testModel()
                     }
+                    .readPaperPillButtonStyle()
                     .disabled(isTestingModel)
+
+                    Button(String(localized: "Save", bundle: bundle)) {
+                        saveModel()
+                    }
+                    .readPaperPillButtonStyle(prominent: true)
                 }
 
                 if let selectedModelLastTestedAt {
@@ -1529,9 +1676,14 @@ private struct SettingsForm: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(panelBackground)
             .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                     .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
             }
+    }
+
+    private func llmDetailActions<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func entityListPanel<ListContent: View, ToolbarContent: View>(
@@ -1543,10 +1695,10 @@ private struct SettingsForm: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
 
                 Text("\(count)")
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -1577,15 +1729,15 @@ private struct SettingsForm: View {
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.28))
         }
         .background(panelBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
         }
     }
 
     private var panelBackground: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
             .fill(Color(nsColor: .controlBackgroundColor).opacity(0.3))
     }
 
@@ -1597,10 +1749,10 @@ private struct SettingsForm: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                         .fill(Color(nsColor: .selectedContentBackgroundColor).opacity(0.18))
                 }
             }
@@ -1619,16 +1771,23 @@ private struct SettingsForm: View {
                     Image(systemName: "key.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "API key saved", bundle: bundle))
                 } else if LLMLocalEndpoint.isLocal(provider.baseURL) {
                     Image(systemName: "desktopcomputer")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .help(String(localized: "Local server: no API key needed", bundle: bundle))
+                        .accessibilityLabel(String(localized: "Local server: no API key needed", bundle: bundle))
                 }
 
                 Image(systemName: provider.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(provider.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        provider.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(provider.baseURL)
@@ -1660,11 +1819,17 @@ private struct SettingsForm: View {
                     Image(systemName: "checkmark.seal")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "Tested", bundle: bundle))
                 }
 
                 Image(systemName: model.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(model.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        model.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(providerName)
@@ -1797,7 +1962,7 @@ private struct SettingsForm: View {
         Button(String(localized: "Skip", bundle: bundle)) {
             didDismissGettingStarted = true
         }
-        .buttonStyle(.bordered)
+        .readPaperPillButtonStyle()
     }
 
     private var quickSetupCard: some View {
@@ -1815,7 +1980,7 @@ private struct SettingsForm: View {
                     quickSetupStatusMessage = nil
                     showsQuickSetupForm = true
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
             } else {
                 quickSetupForm
             }
@@ -1844,7 +2009,8 @@ private struct SettingsForm: View {
                         text: $quickSetupAPIKey,
                         placeholder: quickSetupHasStoredAPIKey && quickSetupAPIKey.isEmpty
                             ? String(repeating: "•", count: 12)
-                            : ""
+                            : "",
+                        accessibilityLabel: String(localized: "API key", bundle: bundle)
                     )
                 }
 
@@ -1854,6 +2020,16 @@ private struct SettingsForm: View {
             }
 
             HStack(spacing: 10) {
+                if isTranslationRouteReady {
+                    Button(String(localized: "Cancel", bundle: bundle)) {
+                        quickSetupAPIKey = ""
+                        quickSetupStatusMessage = nil
+                        showsQuickSetupForm = false
+                    }
+                    .readPaperPillButtonStyle()
+                    .disabled(isRunningQuickSetup)
+                }
+
                 Button(
                     isRunningQuickSetup
                         ? String(localized: "Testing connection...", bundle: bundle)
@@ -1861,21 +2037,12 @@ private struct SettingsForm: View {
                 ) {
                     runQuickSetup()
                 }
-                .buttonStyle(.borderedProminent)
+                .readPaperPillButtonStyle(prominent: true)
                 .disabled(isRunningQuickSetup || !quickSetupCanRun)
 
                 if isRunningQuickSetup {
                     ProgressView()
                         .controlSize(.small)
-                }
-
-                if isTranslationRouteReady {
-                    Button(String(localized: "Cancel", bundle: bundle)) {
-                        quickSetupAPIKey = ""
-                        quickSetupStatusMessage = nil
-                        showsQuickSetupForm = false
-                    }
-                    .disabled(isRunningQuickSetup)
                 }
             }
 
@@ -1887,14 +2054,25 @@ private struct SettingsForm: View {
 
     @ViewBuilder
     private func quickSetupLocalFields(_ descriptor: LLMDefaultProfiles.ProviderDescriptor) -> some View {
-        SettingsFieldRow(String(localized: "Base URL", bundle: bundle)) {
-            SettingsPlainTextField(text: $quickSetupBaseURL, placeholder: descriptor.baseURL)
+        SettingsFieldRow(
+            String(localized: "Base URL", bundle: bundle),
+            help: String(localized: "No API key needed. Works with OpenAI-compatible servers on this Mac or your network, such as oMLX, LM Studio, Ollama, llama.cpp and vLLM.", bundle: bundle)
+        ) {
+            SettingsPlainTextField(
+                text: $quickSetupBaseURL,
+                placeholder: descriptor.baseURL,
+                accessibilityLabel: String(localized: "Base URL", bundle: bundle)
+            )
         }
         .disabled(isRunningQuickSetup)
 
         SettingsFieldRow(String(localized: "Model", bundle: bundle)) {
             HStack(spacing: 6) {
-                SettingsPlainTextField(text: $quickSetupModelName, placeholder: descriptor.model.modelName)
+                SettingsPlainTextField(
+                    text: $quickSetupModelName,
+                    placeholder: descriptor.model.modelName,
+                    accessibilityLabel: String(localized: "Model", bundle: bundle)
+                )
                 if quickSetupDetectedModels.isEmpty == false {
                     Menu {
                         ForEach(quickSetupDetectedModels, id: \.self) { modelID in
@@ -1907,6 +2085,7 @@ private struct SettingsForm: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help(String(localized: "Models on this server", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Models on this server", bundle: bundle))
                 }
                 if isDetectingQuickSetupModels {
                     ProgressView()
@@ -1915,16 +2094,6 @@ private struct SettingsForm: View {
             }
         }
         .disabled(isRunningQuickSetup)
-
-        VStack(alignment: .leading, spacing: 4) {
-            if let quickSetupDetectionMessage {
-                Label(quickSetupDetectionMessage, systemImage: "exclamationmark.triangle")
-            }
-            Text(String(localized: "No API key needed. Works with OpenAI-compatible servers on this Mac or your network, such as oMLX, LM Studio, Ollama, llama.cpp and vLLM.", bundle: bundle))
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             if quickSetupBaseURL.isEmpty {
                 loadQuickSetupLocalFields()
@@ -1933,13 +2102,20 @@ private struct SettingsForm: View {
         .task(id: quickSetupBaseURL) {
             await detectQuickSetupModels()
         }
+
+        if let quickSetupDetectionMessage {
+            Label(quickSetupDetectionMessage, systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var dismissedGettingStartedPanel: some View {
         Button(String(localized: "Show Guide Again", bundle: bundle)) {
             didDismissGettingStarted = false
         }
-        .buttonStyle(.bordered)
+        .readPaperPillButtonStyle()
     }
 
     private func loadInitialSelectionIfNeeded() {
@@ -2172,6 +2348,10 @@ private struct SettingsForm: View {
            relatedModelIDs.contains(assistantModelID) {
             selectedAssistantModelProfileIDRawValue = ""
         }
+        if let agentModelID = UUID(uuidString: selectedAgentModelProfileIDRawValue),
+           relatedModelIDs.contains(agentModelID) {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         if let scannedPageModelID = UUID(uuidString: selectedScannedPageModelProfileIDRawValue),
            relatedModelIDs.contains(scannedPageModelID) {
             selectedScannedPageModelProfileIDRawValue = ""
@@ -2359,6 +2539,9 @@ private struct SettingsForm: View {
         }
         if UUID(uuidString: selectedAssistantModelProfileIDRawValue) == model.id {
             selectedAssistantModelProfileIDRawValue = ""
+        }
+        if UUID(uuidString: selectedAgentModelProfileIDRawValue) == model.id {
+            selectedAgentModelProfileIDRawValue = ""
         }
         if UUID(uuidString: selectedScannedPageModelProfileIDRawValue) == model.id {
             selectedScannedPageModelProfileIDRawValue = ""
@@ -2893,21 +3076,29 @@ private struct SettingsFieldRow<Content: View>: View {
 // around a borderless native field, which reports focus so the well can show it.
 private struct SettingsPlainTextField: View {
     let placeholder: String
+    let accessibilityLabel: String
     @Binding var text: String
     @State private var isFocused = false
 
-    init(_ placeholder: String, text: Binding<String>) {
+    init(_ placeholder: String, text: Binding<String>, accessibilityLabel: String = "") {
         self.placeholder = placeholder
+        self.accessibilityLabel = accessibilityLabel
         _text = text
     }
 
-    init(text: Binding<String>, placeholder: String = "") {
+    init(text: Binding<String>, placeholder: String = "", accessibilityLabel: String = "") {
         self.placeholder = placeholder
+        self.accessibilityLabel = accessibilityLabel
         _text = text
     }
 
     var body: some View {
-        SettingsNativePlainTextField(placeholder: placeholder, text: $text, isFocused: $isFocused)
+        SettingsNativePlainTextField(
+            placeholder: placeholder,
+            accessibilityLabel: accessibilityLabel,
+            text: $text,
+            isFocused: $isFocused
+        )
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
             .readPaperFieldWell(isFocused: isFocused)
@@ -2916,16 +3107,23 @@ private struct SettingsPlainTextField: View {
 
 private struct SettingsSecureTextField: View {
     let placeholder: String
+    let accessibilityLabel: String
     @Binding var text: String
     @State private var isFocused = false
 
-    init(text: Binding<String>, placeholder: String = "") {
+    init(text: Binding<String>, placeholder: String = "", accessibilityLabel: String = "") {
         self.placeholder = placeholder
+        self.accessibilityLabel = accessibilityLabel
         _text = text
     }
 
     var body: some View {
-        SettingsNativeSecureTextField(placeholder: placeholder, text: $text, isFocused: $isFocused)
+        SettingsNativeSecureTextField(
+            placeholder: placeholder,
+            accessibilityLabel: accessibilityLabel,
+            text: $text,
+            isFocused: $isFocused
+        )
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
             .readPaperFieldWell(isFocused: isFocused)
@@ -2954,6 +3152,7 @@ private final class SettingsFocusReportingSecureTextField: NSSecureTextField {
 
 private struct SettingsNativePlainTextField: NSViewRepresentable {
     let placeholder: String
+    let accessibilityLabel: String
     @Binding var text: String
     @Binding var isFocused: Bool
 
@@ -2970,6 +3169,9 @@ private struct SettingsNativePlainTextField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSTextField, context: Context) {
         nsView.placeholderString = placeholder
+        if !accessibilityLabel.isEmpty {
+            nsView.setAccessibilityLabel(accessibilityLabel)
+        }
         if nsView.stringValue != text {
             nsView.stringValue = text
         }
@@ -2979,6 +3181,9 @@ private struct SettingsNativePlainTextField: NSViewRepresentable {
     private func configure(_ textField: NSTextField, coordinator: Coordinator) {
         textField.delegate = coordinator
         textField.placeholderString = placeholder
+        if !accessibilityLabel.isEmpty {
+            textField.setAccessibilityLabel(accessibilityLabel)
+        }
         textField.stringValue = text
         textField.isBordered = false
         textField.drawsBackground = false
@@ -3000,6 +3205,7 @@ private struct SettingsNativePlainTextField: NSViewRepresentable {
 
 private struct SettingsNativeSecureTextField: NSViewRepresentable {
     let placeholder: String
+    let accessibilityLabel: String
     @Binding var text: String
     @Binding var isFocused: Bool
 
@@ -3016,6 +3222,9 @@ private struct SettingsNativeSecureTextField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSSecureTextField, context: Context) {
         nsView.placeholderString = placeholder
+        if !accessibilityLabel.isEmpty {
+            nsView.setAccessibilityLabel(accessibilityLabel)
+        }
         if nsView.stringValue != text {
             nsView.stringValue = text
         }
@@ -3025,6 +3234,9 @@ private struct SettingsNativeSecureTextField: NSViewRepresentable {
     private func configure(_ textField: NSSecureTextField, coordinator: Coordinator) {
         textField.delegate = coordinator
         textField.placeholderString = placeholder
+        if !accessibilityLabel.isEmpty {
+            textField.setAccessibilityLabel(accessibilityLabel)
+        }
         textField.stringValue = text
         textField.isBordered = false
         textField.drawsBackground = false
@@ -3048,9 +3260,14 @@ private struct SettingsNativeSecureTextField: NSViewRepresentable {
 private struct SettingsTemplateTextEditor: View {
     @Binding var text: String
     @Binding var pendingInsertion: String?
+    var accessibilityLabel: String = ""
 
     var body: some View {
-        SettingsTemplateTextView(text: $text, pendingInsertion: $pendingInsertion)
+        SettingsTemplateTextView(
+            text: $text,
+            pendingInsertion: $pendingInsertion,
+            accessibilityLabel: accessibilityLabel
+        )
             .readPaperFieldWell()
     }
 }
@@ -3058,6 +3275,7 @@ private struct SettingsTemplateTextEditor: View {
 private struct SettingsTemplateTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var pendingInsertion: String?
+    var accessibilityLabel: String = ""
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
@@ -3074,6 +3292,9 @@ private struct SettingsTemplateTextView: NSViewRepresentable {
         let textView = NSTextView()
         textView.delegate = context.coordinator
         textView.string = text
+        if !accessibilityLabel.isEmpty {
+            textView.setAccessibilityLabel(accessibilityLabel)
+        }
         textView.isRichText = false
         textView.drawsBackground = false
         textView.isEditable = true
@@ -3097,6 +3318,9 @@ private struct SettingsTemplateTextView: NSViewRepresentable {
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? NSTextView else { return }
         configure(textView)
+        if !accessibilityLabel.isEmpty {
+            textView.setAccessibilityLabel(accessibilityLabel)
+        }
 
         if textView.string != text {
             let selectedRange = textView.selectedRange()

@@ -3,6 +3,18 @@ import XCTest
 
 final class LocalizationBehaviorTests: XCTestCase {
     @MainActor
+    func testLibraryControlsFollowLanguage() {
+        let original = LanguageManager.shared.languageOverride
+        defer { LanguageManager.shared.setLanguage(original) }
+        for (language, search, focus) in [("en", "Search Library", "Focus Reading"), ("zh-Hans", "搜索资料库", "专注阅读")] {
+            LanguageManager.shared.setLanguage(language)
+            let bundle = LanguageManager.shared.bundle
+            XCTAssertEqual(String(localized: "Search Library", bundle: bundle), search)
+            XCTAssertEqual(String(localized: "Focus Reading", bundle: bundle), focus)
+        }
+    }
+
+    @MainActor
     func testOutputTokenLimitErrorExplainsRecoveryInBothLanguages() {
         let originalOverride = LanguageManager.shared.languageOverride
         defer { LanguageManager.shared.setLanguage(originalOverride) }
@@ -54,6 +66,16 @@ final class LocalizationBehaviorTests: XCTestCase {
 
         XCTAssertEqual(DocumentOutlineSource.repairedPDF.title, "PDF 自带（已修正）")
         XCTAssertEqual(OutlineError.noCandidates.localizedDescription, "未找到可靠的目录标题。")
+        XCTAssertEqual(AppLocalization.localized("Note Selection"), "摘录笔记")
+        XCTAssertEqual(AppLocalization.localized("Delete Record?"), "删除这条记录？")
+        XCTAssertEqual(
+            AppLocalization.localized("Ask across your papers, notes, and writings, with cited sources."),
+            "跨论文、笔记与写作稿提问，回答均附原文出处。"
+        )
+        XCTAssertEqual(
+            AppLocalization.localized("2303.08774 or https://example.com/paper"),
+            "2303.08774 或 https://example.com/paper"
+        )
 
         LanguageManager.shared.setLanguage("en")
         XCTAssertEqual(PaperImportError.missingPDF.localizedDescription, "No PDF attachment is available for this paper.")
@@ -66,6 +88,8 @@ final class LocalizationBehaviorTests: XCTestCase {
         XCTAssertEqual(AppLocalization.localized("PDF Annotations"), "PDF Annotations")
         XCTAssertEqual(AppLocalization.localized("Retranslate PDF"), "Retranslate PDF")
         XCTAssertEqual(AppLocalization.localized("Export as PDF (Bilingual)"), "Export as PDF (Bilingual)")
+        XCTAssertEqual(AppLocalization.localized("Note Selection"), "Note Selection")
+        XCTAssertEqual(AppLocalization.localized("Delete Record?"), "Delete Record?")
         XCTAssertEqual(HTMLPDFExportError.renderingFailed.localizedDescription, "Unable to render the HTML content as a PDF.")
     }
 }

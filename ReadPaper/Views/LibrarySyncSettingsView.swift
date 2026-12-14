@@ -26,13 +26,14 @@ struct LibrarySyncSettingsView: View {
     @State private var importError: String?
     @State private var confirmsHistoryReview = false
     @State private var confirmsDifferentServer = false
+    @State private var confirmsRemoval = false
     @State private var pendingCredential: Data?
     @State private var pendingServer = ""
 
     var body: some View {
         Form {
-            Section {
-                if let configuration = sync.configuration {
+            if let configuration = sync.configuration {
+                Section {
                     LabeledContent(String(localized: "Server", bundle: bundle)) {
                         Text(configuration.baseURL.absoluteString).textSelection(.enabled)
                     }
@@ -41,18 +42,31 @@ struct LibrarySyncSettingsView: View {
                         get: { sync.configuration?.isEnabled == true }, set: { sync.setAutomaticSync($0) }
                     ))
                     .disabled(sync.isSyncing)
-                    Button(String(localized: "Change Device Credential…", bundle: bundle)) { isImporting = true }
-                        .disabled(sync.isSyncing)
-                } else {
+                    HStack {
+                        Button(String(localized: "Change Device Credential…", bundle: bundle)) { isImporting = true }
+                            .readPaperPillButtonStyle()
+                        Spacer()
+                        Button(String(localized: "Remove Device Credential…", bundle: bundle), role: .destructive) {
+                            confirmsRemoval = true
+                        }
+                        .readPaperPillButtonStyle()
+                    }
+                    .disabled(sync.isSyncing)
+                } header: {
+                    librarySyncHeader
+                }
+            } else {
+                Section {
+                    EmptyView()
+                } header: {
+                    librarySyncHeader
+                } footer: {
                     Button(String(localized: "Import Device Credential and Connect…", bundle: bundle)) { isImporting = true }
-                        .buttonStyle(.borderedProminent)
+                        .readPaperPillButtonStyle(prominent: true)
+                        .controlSize(.regular)
+                        .padding(.top, 2)
                         .disabled(sync.isSyncing)
                 }
-            } header: {
-                ReadPaperInfoLabel(
-                    String(localized: "Library Sync", bundle: bundle),
-                    message: String(localized: "Syncs papers, files, annotations, reading positions, and writings across your own devices. Use a separate device credential on each device; your library stays available offline. Credentials stay in Keychain, and LLM API keys and device preferences are not synced. The sync server can read uploaded content.", bundle: bundle)
-                )
             }
             if sync.configuration != nil || importError != nil || sync.errorMessage != nil {
                 Section {
@@ -92,7 +106,7 @@ struct LibrarySyncSettingsView: View {
                 Section {
                     ForEach(sync.conflicts) { conflict in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(conflict.title).font(.headline)
+                            Text(conflict.title).font(.headline.weight(.medium))
                             if conflict.remote.deleted {
                                 Text("This item was deleted on another device.", bundle: bundle).foregroundStyle(.secondary)
                             } else if conflict.local == nil {
@@ -151,6 +165,15 @@ struct LibrarySyncSettingsView: View {
         } message: {
             Text("Your local library will be kept. Freddie will fetch the server history again and ask you to review conflicting changes.", bundle: bundle)
         }
+        .confirmationDialog(String(localized: "Remove Device Credential?", bundle: bundle), isPresented: $confirmsRemoval) {
+            Button(String(localized: "Remove Credential", bundle: bundle), role: .destructive) {
+                importError = nil
+                sync.removeCredential()
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: {
+            Text("This device stops syncing and its credential is deleted. Papers on this device and on the server are kept. To sync again, import a device credential.", bundle: bundle)
+        }
         .alert(sync.configuration == nil
                ? String(localized: "Connect to This Server?", bundle: bundle)
                : String(localized: "Connect to a Different Server?", bundle: bundle),
@@ -170,6 +193,13 @@ struct LibrarySyncSettingsView: View {
             await sync.connect(credentialData: data)
             if sync.errorMessage == nil { await sync.syncNow() }
         }
+    }
+
+    private var librarySyncHeader: some View {
+        ReadPaperInfoLabel(
+            String(localized: "Library Sync", bundle: bundle),
+            message: String(localized: "Syncs papers, files, annotations, reading positions, and writings across your own devices. Use a separate device credential on each device; your library stays available offline. Credentials stay in Keychain, and LLM API keys and device preferences are not synced. The sync server can read uploaded content.", bundle: bundle)
+        )
     }
 
     /// Status and its action share one row; the bar appears only while files are transferring.
@@ -201,7 +231,7 @@ struct LibrarySyncSettingsView: View {
     private func unavailableAttachmentRow(_ item: LibrarySyncUnavailableAttachment) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.filename).font(.headline)
+                Text(item.filename).font(.headline.weight(.medium))
                 if !item.paperTitle.isEmpty {
                     Text(item.paperTitle).foregroundStyle(.secondary).lineLimit(1)
                 }

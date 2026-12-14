@@ -43,6 +43,12 @@ struct IPadReaderPaneView: View {
     @Binding var noteNavigationRequest: NoteNavigationRequest?
     let onToggleSidebar: () -> Void
     let onToggleInspector: () -> Void
+    var onSelectPaper: (UUID) -> Void = { _ in }
+    var onOpenWriting: (UUID) -> Void = { _ in }
+    var onCreateWriting: () -> Void = {}
+    var onOpenCitation: (PaperCitation, String?) -> Void = { _, _ in }
+    var onOpenSettings: () -> Void = {}
+    var onAskAgent: ((String, ResearchAgentSeedContext) -> Void)? = nil
 
     @State private var outlineModel = DocumentOutlineModel()
     @State private var outlineNavigationRequest: NoteNavigationRequest?
@@ -72,6 +78,10 @@ struct IPadReaderPaneView: View {
     @State private var pdfAnnotationNoteText = ""
     /// The toolbar shows the annotation palette in place of the reading-mode control.
     @State private var isAnnotating = false
+    @State private var translationContinuationPaperID: UUID?
+    @State private var homeImport = HomeImportModel()
+    @State private var homeQuery = ""
+    @State private var homeSearchIndex = 0
     @StateObject private var pdfAnnotationSession = PDFAnnotationSession()
 
     private var pdfAttachment: PaperAttachment? {
@@ -100,6 +110,11 @@ struct IPadReaderPaneView: View {
         guard let lastPage = translatedPDFAttachment?.translatedLastPage,
               let total = originalPDFPageCount else { return false }
         return lastPage < total
+    }
+
+    private var isReadyForRequestedTranslationContinuation: Bool {
+        guard let paper, translationContinuationPaperID == paper.id else { return false }
+        return originalPDFPageCount != nil && !isTranslating
     }
 
     private var isFullPDFTranslationComplete: Bool {
@@ -150,6 +165,15 @@ struct IPadReaderPaneView: View {
         )
     }
 
+    /// A finished Home import, unless the reader is already on Home or on the added paper.
+    private var homeImportNotice: HomeImportModel.Notice? {
+        guard let paper, let notice = homeImport.notice else { return nil }
+        if case .added(let paperID, _) = notice, paperID == paper.id {
+            return nil
+        }
+        return notice
+    }
+
     private var shouldShowReaderHeader: Bool {
         !isTranslating && translationStatus != nil
     }
@@ -165,39 +189,61 @@ struct IPadReaderPaneView: View {
                 readerSurface
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 10) {
+                            if let homeImportNotice {
+                                HomeImportNoticeView(
+                                    notice: homeImportNotice,
+                                    onOpenPaper: onSelectPaper,
+                                    onDismiss: { homeImport.dismissNotice() }
+                                )
+                                .readPaperSlideTransition(edge: .bottom)
+                            }
                             if let copyToastMessage {
                                 Text(copyToastMessage)
-                                    .font(.system(size: 13))
+                                    .font(.system(size: ReadPaperFontSize.body))
                                     .padding(.horizontal, 18)
                                     .padding(.vertical, 12)
                                     .readPaperGlassEffect(in: Capsule())
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .readPaperSlideTransition(edge: .bottom)
                             }
                             translationActivityCapsule
                         }
                         .padding(.horizontal, 16)
                         .padding(.bottom, 20)
-                        .animation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
+                        .readPaperAnimation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                         .animation(.easeOut(duration: 0.18), value: copyToastMessage != nil)
+                        .animation(.easeOut(duration: 0.2), value: homeImportNotice)
                     }
                 if isNearTranslationEdge && !isTranslating {
                     Divider()
                     translateMoreBanner
                 }
             } else {
-                ContentUnavailableView {
-                    Label {
-                        Text("No paper selected", bundle: bundle)
-                    } icon: {
-                        Image(systemName: "doc.text")
-                    }
-                } description: {
-                    Text("Select a paper from the library.", bundle: bundle)
+                HomeView(
+                    settings: settings,
+                    importModel: homeImport,
+                    onSelectPaper: onSelectPaper,
+                    onContinueTranslation: { paperID in
+                        translationContinuationPaperID = paperID
+                        onSelectPaper(paperID)
+                    },
+                    onOpenWriting: onOpenWriting,
+                    onCreateWriting: onCreateWriting,
+                    onOpenCitation: onOpenCitation,
+                    onOpenSettings: onOpenSettings,
+                    onAskAgent: onAskAgent,
+                    query: $homeQuery,
+                    searchIndex: $homeSearchIndex
+                )
+                .overlay(alignment: .bottom) {
+                    translationActivityCapsule
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 20)
+                        .readPaperAnimation(.spring(duration: 0.4, bounce: 0.15), value: translationActivityPhase == nil)
                 }
             }
         }
         .background(Color(uiColor: .systemBackground))
-        .navigationTitle(paper?.title ?? String(localized: "Reader", bundle: bundle))
+        .navigationTitle(paper?.title ?? String(localized: "Home", bundle: bundle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             readerToolbar
@@ -217,7 +263,17 @@ struct IPadReaderPaneView: View {
             htmlReloadToken += 1
             pdfReloadToken += 1
         })
-        .onChange(of: paper?.id) { _, _ in
+        .onChange(of: isReadyForRequestedTranslationContinuation, initial: true) { _, isReady in
+            guard isReady else { return }
+            translationContinuationPaperID = nil
+            if isPartialPDFTranslation {
+                extendPDFTranslation()
+            }
+        }
+        .onChange(of: paper?.id) { _, newPaperID in
+            if let newPaperID, translationContinuationPaperID != newPaperID {
+                translationContinuationPaperID = nil
+            }
             outlineNavigationRequest = nil
             noteSelectionContext = nil
             pdfAnnotationSession.resetForDocumentChange()
@@ -296,8 +352,6 @@ struct IPadReaderPaneView: View {
                 pdfAnnotationSession.commitPendingTextNote(contents: pdfAnnotationNoteText)
             }
             .disabled(pdfAnnotationNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("Enter the note to attach at this PDF position.", bundle: bundle)
         }
         .alert(
             String(localized: "PDF Annotation Error", bundle: bundle),
@@ -457,17 +511,17 @@ struct IPadReaderPaneView: View {
         if pdfAnnotationSession.interactionMode == .browse {
             pdfAnnotationSession.selectInteractionMode(.ink)
         }
-        withAnimation(.snappy(duration: 0.25)) { isAnnotating = true }
+        withAnimation(ReadPaperMotion.animation(.snappy(duration: 0.25))) { isAnnotating = true }
     }
 
     private func endAnnotating() {
         pdfAnnotationSession.selectInteractionMode(.browse)
-        withAnimation(.snappy(duration: 0.25)) { isAnnotating = false }
+        withAnimation(ReadPaperMotion.animation(.snappy(duration: 0.25))) { isAnnotating = false }
     }
 
     private func titleRow(_ paper: Paper) -> some View {
         Text(paper.title)
-            .font(.system(size: 17))
+            .font(.system(size: ReadPaperFontSize.large))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
@@ -552,11 +606,7 @@ struct IPadReaderPaneView: View {
             } else {
                 unavailable(
                     String(localized: "No HTML available", bundle: bundle),
-                    systemImage: "doc.text",
-                    description: Text(
-                        "Import an arXiv paper or web page with HTML content to read it here.",
-                        bundle: bundle
-                    )
+                    systemImage: "doc.text"
                 )
             }
         case .pdf:
@@ -576,7 +626,10 @@ struct IPadReaderPaneView: View {
                     )
                 }
             } else {
-                unavailable(String(localized: "PDF is not available for this paper.", bundle: bundle))
+                unavailable(
+                    String(localized: "No PDF available", bundle: bundle),
+                    systemImage: "doc.richtext"
+                )
             }
         case .bilingualPDF:
             if let pdfAttachment, let translatedPDFAttachment {
@@ -617,14 +670,7 @@ struct IPadReaderPaneView: View {
                     }
                 }
             } else {
-                unavailable(
-                    String(localized: "No translated PDF", bundle: bundle),
-                    systemImage: "character.book.closed",
-                    description: Text(
-                        "Run PDF translation first to compare the original and translated versions side by side.",
-                        bundle: bundle
-                    )
-                )
+                missingTranslatedPDFView(systemImage: "character.book.closed")
             }
         case .translatedPDF:
             if let translatedPDFAttachment {
@@ -643,14 +689,7 @@ struct IPadReaderPaneView: View {
                     )
                 }
             } else {
-                unavailable(
-                    String(localized: "No translated PDF", bundle: bundle),
-                    systemImage: "doc.richtext",
-                    description: Text(
-                        "Run PDF translation first to read the translated PDF on its own.",
-                        bundle: bundle
-                    )
-                )
+                missingTranslatedPDFView(systemImage: "doc.richtext")
             }
         }
     }
@@ -720,27 +759,26 @@ struct IPadReaderPaneView: View {
         translatedPageIndex = target
     }
 
-    private func unavailable(_ message: String) -> some View {
-        ContentUnavailableView {
-            Label(message, systemImage: "doc.questionmark")
-        }
-    }
-
     private func unavailable(
         _ title: String,
-        systemImage: String,
-        description: Text
+        systemImage: String
     ) -> some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: title)
-            } icon: {
-                Image(systemName: systemImage)
+        ReadPaperEmptyState(title, systemImage: systemImage)
+    }
+
+    private func missingTranslatedPDFView(systemImage: String) -> some View {
+        ReadPaperEmptyState(
+            String(localized: "No translated PDF", bundle: bundle),
+            systemImage: systemImage
+        ) {
+            if pdfAttachment != nil, settings != nil {
+                Button(String(localized: "Translate PDF", bundle: bundle)) {
+                    translatePDF()
+                }
+                .readPaperPillButtonStyle(prominent: true)
+                .disabled(isTranslating)
             }
-        } description: {
-            description
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var sourceURL: URL? {
@@ -786,7 +824,7 @@ struct IPadReaderPaneView: View {
                 summary: translationActivitySummary,
                 onCancel: cancelTranslation
             )
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .readPaperSlideTransition(edge: .bottom)
         }
     }
 
@@ -1124,25 +1162,23 @@ struct IPadReaderPaneView: View {
 
             Spacer(minLength: 0)
 
-            Button {
-                extendPDFTranslation()
-            } label: {
-                Text(nextPDFTranslationBatchLabel)
-                    .font(.caption)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
             if shouldOfferTranslateAllPDFPages {
                 Button {
                     extendPDFTranslation(to: totalPages)
                 } label: {
                     Text("Translate All", bundle: bundle)
-                        .font(.caption)
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
                 .controlSize(.small)
             }
+
+            Button {
+                extendPDFTranslation()
+            } label: {
+                Text(nextPDFTranslationBatchLabel)
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

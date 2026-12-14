@@ -24,17 +24,20 @@ struct IPadContentView: View {
     @State private var isShowingSettings = false
     @AppStorage("ReadPaper.iPad.Sidebar.IsPresented") private var isShowingSidebar = true
     @AppStorage("ReadPaper.iPad.Inspector.IsPresented") private var isShowingInspector = true
+    @State private var isShowingHomeWritingInspector = false
+    @State private var didRestoreInitialSelection = false
     @State private var paperPendingDeletion: Paper?
     @State private var errorMessage: String?
     @State private var noteSelectionContext: NoteSelectionContext?
     @State private var noteNavigationRequest: NoteNavigationRequest?
 
     private var selectedPaper: Paper? {
-        if let selectedPaperID,
-           let paper = papers.first(where: { $0.id == selectedPaperID }) {
-            return paper
-        }
-        return papers.first
+        guard let selectedPaperID else { return nil }
+        return papers.first { $0.id == selectedPaperID }
+    }
+
+    private var effectiveInspectorPresented: Binding<Bool> {
+        selectedPaper == nil ? $isShowingHomeWritingInspector : $isShowingInspector
     }
 
     private var selectedAttachments: [PaperAttachment] {
@@ -50,7 +53,7 @@ struct IPadContentView: View {
     var body: some View {
         IPadSidebarContainer(
             isSidebarPresented: $isShowingSidebar,
-            isInspectorPresented: $isShowingInspector,
+            isInspectorPresented: effectiveInspectorPresented,
             selection: selectedPaperID
         ) {
             NavigationStack { libraryColumn }
@@ -108,27 +111,48 @@ struct IPadContentView: View {
             Text(errorMessage ?? "")
         }
         .onAppear {
-            _ = try? LLMConfigurationBootstrapper().ensureBootstrap(modelContext: modelContext)
+            let restoredSettings = try? LLMConfigurationBootstrapper().ensureBootstrap(modelContext: modelContext)
             try? LLMDefaultProfileSeeder().ensureDefaults(modelContext: modelContext)
             WritingLibrary.shared.loadIfNeeded()
-            restoreSelection()
-            PaperSelectionStore.saveSelection(selectedPaperID)
+            if !didRestoreInitialSelection {
+                didRestoreInitialSelection = true
+                if selectedPaperID == nil {
+                    restoreInitialSelection(
+                        preferredPaperID: PaperSelectionStore.savedPaperID(
+                            settingsPaperID: (restoredSettings ?? settings)?.lastOpenedPaperID
+                        )
+                    )
+                }
+            }
         }
-        .onChange(of: papers.map(\.id)) { _, _ in restoreSelection() }
+        .onChange(of: papers.map(\.id)) { _, _ in syncSelectionWithAvailablePapers() }
         .onChange(of: selectedPaperID) { _, newValue in
+            isShowingHomeWritingInspector = false
             noteSelectionContext = nil
             focusedNoteID = nil
             if noteNavigationRequest?.paperID != newValue {
                 noteNavigationRequest = nil
             }
-            PaperSelectionStore.saveSelection(newValue)
+            if let newValue {
+                PaperSelectionStore.saveSelection(newValue)
+                ReadingResumeStore.shared.noteOpened(newValue)
+            }
+            ReadingResumeStore.shared.flush()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
-                persistSelection(selectedPaperID)
+                ReadingResumeStore.shared.flush()
+                let availableSet = Set(papers.map(\.id))
+                let savedID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
+                let persistedID = selectedPaperID ?? savedID.flatMap { availableSet.contains($0) ? $0 : nil }
+                persistSelection(persistedID)
                 IPadWritingDocumentCenter.shared.saveAll()
             }
         }
+        .focusedSceneValue(
+            \.goHomeAction,
+            selectedPaperID != nil ? GoHomeAction { selectedPaperID = nil } : nil
+        )
     }
 
     private var itemTypes: PaperItemTypeResolution {
@@ -204,7 +228,13 @@ struct IPadContentView: View {
             noteSelectionContext: $noteSelectionContext,
             noteNavigationRequest: $noteNavigationRequest,
             onToggleSidebar: { isShowingSidebar.toggle() },
-            onToggleInspector: { isShowingInspector.toggle() }
+            onToggleInspector: toggleInspector,
+            onSelectPaper: { selectedPaperID = $0 },
+            onOpenWriting: openWriting,
+            onCreateWriting: createBlankWritingFromHome,
+            onOpenCitation: openCitation,
+            onOpenSettings: { isShowingSettings = true },
+            onAskAgent: launchAgent
         )
     }
 
@@ -220,15 +250,38 @@ struct IPadContentView: View {
             onCreateNote: createNote,
             onOpenNoteAnchor: { note in
                 noteNavigationRequest = note.navigationRequest
-                isShowingInspector = false
+                effectiveInspectorPresented.wrappedValue = false
             },
             onOpenCitation: openCitation,
-            onOpenWriting: { id in
-                IPadWritingDocumentCenter.shared.saveAll()
-                WritingLibrary.shared.selectWriting(id)
-                inspectorMode.wrappedValue = .writing
-            },
+            onOpenWriting: openWriting,
             onCreateWritingAboutPaper: createWriting,
+            onAskAgentFromEchoes: { echoes, activePaper in
+                let titlesByID = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+                let seeds = echoes.map { echo in
+                    ResearchAgentEchoSeed(
+                        eventID: echo.event.id,
+                        paperID: echo.event.paperID,
+                        paperTitle: titlesByID[echo.event.paperID] ?? String(localized: "Deleted Paper", bundle: bundle),
+                        quote: echo.event.quote,
+                        userText: echo.event.text,
+                        conceptName: echo.conceptName,
+                        citation: echo.event.citation
+                    )
+                }
+                let prompt = String(
+                    localized: "Compare this echo with what I am reading now—do they share the same assumptions or diverge?",
+                    bundle: bundle
+                )
+                launchAgent(
+                    prompt,
+                    seed: ResearchAgentSeedContext(
+                        entryPoint: .readerEchoes,
+                        paperID: activePaper?.id,
+                        paperTitle: activePaper?.title,
+                        echoes: seeds
+                    )
+                )
+            },
             onQuoteInWriting: quoteInWriting
         )
     }
@@ -271,11 +324,54 @@ struct IPadContentView: View {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    private func toggleInspector() {
+        if selectedPaper == nil {
+            if !isShowingHomeWritingInspector {
+                inspectorMode.wrappedValue = .writing
+            }
+            isShowingHomeWritingInspector.toggle()
+        } else {
+            isShowingInspector.toggle()
+        }
+    }
+
+    private func openWriting(_ id: UUID) {
+        IPadWritingDocumentCenter.shared.saveAll()
+        WritingLibrary.shared.selectWriting(id)
+        inspectorMode.wrappedValue = .writing
+        effectiveInspectorPresented.wrappedValue = true
+    }
+
+    private func launchAgent(_ prompt: String, seed: ResearchAgentSeedContext) {
+        ResearchAgentCenter.shared.launch(
+            prompt: prompt,
+            seed: seed,
+            startsNewThread: true,
+            settings: settings,
+            modelContext: modelContext
+        )
+        inspectorMode.wrappedValue = .agent
+        effectiveInspectorPresented.wrappedValue = true
+    }
+
+    private func createBlankWritingFromHome() {
+        do {
+            IPadWritingDocumentCenter.shared.saveAll()
+            let writing = try WritingLibrary.shared.createWriting()
+            try IPadWritingDocumentCenter.shared.document(for: writing.id).focusRequest += 1
+            inspectorMode.wrappedValue = .writing
+            effectiveInspectorPresented.wrappedValue = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func openCitation(_ citation: PaperCitation, quote: String?) {
         guard papers.contains(where: { $0.id == citation.paperID }) else {
             errorMessage = String(localized: "The cited paper is no longer in your library.", bundle: bundle)
             return
         }
+        isShowingHomeWritingInspector = false
         selectedPaperID = citation.paperID
         noteNavigationRequest = citation.hasDestination || quote != nil
             ? citation.navigationRequest(quote: quote)
@@ -308,14 +404,47 @@ struct IPadContentView: View {
         } catch { errorMessage = error.localizedDescription }
     }
 
-    private func restoreSelection() {
+    private func restoreInitialSelection(preferredPaperID: UUID?) {
         let available = papers.map(\.id)
+        if let preferredPaperID, !available.contains(preferredPaperID) {
+            PaperSelectionStore.saveSelection(nil)
+        }
+        let launchDestination = LaunchDestination.resolve(
+            rawValue: UserDefaults.standard.string(forKey: LaunchDestination.userDefaultsKey)
+        )
+        selectedPaperID = PaperSelectionStore.initialSelection(
+            launchDestination: launchDestination,
+            savedPaperID: preferredPaperID,
+            availablePaperIDs: available
+        )
+        if let selectedPaperID {
+            PaperSelectionStore.saveSelection(selectedPaperID)
+        }
+    }
+
+    private func syncSelectionWithAvailablePapers() {
+        let available = papers.map(\.id)
+        let availableSet = Set(available)
+        let savedPaperID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
+
+        if let savedPaperID, !availableSet.contains(savedPaperID) {
+            let replacement = selectedPaperID.flatMap { availableSet.contains($0) ? $0 : nil }
+            PaperSelectionStore.saveSelection(replacement)
+        }
+
+        guard let currentID = selectedPaperID, !availableSet.contains(currentID) else {
+            return
+        }
+
         let resolved = PaperSelectionStore.resolvedSelection(
-            currentPaperID: selectedPaperID,
+            currentPaperID: nil,
             savedPaperID: PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID),
             availablePaperIDs: available
         )
-        if resolved != selectedPaperID { selectedPaperID = resolved }
+        selectedPaperID = resolved
+        if resolved == nil {
+            PaperSelectionStore.saveSelection(nil)
+        }
     }
 
     private func persistSelection(_ paperID: UUID?) {
@@ -326,14 +455,21 @@ struct IPadContentView: View {
     }
 
     private func deletePaper(_ paper: Paper) {
+        let wasSelected = selectedPaperID == paper.id
         let orderedIDs = visibleGrouping.orderedPaperIDs
         let remainingIDs = orderedIDs.filter { $0 != paper.id }
         let index = min(orderedIDs.firstIndex(of: paper.id) ?? 0, max(0, remainingIDs.count - 1))
-        let nextSelection = remainingIDs.isEmpty ? nil : remainingIDs[index]
+        let nextSelection = wasSelected
+            ? (remainingIDs.isEmpty ? nil : remainingIDs[index])
+            : selectedPaperID
+        let savedPaperID = PaperSelectionStore.savedPaperID(settingsPaperID: settings?.lastOpenedPaperID)
         do {
             try PaperDeletionService().delete(paper, modelContext: modelContext)
             paperPendingDeletion = nil
             selectedPaperID = nextSelection
+            if savedPaperID == paper.id {
+                PaperSelectionStore.saveSelection(nextSelection)
+            }
         } catch {
             paperPendingDeletion = nil
             errorMessage = error.localizedDescription

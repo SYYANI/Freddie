@@ -45,13 +45,27 @@ struct PaperSearchHit: Equatable, Sendable {
     }
 }
 
+/// Where one paper's full-text index comes from and where it is stored.
+struct PaperFullTextIndexSource: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case html
+        case pdf
+    }
+
+    var paperID: UUID
+    var attachmentID: UUID
+    var kind: Kind
+    var sourceURL: URL
+    var indexURL: URL
+}
+
 /// A local, deterministic keyword index. HTML remains the structural source of
 /// truth; PDF page strings are only used as low-confidence recall hints when an
 /// HTML attachment is unavailable.
 @MainActor
 struct PaperFullTextSearchService {
-    static let htmlSemanticSelector = "h1, h2, h3, h4, h5, h6, p, figcaption, blockquote, li"
-    static let assistantBlockAttribute = "data-rp-assistant-block-id"
+    nonisolated static let htmlSemanticSelector = "h1, h2, h3, h4, h5, h6, p, figcaption, blockquote, li"
+    nonisolated static let assistantBlockAttribute = "data-rp-assistant-block-id"
 
     let fileStore: PaperFileStore
 
@@ -63,20 +77,8 @@ struct PaperFullTextSearchService {
         paper: Paper,
         attachments: [PaperAttachment]
     ) throws -> PaperFullTextIndex? {
-        if let htmlAttachment = attachments.first(where: { $0.kind == .html }),
-           fileStore.fileManager.fileExists(atPath: htmlAttachment.resolvedFileURL(fileStore: fileStore).path) {
-            let index = try makeHTMLIndex(paper: paper, attachment: htmlAttachment)
-            try persist(index)
-            return index
-        }
-
-        if let pdfAttachment = textPDFAttachment(in: attachments) {
-            let index = try makePDFIndex(paper: paper, attachment: pdfAttachment)
-            try persist(index)
-            return index
-        }
-
-        return nil
+        guard let source = indexSource(paper: paper, attachments: attachments) else { return nil }
+        return try Self.buildIndex(for: source)
     }
 
     /// The PDF to take page text from: a scanned PDF's corrected transcription has the text
@@ -106,7 +108,75 @@ struct PaperFullTextSearchService {
         return try rebuild(paper: paper, attachments: attachments)
     }
 
+    /// Where `rebuild` would take this paper's text from and where its index is stored, as
+    /// plain values, so the index can be loaded, built and searched off the main thread
+    /// (`cachedIndex(for:)`, `buildIndex(for:)`, `search(query:in:topK:adjacentBlockCount:)`).
+    func indexSource(paper: Paper, attachments: [PaperAttachment]) -> PaperFullTextIndexSource? {
+        guard let indexURL = try? indexURL(for: paper.id) else { return nil }
+        if let htmlAttachment = attachments.first(where: { $0.kind == .html }) {
+            let url = htmlAttachment.resolvedFileURL(fileStore: fileStore)
+            if fileStore.fileManager.fileExists(atPath: url.path) {
+                return PaperFullTextIndexSource(
+                    paperID: paper.id,
+                    attachmentID: htmlAttachment.id,
+                    kind: .html,
+                    sourceURL: url,
+                    indexURL: indexURL
+                )
+            }
+        }
+        if let pdfAttachment = textPDFAttachment(in: attachments) {
+            return PaperFullTextIndexSource(
+                paperID: paper.id,
+                attachmentID: pdfAttachment.id,
+                kind: .pdf,
+                sourceURL: pdfAttachment.resolvedFileURL(fileStore: fileStore),
+                indexURL: indexURL
+            )
+        }
+        return nil
+    }
+
+    /// The stored index when it is still current for the source file, otherwise nil.
+    nonisolated static func cachedIndex(for source: PaperFullTextIndexSource) -> PaperFullTextIndex? {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: source.indexURL.path),
+              let fingerprint = try? sourceFingerprint(attachmentID: source.attachmentID, url: source.sourceURL),
+              let data = try? Data(contentsOf: source.indexURL),
+              let cached = try? JSONDecoder().decode(PaperFullTextIndex.self, from: data),
+              cached.version == PaperFullTextIndex.currentVersion,
+              cached.paperID == source.paperID,
+              cached.sourceFingerprint == fingerprint else {
+            return nil
+        }
+        return cached
+    }
+
+    /// Builds and stores the index the same way `rebuild` does. An HTML source gets its
+    /// block IDs written into `paper.html` the first time, so callers off the main thread
+    /// wait for queued region edits first.
+    nonisolated static func buildIndex(for source: PaperFullTextIndexSource) throws -> PaperFullTextIndex {
+        let index: PaperFullTextIndex
+        switch source.kind {
+        case .html:
+            index = try makeHTMLIndex(paperID: source.paperID, attachmentID: source.attachmentID, url: source.sourceURL)
+        case .pdf:
+            index = try makePDFIndex(paperID: source.paperID, attachmentID: source.attachmentID, url: source.sourceURL)
+        }
+        try JSONEncoder().encode(index).write(to: source.indexURL, options: .atomic)
+        return index
+    }
+
     func search(
+        query: String,
+        in index: PaperFullTextIndex,
+        topK: Int = 4,
+        adjacentBlockCount: Int = 1
+    ) -> [PaperSearchHit] {
+        Self.search(query: query, in: index, topK: topK, adjacentBlockCount: adjacentBlockCount)
+    }
+
+    nonisolated static func search(
         query: String,
         in index: PaperFullTextIndex,
         topK: Int = 4,
@@ -116,10 +186,14 @@ struct PaperFullTextSearchService {
         let terms = Self.searchTerms(in: query)
         guard terms.isEmpty == false, index.blocks.isEmpty == false else { return [] }
 
+        // Normalized once per block: folding is the expensive part, and the document
+        // frequencies and the scores below both need it for every block.
+        let normalizedBlocks = index.blocks.map { block in
+            (text: Self.normalized(block.text), section: Self.normalized(block.sectionPath.joined(separator: " ")))
+        }
         let documentFrequency = Dictionary(uniqueKeysWithValues: terms.map { term in
-            let count = index.blocks.reduce(into: 0) { partialResult, block in
-                if Self.normalized(block.text).contains(term) ||
-                    Self.normalized(block.sectionPath.joined(separator: " ")).contains(term) {
+            let count = normalizedBlocks.reduce(into: 0) { partialResult, normalizedBlock in
+                if normalizedBlock.text.contains(term) || normalizedBlock.section.contains(term) {
                     partialResult += 1
                 }
             }
@@ -128,9 +202,9 @@ struct PaperFullTextSearchService {
         let blockCount = Double(index.blocks.count)
         let normalizedQuery = Self.normalized(query)
 
-        var ranked = index.blocks.compactMap { block -> (PaperSearchBlock, Double)? in
-            let text = Self.normalized(block.text)
-            let section = Self.normalized(block.sectionPath.joined(separator: " "))
+        var ranked = zip(index.blocks, normalizedBlocks).compactMap { block, normalizedBlock -> (PaperSearchBlock, Double)? in
+            let text = normalizedBlock.text
+            let section = normalizedBlock.section
             var score = 0.0
 
             for term in terms {
@@ -189,7 +263,7 @@ struct PaperFullTextSearchService {
         }
     }
 
-    static func canKeywordMatch(query: String, in index: PaperFullTextIndex) -> Bool {
+    nonisolated static func canKeywordMatch(query: String, in index: PaperFullTextIndex) -> Bool {
         let terms = searchTerms(in: query)
         guard terms.isEmpty == false, index.blocks.isEmpty == false else { return false }
 
@@ -203,7 +277,7 @@ struct PaperFullTextSearchService {
         }
     }
 
-    static func relevanceScore(query: String, text: String, title: String = "") -> Double {
+    nonisolated static func relevanceScore(query: String, text: String, title: String = "") -> Double {
         let terms = searchTerms(in: query)
         guard terms.isEmpty == false else { return 0 }
         let normalizedText = normalized(text)
@@ -215,11 +289,11 @@ struct PaperFullTextSearchService {
         }
     }
 
-    private func makeHTMLIndex(
-        paper: Paper,
-        attachment: PaperAttachment
+    nonisolated private static func makeHTMLIndex(
+        paperID: UUID,
+        attachmentID: UUID,
+        url: URL
     ) throws -> PaperFullTextIndex {
-        let url = attachment.resolvedFileURL(fileStore: fileStore)
         let html = try String(contentsOf: url, encoding: .utf8)
         let document = try SwiftSoup.parse(html)
         let elements = try document.select(Self.htmlSemanticSelector).array()
@@ -252,7 +326,7 @@ struct PaperFullTextSearchService {
             let existingID = try element.attr(Self.assistantBlockAttribute)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if existingID.isEmpty {
-                blockID = "rp-assistant-\(Hashing.sha256Hex("\(attachment.id.uuidString)|\(blocks.count)|\(tagName)|\(text)").prefix(20))"
+                blockID = "rp-assistant-\(Hashing.sha256Hex("\(attachmentID.uuidString)|\(blocks.count)|\(tagName)|\(text)").prefix(20))"
                 try element.attr(Self.assistantBlockAttribute, blockID)
                 didModifyDocument = true
             } else {
@@ -264,7 +338,7 @@ struct PaperFullTextSearchService {
                 kind: Self.blockKind(for: tagName),
                 text: text,
                 sectionPath: sectionStack.filter { $0.isEmpty == false },
-                attachmentID: attachment.id,
+                attachmentID: attachmentID,
                 pageIndex: nil,
                 htmlSelector: "[\(Self.assistantBlockAttribute)=\"\(blockID)\"]",
                 ordinal: blocks.count
@@ -277,28 +351,28 @@ struct PaperFullTextSearchService {
 
         return PaperFullTextIndex(
             version: PaperFullTextIndex.currentVersion,
-            paperID: paper.id,
-            sourceFingerprint: try sourceFingerprint(for: attachment),
+            paperID: paperID,
+            sourceFingerprint: try sourceFingerprint(attachmentID: attachmentID, url: url),
             blocks: blocks,
             createdAt: Date()
         )
     }
 
-    private func makePDFIndex(
-        paper: Paper,
-        attachment: PaperAttachment
+    nonisolated private static func makePDFIndex(
+        paperID: UUID,
+        attachmentID: UUID,
+        url: URL
     ) throws -> PaperFullTextIndex {
-        let url = attachment.resolvedFileURL(fileStore: fileStore)
         let document = PDFDocument(url: url)
         let blocks = (0..<(document?.pageCount ?? 0)).compactMap { pageIndex -> PaperSearchBlock? in
             guard let text = document?.page(at: pageIndex).flatMap(PDFWordSpacing.text(of:)).map(Self.normalizedWhitespace),
                   text.count >= 4 else { return nil }
             return PaperSearchBlock(
-                id: "pdf-\(attachment.id.uuidString)-\(pageIndex)",
+                id: "pdf-\(attachmentID.uuidString)-\(pageIndex)",
                 kind: .pdfPage,
                 text: text,
                 sectionPath: [],
-                attachmentID: attachment.id,
+                attachmentID: attachmentID,
                 pageIndex: pageIndex,
                 htmlSelector: nil,
                 ordinal: pageIndex
@@ -306,16 +380,11 @@ struct PaperFullTextSearchService {
         }
         return PaperFullTextIndex(
             version: PaperFullTextIndex.currentVersion,
-            paperID: paper.id,
-            sourceFingerprint: try sourceFingerprint(for: attachment),
+            paperID: paperID,
+            sourceFingerprint: try sourceFingerprint(attachmentID: attachmentID, url: url),
             blocks: blocks,
             createdAt: Date()
         )
-    }
-
-    private func persist(_ index: PaperFullTextIndex) throws {
-        let data = try JSONEncoder().encode(index)
-        try data.write(to: indexURL(for: index.paperID), options: .atomic)
     }
 
     private func load(paperID: UUID) throws -> PaperFullTextIndex? {
@@ -330,21 +399,24 @@ struct PaperFullTextSearchService {
     }
 
     private func sourceFingerprint(for attachment: PaperAttachment) throws -> String {
-        let url = attachment.resolvedFileURL(fileStore: fileStore)
-        let attributes = try fileStore.fileManager.attributesOfItem(atPath: url.path)
-        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        let modifiedAt = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        return "\(attachment.id.uuidString)|\(size)|\(modifiedAt)"
+        try Self.sourceFingerprint(attachmentID: attachment.id, url: attachment.resolvedFileURL(fileStore: fileStore))
     }
 
-    private static func isTranslationElement(_ element: Element) throws -> Bool {
+    nonisolated private static func sourceFingerprint(attachmentID: UUID, url: URL) throws -> String {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        let modifiedAt = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(attachmentID.uuidString)|\(size)|\(modifiedAt)"
+    }
+
+    nonisolated private static func isTranslationElement(_ element: Element) throws -> Bool {
         if element.hasClass("rp-translation-block") || element.hasAttr("data-rp-translation") {
             return true
         }
         return element.parents().hasClass("rp-translation-block")
     }
 
-    private static func hasSemanticDescendant(_ element: Element) -> Bool {
+    nonisolated private static func hasSemanticDescendant(_ element: Element) -> Bool {
         guard let descendants = try? element.select(htmlSemanticSelector).array() else { return false }
         return descendants.contains { descendant in
             descendant !== element &&
@@ -353,7 +425,7 @@ struct PaperFullTextSearchService {
         }
     }
 
-    private static func normalizedVisibleText(_ element: Element) throws -> String {
+    nonisolated private static func normalizedVisibleText(_ element: Element) throws -> String {
         let clone = element.copy() as! Element
         for translated in try clone.select(".rp-translation-block, [data-rp-translation=true]").array() {
             try translated.remove()
@@ -362,20 +434,20 @@ struct PaperFullTextSearchService {
         return normalizedWhitespace(try clone.text())
     }
 
-    private static func normalizedWhitespace(_ value: String) -> String {
+    nonisolated private static func normalizedWhitespace(_ value: String) -> String {
         value.components(separatedBy: .whitespacesAndNewlines)
             .filter { $0.isEmpty == false }
             .joined(separator: " ")
     }
 
-    private static func headingLevel(_ tagName: String) -> Int? {
+    nonisolated private static func headingLevel(_ tagName: String) -> Int? {
         guard tagName.count == 2, tagName.first == "h", let level = Int(tagName.dropFirst()) else {
             return nil
         }
         return (1...6).contains(level) ? level : nil
     }
 
-    private static func blockKind(for tagName: String) -> PaperSearchBlockKind {
+    nonisolated private static func blockKind(for tagName: String) -> PaperSearchBlockKind {
         if headingLevel(tagName) != nil { return .heading }
         switch tagName {
         case "figcaption": return .figureCaption
@@ -385,13 +457,13 @@ struct PaperFullTextSearchService {
         }
     }
 
-    private static func normalized(_ value: String) -> String {
+    nonisolated private static func normalized(_ value: String) -> String {
         normalizedWhitespace(value)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .lowercased()
     }
 
-    private static func searchTerms(in query: String) -> [String] {
+    nonisolated private static func searchTerms(in query: String) -> [String] {
         let stopWords: Set<String> = [
             "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does", "for", "from",
             "how", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "what",
@@ -417,7 +489,7 @@ struct PaperFullTextSearchService {
         return result
     }
 
-    private static func occurrenceCount(of needle: String, in haystack: String) -> Int {
+    nonisolated private static func occurrenceCount(of needle: String, in haystack: String) -> Int {
         guard needle.isEmpty == false, haystack.isEmpty == false else { return 0 }
         var count = 0
         var searchRange = haystack.startIndex..<haystack.endIndex
@@ -428,7 +500,7 @@ struct PaperFullTextSearchService {
         return count
     }
 
-    private static func isCJKScalar(_ scalar: Unicode.Scalar) -> Bool {
+    nonisolated private static func isCJKScalar(_ scalar: Unicode.Scalar) -> Bool {
         (0x3400...0x4DBF).contains(scalar.value) ||
             (0x4E00...0x9FFF).contains(scalar.value)
     }

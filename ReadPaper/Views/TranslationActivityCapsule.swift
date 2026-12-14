@@ -63,8 +63,8 @@ struct TranslationActivityCapsule: View {
             }
         }
         .frame(width: Self.width, height: Self.height)
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-        .animation(.spring(duration: 0.5, bounce: 0.2), value: phase)
+        .readPaperFloatingShadow()
+        .readPaperAnimation(.spring(duration: 0.5, bounce: 0.2), value: phase)
         .animation(.easeInOut(duration: 0.6), value: displayedFraction)
         .animation(.easeInOut(duration: 0.25), value: summary)
     }
@@ -95,7 +95,7 @@ struct TranslationActivityCapsule: View {
     private var mainContent: some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 13))
+                .font(.system(size: ReadPaperFontSize.body))
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .contentTransition(.opacity)
@@ -104,7 +104,7 @@ struct TranslationActivityCapsule: View {
 
             if isRunning, let summary {
                 Text(summary)
-                    .font(.system(size: 13).monospacedDigit())
+                    .font(.system(size: ReadPaperFontSize.body).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
                     .transition(.opacity)
@@ -196,16 +196,16 @@ struct TranslationActivityCapsule: View {
         switch phase {
         case .running(let isCancelling):
             cancelButton(isCancelling: isCancelling)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .readPaperTransition(.scale(scale: 0.6).combined(with: .opacity))
         case .completed, .cancelled:
             outcomeBadge
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .readPaperTransition(.scale(scale: 0.4).combined(with: .opacity))
         }
     }
 
     private var outcomeBadge: some View {
         Image(systemName: phase == .completed ? "checkmark" : "xmark")
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: ReadPaperFontSize.caption, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 24, height: 24)
             .background(Circle().fill(tint))
@@ -217,7 +217,7 @@ struct TranslationActivityCapsule: View {
             : String(localized: "Cancel Translation", bundle: bundle)
         return Button(action: onCancel) {
             Image(systemName: "xmark")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.body, weight: .medium))
                 .foregroundStyle(isCancelling ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                 .frame(width: Self.height, height: Self.height)
                 .background {

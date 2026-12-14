@@ -61,6 +61,7 @@ enum HTMLReadingFocus {
             if (timer) { clearTimeout(timer); }
             timer = setTimeout(report, 500);
         };
+        window.__rpRefreshFocus = () => { last = ''; schedule(); };
         window.addEventListener('scroll', schedule, { passive: true });
         window.addEventListener('resize', schedule, { passive: true });
         schedule();

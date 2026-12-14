@@ -8,8 +8,8 @@ struct IPadAddPaperView: View {
     @Binding var isPresented: Bool
     @Binding var selectedPaperID: UUID?
 
-    @State private var arxivInput = ""
-    @State private var webPageInput = ""
+    @State private var input = ""
+    @State private var includeArxivHTML = false
     @State private var isImporting = false
     @State private var isPickingPDF = false
     @State private var progressTitle: String?
@@ -17,41 +17,71 @@ struct IPadAddPaperView: View {
     @State private var progressFraction = 0.0
     @State private var errorMessage: String?
 
+    private var trimmedInput: String {
+        input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var classifiedIntent: HomeInputIntent {
+        HomeInputIntent.classify(trimmedInput)
+    }
+
+    private var isArxivCandidate: Bool {
+        if case .arxiv = classifiedIntent {
+            return true
+        }
+        return trimmedInput.lowercased().hasPrefix("arxiv")
+    }
+
+    private var isWebURLCandidate: Bool {
+        if case .webPage = classifiedIntent {
+            return true
+        }
+        return !isArxivCandidate && trimmedInput.contains(".") && !trimmedInput.contains(" ")
+    }
+
+    private var primaryButtonTitle: String {
+        if case .arxiv = classifiedIntent {
+            return String(localized: "Add Paper", bundle: bundle)
+        }
+        if isWebURLCandidate {
+            return String(localized: "Save Page", bundle: bundle)
+        }
+        return String(localized: "Import", bundle: bundle)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section(String(localized: "arXiv ID or URL", bundle: bundle)) {
+                Section {
                     TextField(
                         String(localized: "arXiv ID or URL", bundle: bundle),
-                        text: $arxivInput,
-                        prompt: Text("2303.08774 or https://arxiv.org/abs/2303.08774", bundle: bundle)
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    Button(String(localized: "Import from arXiv", bundle: bundle)) {
-                        importArxiv()
-                    }
-                    .disabled(arxivInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isImporting)
-                }
-
-                Section(String(localized: "Web page URL", bundle: bundle)) {
-                    TextField(
-                        String(localized: "Web page URL", bundle: bundle),
-                        text: $webPageInput,
-                        prompt: Text("https://example.com/paper.html", bundle: bundle)
+                        text: $input,
+                        prompt: Text("2303.08774 or https://example.com/paper", bundle: bundle)
                     )
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    Button(String(localized: "Import web page", bundle: bundle)) {
-                        importWebPage()
+                    .disabled(isImporting)
+                    .onSubmit(submitInput)
+
+                    if isArxivCandidate {
+                        Toggle(String(localized: "Download HTML version", bundle: bundle), isOn: $includeArxivHTML)
+                            .disabled(isImporting)
                     }
-                    .disabled(webPageInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isImporting)
+
+                    Button(primaryButtonTitle) {
+                        submitInput()
+                    }
+                    .disabled(trimmedInput.isEmpty || isImporting)
+                } footer: {
+                    Text("Add an arXiv ID, arXiv URL, web page URL, or a local PDF.", bundle: bundle)
                 }
 
                 Section {
-                    Button(String(localized: "Choose PDF...", bundle: bundle)) {
+                    Button {
                         isPickingPDF = true
+                    } label: {
+                        Label(String(localized: "Choose PDF…", bundle: bundle), systemImage: "doc.badge.plus")
                     }
                     .disabled(isImporting)
                 }
@@ -60,7 +90,7 @@ struct IPadAddPaperView: View {
                     Section {
                         ProgressView(value: progressFraction)
                         if let progressTitle {
-                            Text(progressTitle).font(.headline)
+                            Text(progressTitle).font(.subheadline.weight(.medium))
                         }
                         if let progressDetail {
                             Text(progressDetail).foregroundStyle(.secondary)
@@ -96,11 +126,25 @@ struct IPadAddPaperView: View {
         }
     }
 
-    private func importArxiv() {
+    private func submitInput() {
+        guard !trimmedInput.isEmpty, !isImporting else { return }
+        if isWebURLCandidate {
+            importWebPage(trimmedInput)
+        } else {
+            importArxiv(trimmedInput)
+        }
+    }
+
+    private func importArxiv(_ rawInput: String) {
         beginImport()
+        let includeHTML = includeArxivHTML
         Task {
             do {
-                let paper = try await PaperImporter().importArxiv(arxivInput, modelContext: modelContext) { progress in
+                let paper = try await PaperImporter().importArxiv(
+                    rawInput,
+                    modelContext: modelContext,
+                    includeHTML: includeHTML
+                ) { progress in
                     progressTitle = progress.title
                     progressDetail = progress.detail
                     progressFraction = progress.fractionCompleted
@@ -110,11 +154,11 @@ struct IPadAddPaperView: View {
         }
     }
 
-    private func importWebPage() {
+    private func importWebPage(_ rawInput: String) {
         beginImport()
         Task {
             do {
-                let paper = try await PaperImporter().importWebPage(webPageInput, modelContext: modelContext) { progress in
+                let paper = try await PaperImporter().importWebPage(rawInput, modelContext: modelContext) { progress in
                     progressTitle = progress.title
                     progressDetail = progress.detail
                     progressFraction = progress.fractionCompleted

@@ -121,8 +121,8 @@ targets:
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
         SWIFT_VERSION: 6.0
         CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: 202
-        MARKETING_VERSION: 1.1.14
+        CURRENT_PROJECT_VERSION: 229
+        MARKETING_VERSION: 1.2.20
       configs:
         Debug:
           ENABLE_TESTABILITY: YES
@@ -146,11 +146,13 @@ targets:
           - Views
       - path: ReadPaper/Views/ReadPaperGlassEffect.swift
       - path: ReadPaper/Views/TranslationActivityCapsule.swift
+      - path: ReadPaper/Views/HomeView.swift
       - path: ReadPaper/Views/LibrarySidebarView.swift
       - path: ReadPaper/Views/InspectorPaneView.swift
       - path: ReadPaper/Views/InspectorSupport.swift
       - path: ReadPaper/Views/LearningPaneView.swift
       - path: ReadPaper/Views/LearningEchoesView.swift
+      - path: ReadPaper/Views/ResearchAgentPaneView.swift
       - path: ReadPaper/Views/PaperTheme.swift
       - path: ReadPaper/Views/LiquidGlassStyle.swift
       - path: ReadPaper/Views/ReadPaperSegmentedPicker.swift
@@ -194,8 +196,8 @@ targets:
         ENABLE_TESTABILITY: YES
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 3VM5RUH8V5
-        CURRENT_PROJECT_VERSION: 202
-        MARKETING_VERSION: 1.1.14
+        CURRENT_PROJECT_VERSION: 229
+        MARKETING_VERSION: 1.2.20
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
@@ -231,6 +233,7 @@ targets:
       - path: ReadPaperTests/PaperLibraryFilterTests.swift
       - path: ReadPaperTests/PaperItemTypeTests.swift
       - path: ReadPaperTests/PaperSelectionStoreTests.swift
+      - path: ReadPaperTests/HomeFeedTests.swift
       - path: ReadPaperTests/LibrarySyncTests.swift
     dependencies:
       - target: ReadPaperiPad

@@ -619,13 +619,15 @@ struct ReadingFocusSink {
     @MainActor
     func report(attachmentID: UUID?, pageIndex: Int?, text: String, blocks: [ReadingBlock] = []) {
         guard let attachmentID, attachmentIDs.contains(attachmentID) else { return }
-        model.reportReading(ReadingFocus(
+        let focus = ReadingFocus(
             paperID: paperID,
             attachmentID: attachmentID,
             pageIndex: pageIndex,
             text: text,
             blocks: blocks
-        ))
+        )
+        ReadingResumeStore.shared.note(focus)
+        model.reportReading(focus)
     }
 
     /// Calls `handler` with the paragraphs of this attachment to mark, now and whenever
@@ -785,6 +787,33 @@ final class LearningEchoModel {
         guard let reading else { return }
         acknowledgedSubjects.formUnion(reading.echoes.map(\.id))
         updateUnacknowledged()
+    }
+
+    /// Aggregates echoes for the home page's active papers and writings without creating
+    /// observable state that would redraw the reader or inspector.
+    func homeEchoes(
+        for sources: [HomeEchoSource],
+        limit: Int = HomeFeedBuilder.homeEchoLimit
+    ) async -> [HomeEchoItem] {
+        guard sources.isEmpty == false, limit > 0, let index = await index(), index.isEmpty == false else {
+            return []
+        }
+        var dismissedByContext: [String: Set<String>] = [:]
+        for source in sources where dismissedByContext[source.dismissalContext] == nil {
+            dismissedByContext[source.dismissalContext] = await dismissedSubjects(context: source.dismissalContext)
+        }
+        let opened = openedSubjects
+        let similarity = similarity
+        return await Task.detached(priority: .utility) {
+            HomeFeedBuilder.aggregateHomeEchoes(
+                from: sources,
+                index: index,
+                dismissedByContext: dismissedByContext,
+                openedSubjects: opened,
+                similarity: similarity,
+                limit: limit
+            )
+        }.value
     }
 
     func markOpened(_ echo: LearningEcho) {

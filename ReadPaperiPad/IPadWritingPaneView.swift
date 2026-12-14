@@ -117,7 +117,6 @@ final class IPadWritingDocumentCenter {
 
 struct IPadWritingPaneView: View {
     @Environment(\.localizationBundle) private var bundle
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.scenePhase) private var scenePhase
     var library: WritingLibrary = .shared
     var center: IPadWritingDocumentCenter = .shared
@@ -149,30 +148,32 @@ struct IPadWritingPaneView: View {
                             return .handled
                         })
                     } else {
-                        IPadWritingEditor(document: document, usesPaperTypography: displayAppearance == .paper)
+                        IPadWritingEditor(document: document)
                             .id(writing.id)
                     }
                 } else {
-                    ContentUnavailableView {
-                        Label(String(localized: "Writing Unavailable", bundle: bundle), systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text("The writing’s file could not be read.", bundle: bundle)
-                    }
+                    ReadPaperEmptyState(
+                        String(localized: "Writing Unavailable", bundle: bundle),
+                        message: String(localized: "The writing’s file could not be read.", bundle: bundle),
+                        systemImage: "exclamationmark.triangle",
+                        prominence: .pane
+                    )
                 }
                 Divider()
                 footer(writing)
             } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 32)).foregroundStyle(.tertiary)
-                    Text("No Writings Yet", bundle: bundle).foregroundStyle(.secondary)
-                    Button(String(localized: "New Writing", bundle: bundle), action: createWriting)
+                ReadPaperEmptyState(
+                    String(localized: "No Writings Yet", bundle: bundle),
+                    systemImage: "square.and.pencil",
+                    prominence: .pane
+                ) {
                     Button(String(localized: "Recently Deleted", bundle: bundle)) {
                         isShowingRecentlyDeleted = true
                     }
-                    .foregroundStyle(.secondary)
+                    .readPaperPillButtonStyle()
+                    Button(String(localized: "New Writing", bundle: bundle), action: createWriting)
+                        .readPaperPillButtonStyle(prominent: true)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear { library.loadIfNeeded() }
@@ -341,9 +342,11 @@ private struct IPadDeletedWritingsView: View {
         NavigationStack {
             Group {
                 if writings.isEmpty {
-                    ContentUnavailableView {
-                        Label(String(localized: "No Deleted Writings", bundle: bundle), systemImage: "trash")
-                    }
+                    ReadPaperEmptyState(
+                        String(localized: "No Deleted Writings", bundle: bundle),
+                        systemImage: "trash",
+                        prominence: .pane
+                    )
                 } else {
                     List {
                         Section {
@@ -358,11 +361,10 @@ private struct IPadDeletedWritingsView: View {
                                             dismiss()
                                         } catch { errorMessage = error.localizedDescription }
                                     }
-                                    .buttonStyle(.bordered)
+                                    .readPaperPillButtonStyle()
+                                    .controlSize(.small)
                                 }
                             }
-                        } footer: {
-                            Text("Deleted writings and their images stay on this iPad until you restore them or remove the app.", bundle: bundle)
                         }
                     }
                 }
@@ -370,6 +372,12 @@ private struct IPadDeletedWritingsView: View {
             .navigationTitle(String(localized: "Recently Deleted", bundle: bundle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ReadPaperInfoButton(
+                        String(localized: "Recently Deleted", bundle: bundle),
+                        message: String(localized: "Deleted writings and their images stay on this iPad until you restore them or remove the app.", bundle: bundle)
+                    )
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "Done", bundle: bundle)) { dismiss() }
                 }
@@ -463,7 +471,6 @@ private struct IPadWritingPreview: View {
 
 private struct IPadWritingEditor: UIViewRepresentable {
     let document: IPadWritingDocument
-    let usesPaperTypography: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(document: document) }
 
@@ -487,10 +494,7 @@ private struct IPadWritingEditor: UIViewRepresentable {
             view.text = document.markdown
             view.selectedRange = document.selection
         }
-        let font = UIFont.preferredFont(forTextStyle: .body)
-        if usesPaperTypography, let descriptor = font.fontDescriptor.withDesign(.serif) {
-            view.font = UIFont(descriptor: descriptor, size: font.pointSize)
-        } else { view.font = font }
+        view.font = UIFont.preferredFont(forTextStyle: .body)
         if context.coordinator.lastFocusRequest != document.focusRequest {
             context.coordinator.lastFocusRequest = document.focusRequest
             DispatchQueue.main.async { [weak view] in view?.becomeFirstResponder() }

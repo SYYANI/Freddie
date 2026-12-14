@@ -20,6 +20,7 @@ struct WritingEchoStrip: View {
     var center: WritingDocumentCenter
     var model: LearningEchoModel = .shared
     var onOpenCitation: (PaperCitation, String?) -> Void
+    var onAskAgent: (([LearningEcho]) -> Void)? = nil
 
     private var echoes: [LearningEcho] {
         guard let writing = model.writing, writing.writingID == writingID else { return [] }
@@ -65,33 +66,48 @@ struct WritingEchoStrip: View {
     }
 
     private func header(count: Int) -> some View {
-        Button {
-            isCollapsed.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                Text("Echoes", bundle: bundle)
-                // Collapsed, the count says there is something to open again.
-                if isCollapsed {
-                    Text(count, format: .number)
+        HStack(spacing: 8) {
+            Button {
+                isCollapsed.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                    Text("Echoes", bundle: bundle)
+                    // Collapsed, the count says there is something to open again.
+                    if isCollapsed {
+                        Text(count, format: .number)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                    Spacer(minLength: 0)
                 }
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .rotationEffect(.degrees(isCollapsed ? -90 : 0))
-                Spacer(minLength: 0)
+                .contentShape(Rectangle())
             }
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityValue(
+                isCollapsed
+                    ? String(localized: "Collapsed", bundle: bundle)
+                    : String(localized: "Expanded", bundle: bundle)
+            )
+
+            if let onAskAgent, !echoes.isEmpty {
+                Button {
+                    onAskAgent(echoes)
+                } label: {
+                    Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                        .labelStyle(.iconOnly)
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+                .help(String(localized: "Ask Agent", bundle: bundle))
+                .foregroundStyle(Color.accentColor)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityValue(
-            isCollapsed
-                ? String(localized: "Collapsed", bundle: bundle)
-                : String(localized: "Expanded", bundle: bundle)
-        )
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
     }
 
     private func card(_ echo: LearningEcho) -> some View {

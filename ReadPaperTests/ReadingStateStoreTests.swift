@@ -79,6 +79,55 @@ final class ReadingStateStoreTests: XCTestCase {
         XCTAssertEqual(existingState.pageIndex, 7)
     }
 
+    /// Switching papers leaves an update unsaved (a save makes every @Query refetch), but a
+    /// new state is saved at once so that a query lists it when the paper is opened again.
+    @MainActor
+    func testUpsertStateCanLeaveAnUpdateUnsavedButAlwaysSavesANewState() throws {
+        let container = try makeContainer()
+        let modelContext = ModelContext(container)
+        let paperID = UUID()
+
+        let inserted = try ReadingStateStore().upsertState(
+            for: paperID,
+            attachmentID: nil,
+            readerMode: .pdf,
+            pageIndex: 2,
+            scrollRatio: 0,
+            savesImmediately: false,
+            in: modelContext
+        )
+        XCTAssertFalse(inserted)
+        XCTAssertFalse(modelContext.hasChanges)
+
+        let updated = try ReadingStateStore().upsertState(
+            for: paperID,
+            attachmentID: nil,
+            readerMode: .pdf,
+            pageIndex: 5,
+            scrollRatio: 0,
+            savesImmediately: false,
+            in: modelContext
+        )
+        XCTAssertTrue(updated)
+        XCTAssertTrue(modelContext.hasChanges)
+        XCTAssertEqual(try ReadingStateStore().state(for: paperID, in: modelContext)?.pageIndex, 5)
+
+        let unchanged = try ReadingStateStore().upsertState(
+            for: paperID,
+            attachmentID: nil,
+            readerMode: .pdf,
+            pageIndex: 5,
+            scrollRatio: 0,
+            savesImmediately: false,
+            in: modelContext
+        )
+        XCTAssertFalse(unchanged)
+
+        try modelContext.save()
+        let freshContext = ModelContext(container)
+        XCTAssertEqual(try ReadingStateStore().state(for: paperID, in: freshContext)?.pageIndex, 5)
+    }
+
     func testResolvedReaderModeDefaultsToPDFWhenNoSavedStateExists() {
         let mode = ReadingStateStore.resolvedReaderMode(
             preferredMode: nil,

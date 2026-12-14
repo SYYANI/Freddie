@@ -239,13 +239,17 @@ enum PDFAnnotationStoreError: Error, LocalizedError, Equatable {
 struct PDFAnnotationStore {
     var fileStore: PaperFileStore = PaperFileStore()
 
+    private func sidecarName(_ attachmentID: UUID) -> String {
+        "pdf-annotations-\(attachmentID.uuidString).json"
+    }
+
     func sidecarURL(paperID: UUID, attachmentID: UUID) throws -> URL {
-        try fileStore.notesDirectory(for: paperID)
-            .appendingPathComponent("pdf-annotations-\(attachmentID.uuidString).json")
+        try fileStore.notesDirectory(for: paperID).appendingPathComponent(sidecarName(attachmentID))
     }
 
     func load(paperID: UUID, attachmentID: UUID) throws -> [PDFAnnotationRecord] {
-        let url = try sidecarURL(paperID: paperID, attachmentID: attachmentID)
+        let url = try fileStore.notesDirectoryForReading(for: paperID)
+            .appendingPathComponent(sidecarName(attachmentID))
         guard fileStore.fileManager.fileExists(atPath: url.path) else { return [] }
 
         let sidecar = try JSONDecoder.pdfAnnotationDecoder.decode(

@@ -5,6 +5,7 @@ enum LLMRouteError: LocalizedError, Equatable {
     case htmlModelNotSelected
     case pdfModelNotSelected
     case assistantModelNotSelected
+    case agentModelNotSelected
     case modelNotFound
     case providerNotFound
     case modelDisabled(String)
@@ -20,6 +21,8 @@ enum LLMRouteError: LocalizedError, Equatable {
             return AppLocalization.localized("Choose a PDF translation model in Settings first.")
         case .assistantModelNotSelected:
             return AppLocalization.localized("Choose a reading assistant model in Settings first.")
+        case .agentModelNotSelected:
+            return AppLocalization.localized("Choose a research agent model in Settings first.")
         case .modelNotFound:
             return AppLocalization.localized("The selected translation model could not be found.")
         case .providerNotFound:
@@ -181,6 +184,45 @@ struct LLMRouteResolver {
             }
         }
         throw firstError ?? LLMRouteError.assistantModelNotSelected
+    }
+
+    /// Resolves the Research Agent model snapshot without reading Keychain secret bytes
+    /// until a run actually starts. Priority: dedicated Agent slot -> Reading Assistant
+    /// slot -> HTML model -> PDF model.
+    func resolveAgentRouteSnapshot(
+        settings: AppSettings,
+        modelContext: ModelContext
+    ) throws -> LLMModelRouteSnapshot {
+        func stored(_ key: String) -> UUID? {
+            userDefaults.string(forKey: key).flatMap(UUID.init(uuidString:))
+        }
+        let candidates = [
+            stored(ResearchAgentPreferences.modelProfileIDKey),
+            stored(SelectionAssistantPreferences.selectedModelProfileIDKey),
+            settings.selectedHTMLModelProfileID,
+            settings.selectedPDFModelProfileID,
+        ]
+        var firstError: Error?
+        for modelID in candidates.compactMap({ $0 }) {
+            do {
+                return try resolveSnapshotWithSavedAPIKey(
+                    selectedModelID: modelID,
+                    missingSelectionError: .agentModelNotSelected,
+                    modelContext: modelContext
+                )
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        throw firstError ?? LLMRouteError.agentModelNotSelected
+    }
+
+    func resolveAgentRoute(
+        settings: AppSettings,
+        modelContext: ModelContext
+    ) throws -> ResolvedLLMModelRoute {
+        let snapshot = try resolveAgentRouteSnapshot(settings: settings, modelContext: modelContext)
+        return ResolvedLLMModelRoute(snapshot: snapshot, apiKey: try apiKey(for: snapshot))
     }
 
     private func resolve(

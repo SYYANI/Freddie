@@ -3,17 +3,21 @@ import Observation
 import SwiftData
 #if os(iOS)
 import Security
+#else
+import CryptoKit
 #endif
 
 @MainActor
 protocol LibrarySyncCredentialStorage {
     func save(_ token: String, account: String) throws
     func load(account: String) throws -> String?
+    func delete(account: String) throws
 }
 
 @MainActor
 struct LibrarySyncKeychain: LibrarySyncCredentialStorage {
-    private let store = KeychainStore(service: "com.yiyan.ReadPaper.sync", accessPolicy: .unprotected)
+    static let service = "com.yiyan.ReadPaper.sync"
+    private let store = KeychainStore(service: Self.service, accessPolicy: .unprotected)
     func save(_ token: String, account: String) throws {
         #if os(iOS)
         // A restored iPad/iPhone backup must import its own device credential.
@@ -23,7 +27,58 @@ struct LibrarySyncKeychain: LibrarySyncCredentialStorage {
         #endif
     }
     func load(account: String) throws -> String? { try store.load(account: account) }
+    func delete(account: String) throws { try store.delete(account: account) }
 }
+
+#if os(macOS)
+/// macOS sync tokens live in a Secure Enclave envelope that needs no Touch ID.
+/// Ad-hoc builds cannot use the data-protection keychain, and the legacy
+/// keychain ties each item to the exact binary that may read it, so every
+/// rebuild or update asked for the login keychain password on the 30-second
+/// sync timer. Tokens saved by older versions stay in the legacy keychain
+/// (older versions still read them there) and are copied over on first read.
+@MainActor
+struct LibrarySyncEnclaveCredentialStore: LibrarySyncCredentialStorage {
+    var vault = SecureAPIKeyVault(service: LibrarySyncKeychain.service, requiresUserPresence: false)
+    var legacy: any LibrarySyncCredentialStorage = LibrarySyncKeychain()
+    var isSecureEnclaveAvailable = SecureEnclave.isAvailable
+
+    func save(_ token: String, account: String) throws {
+        guard isSecureEnclaveAvailable else {
+            try legacy.save(token, account: account)
+            return
+        }
+        try vault.save(token, account: account)
+    }
+
+    func load(account: String) throws -> String? {
+        if isSecureEnclaveAvailable {
+            do {
+                if let token = try vault.loadWithoutAuthentication(account: account) { return token }
+            } catch {
+                // An envelope restored onto another Mac cannot be opened here.
+                // Fall back to the legacy item; report the vault error if there is none.
+                guard let token = try legacy.load(account: account) else { throw error }
+                try? vault.save(token, account: account)
+                return token
+            }
+        }
+        guard let token = try legacy.load(account: account) else { return nil }
+        if isSecureEnclaveAvailable { try? vault.save(token, account: account) }
+        return token
+    }
+
+    /// Removes the envelope and any copy an older version left in the legacy keychain.
+    func delete(account: String) throws {
+        if isSecureEnclaveAvailable {
+            try vault.delete(account: account)
+            try? legacy.delete(account: account)
+        } else {
+            try legacy.delete(account: account)
+        }
+    }
+}
+#endif
 
 @MainActor
 @Observable
@@ -76,7 +131,11 @@ final class LibrarySyncController {
         let directory = root ?? ((try? PaperFileStore().applicationSupportDirectory) ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/ReadPaper"))
         self.root = directory
         persistence = .init(root: directory)
+        #if os(macOS)
+        self.vault = vault ?? LibrarySyncEnclaveCredentialStore()
+        #else
         self.vault = vault ?? LibrarySyncKeychain()
+        #endif
         self.notifyOpenDocuments = notifyOpenDocuments
         self.makeTransport = makeTransport
         do {
@@ -136,6 +195,30 @@ final class LibrarySyncController {
             configuration = candidate; state = saved; nextAttempt = .distantPast; failures = 0
             statusKey = "Ready to sync."; refreshStatus()
         } catch { errorMessage = AppLocalization.format("Unable to connect sync: %@", error.localizedDescription) }
+    }
+
+    /// Disconnects this device: forgets the server and deletes the token. The
+    /// local library and the per-server sync state stay, so importing a credential
+    /// for the same library later resumes instead of re-uploading everything.
+    func removeCredential() {
+        guard !isSyncing, let configuration else { return }
+        do {
+            try persistence.removeConfiguration()
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        self.configuration = nil
+        state = LibrarySyncState()
+        statusKey = "Sync is not connected."
+        errorMessage = nil
+        needsHistoryReview = false
+        unavailableAttachments = []
+        progressCompleted = 0; progressTotal = 0
+        failures = 0; nextAttempt = .distantPast
+        refreshStatus()
+        do { try vault.delete(account: Self.account(configuration)) }
+        catch { errorMessage = AppLocalization.format("Sync is disconnected, but the device credential could not be removed from this device: %@", error.localizedDescription) }
     }
 
     func syncNow() async {

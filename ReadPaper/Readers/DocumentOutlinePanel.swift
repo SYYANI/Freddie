@@ -35,7 +35,7 @@ struct DocumentOutlinePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Contents", bundle: bundle).font(.headline)
+                Text("Contents", bundle: bundle).font(.headline.weight(.medium))
                 Spacer()
                 if allowsPinning {
                     Button { model.isPinned.toggle() } label: {
@@ -45,6 +45,7 @@ struct DocumentOutlinePanel: View {
                     .accessibilityLabel(String(localized: "Pin Contents", bundle: bundle))
                 }
                 Button { model.isPresented = false } label: { Image(systemName: "xmark") }
+                    .help(String(localized: "Close Contents", bundle: bundle))
                     .accessibilityLabel(String(localized: "Close Contents", bundle: bundle))
             }
             .buttonStyle(.plain)
@@ -150,15 +151,20 @@ struct DocumentOutlinePanel: View {
                 if expanded.contains(entry.id) { expanded.remove(entry.id) } else { expanded.insert(entry.id) }
             } label: {
                 Image(systemName: expanded.contains(entry.id) ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold)).frame(width: 14, height: 24)
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold)).frame(width: 14, height: 24)
             }
             .buttonStyle(.plain)
             .opacity(hasChildren(at: index) && filter.isEmpty ? 1 : 0)
             .disabled(!hasChildren(at: index) || !filter.isEmpty)
+            .accessibilityLabel(
+                expanded.contains(entry.id)
+                    ? String(localized: "Collapse Section", bundle: bundle)
+                    : String(localized: "Expand Section", bundle: bundle)
+            )
             Button { selection = entry.id; navigate(entry) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.title).font(.system(size: 13)).multilineTextAlignment(.leading)
+                        Text(entry.title).font(.system(size: ReadPaperFontSize.body)).multilineTextAlignment(.leading)
                         if let translation = entry.translation, !translation.isEmpty {
                             Text(translation).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                         }
@@ -177,7 +183,7 @@ struct DocumentOutlinePanel: View {
         }
         .padding(.leading, CGFloat(min(6, max(0, entry.level - 1))) * 12)
         .padding(.vertical, 6).padding(.trailing, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(
+        .background(RoundedRectangle(cornerRadius: ReadPaperRadius.small).fill(
             entry.id == selection ? Color.accentColor.opacity(0.18) : entry.id == currentID ? Color.accentColor.opacity(0.09) : .clear
         ))
         .accessibilityElement(children: .contain)

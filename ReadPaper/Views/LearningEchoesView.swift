@@ -9,6 +9,7 @@ struct LearningEchoesView: View {
     @Environment(\.localizationBundle) private var bundle
     @State private var paperTitles: [UUID: String] = [:]
     @State private var showsSeen = false
+    @State private var echoPendingDeletion: LearningEcho?
 
     var paper: Paper?
     var model: LearningEchoModel = .shared
@@ -21,6 +22,8 @@ struct LearningEchoesView: View {
     /// Starts a paragraph about the concept a card was offered for. Nil where writings
     /// cannot take insertions from here.
     var onWriteAboutConcept: ((String, PaperCitation, String?) -> Void)? = nil
+    /// Sends one or more echoes (plus the active paper) to the Research Agent.
+    var onAskAgent: (([LearningEcho], Paper?) -> Void)? = nil
 
     /// The current paper's screen; echoes found for another paper are not shown.
     private var reading: LearningEchoModel.ReadingEchoes? {
@@ -56,6 +59,25 @@ struct LearningEchoesView: View {
         .onChange(of: reading?.echoes.map(\.id)) { _, _ in
             model.acknowledgeReadingEchoes()
         }
+        .confirmationDialog(
+            String(localized: "Delete Record?", bundle: bundle),
+            isPresented: Binding(
+                get: { echoPendingDeletion != nil },
+                set: { if $0 == false { echoPendingDeletion = nil } }
+            ),
+            presenting: echoPendingDeletion
+        ) { echo in
+            Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
+                echoPendingDeletion = nil
+                Task {
+                    await recorder.delete(echo.event)
+                    model.forget(echo)
+                }
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: { _ in
+            Text("This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related.", bundle: bundle)
+        }
     }
 
     /// Nothing relates to the screen: no heading, no paragraph, only a mark that explains
@@ -66,7 +88,7 @@ struct LearningEchoesView: View {
             bundle: bundle
         )
         return Image(systemName: "dot.radiowaves.left.and.right")
-            .font(.system(size: 20, weight: .light))
+            .font(.system(size: ReadPaperFontSize.title, weight: .light))
             .foregroundStyle(.quaternary)
             .padding(12)
             .contentShape(Rectangle())
@@ -158,17 +180,20 @@ struct LearningEchoesView: View {
         if let writeAbout = writeAbout(echo) {
             Button(String(localized: "Write About It", bundle: bundle), action: writeAbout)
         }
+        if let onAskAgent {
+            Button(String(localized: "Ask Agent…", bundle: bundle)) {
+                model.markOpened(echo)
+                onAskAgent([echo], paper)
+            }
+        }
         Divider()
         Button(String(localized: "Not Related", bundle: bundle)) {
             dismiss(echo, paperID: paperID)
         }
         // Not Related only quiets the card for this paper; deleting removes the record
         // everywhere, and collecting again does not bring it back.
-        Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
-            Task {
-                await recorder.delete(echo.event)
-                model.forget(echo)
-            }
+        Button(String(localized: "Delete Record…", bundle: bundle), role: .destructive) {
+            echoPendingDeletion = echo
         }
     }
 
@@ -310,10 +335,10 @@ struct LearningEchoCard<Accessory: View>: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                 .fill(Color.primary.opacity(isHovered ? 0.06 : 0.035))
         )
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous))
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .help(tooltip)

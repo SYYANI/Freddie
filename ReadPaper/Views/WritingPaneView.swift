@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -12,6 +13,7 @@ enum WritingPanePresentation {
 /// One long Markdown writing that can cite any paper, in the inspector's Writing tab or the
 /// separate writing window.
 struct WritingPaneView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.localizationBundle) private var bundle
     @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.openWindow) private var openWindow
@@ -73,7 +75,14 @@ struct WritingPaneView: View {
                 } else {
                     unavailableWriting
                 }
-                WritingEchoStrip(writingID: writing.id, center: center, onOpenCitation: onOpenCitation)
+                WritingEchoStrip(
+                    writingID: writing.id,
+                    center: center,
+                    onOpenCitation: onOpenCitation,
+                    onAskAgent: { echoes in
+                        askAgentAboutWriting(writing, echoes: echoes)
+                    }
+                )
                 Divider()
                 footer(writing)
             } else {
@@ -158,6 +167,16 @@ struct WritingPaneView: View {
 
             Spacer(minLength: 8)
 
+            Button {
+                askAgentAboutWriting(writing, echoes: [])
+            } label: {
+                Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .keyboardShortcut("k", modifiers: [.command])
+            .help(String(localized: "Ask Agent (⌘K)", bundle: bundle))
+
             newWritingButton
                 .buttonStyle(.borderless)
 
@@ -194,6 +213,15 @@ struct WritingPaneView: View {
                 ToolbarSpacer(.flexible)
             }
             ToolbarItemGroup {
+                if let writing = library.currentWriting {
+                    Button {
+                        askAgentAboutWriting(writing, echoes: [])
+                    } label: {
+                        Label(String(localized: "Ask Agent", bundle: bundle), systemImage: "sparkles.rectangle.stack")
+                    }
+                    .keyboardShortcut("k", modifiers: [.command])
+                    .help(String(localized: "Ask Agent (⌘K)", bundle: bundle))
+                }
                 newWritingButton
                 if let writing = library.currentWriting {
                     moreMenu(writing)
@@ -221,11 +249,11 @@ struct WritingPaneView: View {
         } label: {
             HStack(spacing: 4) {
                 Text(displayTitle(of: writing))
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
@@ -292,55 +320,44 @@ struct WritingPaneView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 32, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-
-            Text("No Writings Yet", bundle: bundle)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
+        ReadPaperEmptyState(
+            String(localized: "No Writings Yet", bundle: bundle),
+            systemImage: "square.and.pencil",
+            prominence: .pane
+        ) {
             Button(String(localized: "New Writing", bundle: bundle)) {
                 createWriting()
             }
-            .controlSize(.regular)
+            .readPaperPillButtonStyle(prominent: true)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     private var windowPlaceholder: some View {
-        ContentUnavailableView {
-            // Only the icon: the buttons say what the placeholder is for.
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 32, weight: .regular))
-                .foregroundStyle(.tertiary)
-                .padding(.bottom, 4)
-                .accessibilityLabel(String(localized: "Writing in a Separate Window", bundle: bundle))
-        } actions: {
-            HStack(spacing: 8) {
-                Button(String(localized: "Show Window", bundle: bundle)) {
-                    openWindow(id: WritingWindowScene.id)
-                }
-                Button(String(localized: "Move Back Here", bundle: bundle)) {
-                    dismissWindow(id: WritingWindowScene.id)
-                }
+        // Only the icon: the buttons say what the placeholder is for.
+        ReadPaperEmptyState(
+            "",
+            systemImage: "square.and.pencil",
+            prominence: .pane,
+            iconAccessibilityLabel: String(localized: "Writing in a Separate Window", bundle: bundle)
+        ) {
+            Button(String(localized: "Move Back Here", bundle: bundle)) {
+                dismissWindow(id: WritingWindowScene.id)
             }
-            .fixedSize()
+            .readPaperPillButtonStyle()
+            Button(String(localized: "Show Window", bundle: bundle)) {
+                openWindow(id: WritingWindowScene.id)
+            }
+            .readPaperPillButtonStyle(prominent: true)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var unavailableWriting: some View {
-        ContentUnavailableView {
-            Label(String(localized: "Writing Unavailable", bundle: bundle), systemImage: "exclamationmark.triangle")
-        } description: {
-            Text("The writing’s file could not be read.", bundle: bundle)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ReadPaperEmptyState(
+            String(localized: "Writing Unavailable", bundle: bundle),
+            message: String(localized: "The writing’s file could not be read.", bundle: bundle),
+            systemImage: "exclamationmark.triangle",
+            prominence: .pane
+        )
     }
 
     private func displayTitle(of writing: WritingMetadata) -> String {
@@ -426,6 +443,68 @@ struct WritingPaneView: View {
             return
         }
         NSWorkspace.shared.open(url)
+    }
+
+    private func askAgentAboutWriting(_ writing: WritingMetadata, echoes: [LearningEcho]) {
+        center.saveAll()
+        let focusedParagraph: String?
+        if let doc = try? center.document(for: writing.id) {
+            let text = doc.textStorage.string
+            let rawFocus = WritingEchoFocus.paragraph(in: text, at: doc.currentSelection.location)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            focusedParagraph = rawFocus.isEmpty ? nil : rawFocus
+        } else {
+            focusedParagraph = nil
+        }
+
+        // Fetched on demand: a `@Query` here would redraw the writing editor on every save.
+        let papers = (try? modelContext.fetch(FetchDescriptor<Paper>())) ?? []
+        let lookup = Dictionary(papers.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let echoSeeds = echoes.map { echo in
+            ResearchAgentEchoSeed(
+                eventID: echo.event.id,
+                paperID: echo.event.paperID,
+                paperTitle: lookup[echo.event.paperID] ?? String(localized: "Deleted Paper", bundle: bundle),
+                quote: echo.event.quote,
+                userText: echo.event.text,
+                conceptName: echo.conceptName,
+                citation: echo.event.citation
+            )
+        }
+
+        let seed = ResearchAgentSeedContext(
+            entryPoint: .writingCompanion,
+            echoes: echoSeeds,
+            writingID: writing.id,
+            writingTitle: displayTitle(of: writing),
+            writingParagraph: focusedParagraph
+        )
+
+        let prompt: String
+        if let focusedParagraph, !focusedParagraph.isEmpty {
+            prompt = AppLocalization.format(
+                "Find supporting passages, assumptions, and potential counter-examples in my library for this draft paragraph:\n\n%@",
+                bundle: bundle,
+                focusedParagraph
+            )
+        } else {
+            prompt = AppLocalization.format(
+                "Find supporting passages and missing perspectives in my library for my writing “%@”.",
+                bundle: bundle,
+                displayTitle(of: writing)
+            )
+        }
+
+        ResearchAgentCenter.shared.launch(
+            prompt: prompt,
+            seed: seed,
+            startsNewThread: true,
+            modelContext: modelContext
+        )
+
+        // Open the separate Agent window so the writing stays visible beside it.
+        AgentWindowState.shared.focusComposerWhenShown()
+        openWindow(id: AgentWindowScene.id)
     }
 }
 

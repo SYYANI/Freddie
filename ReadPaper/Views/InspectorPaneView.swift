@@ -7,16 +7,16 @@ import SwiftUI
 /// Keep metadata compact in the iPad's narrow inspector while retaining Dynamic Type.
 private enum InspectorTypography {
     #if os(iOS)
-    static let title: Font = .headline
+    static let title: Font = .headline.weight(.medium)
     static let authors: Font = .subheadline
     static let abstract: Font = .footnote
-    static let section: Font = .footnote.weight(.semibold)
+    static let section: Font = .footnote.weight(.medium)
     static let abstractPreviewLines = 5
     #else
-    static let title: Font = .title3.weight(.semibold)
+    static let title: Font = .title3.weight(.medium)
     static let authors: Font = .body
     static let abstract: Font = .callout
-    static let section: Font = .subheadline.weight(.semibold)
+    static let section: Font = .subheadline.weight(.medium)
     static let abstractPreviewLines = 8
     #endif
 }
@@ -28,7 +28,6 @@ struct InspectorPaneView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.localizationBundle) private var bundle
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Query private var summarySettings: [AppSettings]
     @State private var abstractContent: PaperAbstractContent = .hidden
     @State private var abstractContentRequest: SummaryRequest?
@@ -65,6 +64,8 @@ struct InspectorPaneView: View {
     var onWriteAboutConcept: ((String, PaperCitation, String?) -> Void)? = nil
     /// Quotes a passage offered as an echo in the open writing.
     var onQuoteEchoInWriting: ((LearningEvent) -> Void)? = nil
+    var onQuoteAgentCitationInWriting: ((ResearchAgentCitation) -> Void)? = nil
+    var onAskAgentFromEchoes: (([LearningEcho], Paper?) -> Void)? = nil
     var onQuoteInWriting: (() -> Void)? = nil
 
     var body: some View {
@@ -112,18 +113,20 @@ struct InspectorPaneView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             metadataSection(paper)
-                                .padding(16)
+                                .padding(20)
                             Divider()
+                                .opacity(0.55)
                             notesSection()
-                                .padding(16)
+                                .padding(20)
                             Divider()
+                                .opacity(0.55)
                             PaperWritingsSection(
                                 library: writingLibrary,
                                 paperID: paper.id,
                                 onOpenWriting: onOpenWriting,
                                 onCreateWriting: { onCreateWritingAboutPaper(paper) }
                             )
-                            .padding(16)
+                            .padding(20)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -146,15 +149,23 @@ struct InspectorPaneView: View {
                     notes: notes,
                     onOpenCitation: onOpenCitation,
                     onWriteAboutConcept: onWriteAboutConcept,
-                    onQuoteEchoInWriting: onQuoteEchoInWriting
+                    onQuoteEchoInWriting: onQuoteEchoInWriting,
+                    onAskAgent: onAskAgentFromEchoes
+                )
+            case .agent:
+                ResearchAgentPaneView(
+                    activePaper: paper,
+                    onOpenCitation: onOpenCitation,
+                    onQuoteCitationInWriting: onQuoteAgentCitationInWriting
                 )
             }
         }
-        .fontDesign(displayAppearance == .paper ? .serif : .default)
     }
 
     private var modePicker: some View {
         let label = String(localized: "Inspector", bundle: bundle)
+        let count = ResearchAgentCenter.shared.pendingSeed?.collectedSelections?.count ?? 0
+        let agentTitle = String(localized: "Agent", bundle: bundle)
         let options: [ReadPaperSegmentedPicker<InspectorMode>.Option] = [
             .init(value: .paper, title: String(localized: "Paper", bundle: bundle)),
             .init(value: .writing, title: String(localized: "Writing", bundle: bundle)),
@@ -164,21 +175,21 @@ struct InspectorPaneView: View {
                 showsBadge: paper != nil && mode != .learning
                     && LearningEchoModel.shared.hasUnacknowledgedReadingEchoes
             ),
+            .init(value: .agent, title: count > 0 ? "\(agentTitle) · \(count)" : agentTitle),
         ]
         #if os(macOS)
         return VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 22) {
+            HStack(spacing: 14) {
                 ForEach(options, id: \.value) { option in
                     let selected = mode == option.value
                     Button {
                         mode = option.value
                     } label: {
                         // Reserve the selected label's width so adjacent tabs stay put.
-                        Text(option.title).fontWeight(.semibold).hidden()
+                        Text(option.title).fontWeight(.medium).hidden()
                             .overlay {
                                 Text(option.title)
-                                    .fontWeight(selected ? .semibold : .regular)
+                                    .fontWeight(selected ? .medium : .regular)
                                     .foregroundStyle(selected ? .primary : .secondary)
                             }
                             .overlay(alignment: .topTrailing) {
@@ -202,11 +213,12 @@ struct InspectorPaneView: View {
                 }
             }
             .font(.body)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
             Divider()
+                .opacity(0.65)
         }
         #else
         return ReadPaperSegmentedPicker(label: label, selection: $mode, options: options)
@@ -259,7 +271,7 @@ struct InspectorPaneView: View {
     @ViewBuilder
     private func authorsView(for paper: Paper) -> some View {
         if isEditingAuthors {
-            TextField("", text: $authorsDraft, axis: .vertical)
+            TextField(String(localized: "Authors", bundle: bundle), text: $authorsDraft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(InspectorTypography.authors)
                 .foregroundStyle(.secondary)
@@ -269,6 +281,7 @@ struct InspectorPaneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .readPaperFieldWell(isFocused: focusedMetadataField == .authors)
                 .focused($focusedMetadataField, equals: .authors)
+                .accessibilityLabel(String(localized: "Authors", bundle: bundle))
                 .onSubmit {
                     commitAuthorsEdits(for: paper)
                 }
@@ -293,6 +306,10 @@ struct InspectorPaneView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(String(localized: "Edit Authors", bundle: bundle))
+            .accessibilityLabel(String(localized: "Authors", bundle: bundle))
+            .accessibilityValue(paper.displayAuthors)
+            .accessibilityHint(String(localized: "Edit Authors", bundle: bundle))
         }
     }
     
@@ -369,38 +386,34 @@ struct InspectorPaneView: View {
                         onQuoteInWriting()
                     }
                 }
-                InspectorIconButton(
-                    title: currentSelectionContext != nil
-                        ? String(localized: "Add Note to Current Selection", bundle: bundle)
-                        : String(localized: "Add Note", bundle: bundle),
-                    systemImage: "plus"
-                ) {
-                    onCreateNote()
+                if currentSelectionContext != nil {
+                    Button(action: onCreateNote) {
+                        Label(String(localized: "Note Selection", bundle: bundle), systemImage: "plus")
+                    }
+                    .readPaperPillButtonStyle()
+                    .controlSize(.small)
+                    .help(String(localized: "Add Note to Current Selection", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Add Note to Current Selection", bundle: bundle))
+                } else {
+                    InspectorIconButton(
+                        title: String(localized: "Add Note", bundle: bundle),
+                        systemImage: "plus"
+                    ) {
+                        onCreateNote()
+                    }
                 }
             }
 
-            if currentSelectionContext != nil {
-                Text("Selected text will be attached to the next note.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if notes.isEmpty {
-                Text("No notes yet.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(notes) { note in
-                    NoteEditor(
-                        note: note,
-                        shouldFocus: focusedNoteID == note.id,
-                        onOpenAnchor: note.hasAnchor ? { onOpenNoteAnchor(note) } : nil
-                    ) {
-                        notePendingDeletion = note
-                    } onFocusApplied: {
-                        if focusedNoteID == note.id {
-                            focusedNoteID = nil
-                        }
+            ForEach(notes) { note in
+                NoteEditor(
+                    note: note,
+                    shouldFocus: focusedNoteID == note.id,
+                    onOpenAnchor: note.hasAnchor ? { onOpenNoteAnchor(note) } : nil
+                ) {
+                    notePendingDeletion = note
+                } onFocusApplied: {
+                    if focusedNoteID == note.id {
+                        focusedNoteID = nil
                     }
                 }
             }
@@ -579,12 +592,12 @@ struct InspectorPaneView: View {
     private var emptyInspectorState: some View {
         VStack(spacing: 14) {
             Image(systemName: "doc.text")
-                .font(.system(size: 32, weight: .regular))
+                .font(.system(size: ReadPaperFontSize.hero, weight: .regular))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
 
             Text("No Paper Selected", bundle: bundle)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -778,7 +791,6 @@ extension View {
 
 private struct NoteEditor: View {
     @Environment(\.localizationBundle) private var bundle
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Bindable var note: Note
     let shouldFocus: Bool
     let onOpenAnchor: (() -> Void)?
@@ -850,15 +862,11 @@ private struct NoteEditor: View {
                     onEditingEnded: {
                         isEditorFocusPending = false
                         isEditing = false
-                    },
-                    usesPaperTypography: displayAppearance == .paper
+                    }
                 )
                     .frame(minHeight: 90)
                     .readPaperFieldWell(isFocused: isEditing)
-
-                if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-                    notePreviewCard(isInteractive: false)
-                }
+                    .accessibilityLabel(String(localized: "Note", bundle: bundle))
             } else {
                 notePreview
             }
@@ -898,31 +906,32 @@ private struct NoteEditor: View {
     }
 
     private var notePreview: some View {
-        notePreviewCard(isInteractive: true)
-    }
-
-    private func notePreviewCard(isInteractive: Bool) -> some View {
         Group {
             notePreviewContent
         }
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(noteBackground)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .stroke(Color.primary.opacity(0.08))
                 .allowsHitTesting(false)
         }
-        .modifier(NotePreviewInteractionModifier(isInteractive: isInteractive, beginEditing: beginEditing))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
+        .onTapGesture {
+            beginEditing()
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(String(localized: "Edit Note", bundle: bundle))
     }
 
     @ViewBuilder
     private var notePreviewContent: some View {
         if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             HStack {
-                Text("Click to edit note", bundle: bundle)
-                    .foregroundStyle(.secondary)
+                Text("Write a note…", bundle: bundle)
+                    .foregroundStyle(.tertiary)
                 Spacer()
             }
             .padding(.horizontal, 10)
@@ -944,23 +953,6 @@ private struct NoteEditor: View {
     }
 }
 
-private struct NotePreviewInteractionModifier: ViewModifier {
-    let isInteractive: Bool
-    let beginEditing: () -> Void
-
-    func body(content: Content) -> some View {
-        if isInteractive {
-            content
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .onTapGesture {
-                    beginEditing()
-                }
-        } else {
-            content
-        }
-    }
-}
-
 #if os(macOS)
 private struct InsetTextView: NSViewRepresentable {
     @Binding var text: String
@@ -968,7 +960,6 @@ private struct InsetTextView: NSViewRepresentable {
     var onFocusApplied: () -> Void
     var onEditingBegan: () -> Void = {}
     var onEditingEnded: () -> Void = {}
-    var usesPaperTypography = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -1011,7 +1002,7 @@ private struct InsetTextView: NSViewRepresentable {
         if #available(macOS 15.0, *) {
             textView.writingToolsBehavior = .none
         }
-        textView.font = editorFont()
+        textView.font = .preferredFont(forTextStyle: .body)
         textView.string = text
         textView.textContainerInset = NSSize(width: 10, height: 10)
 
@@ -1032,18 +1023,9 @@ private struct InsetTextView: NSViewRepresentable {
             textView.string = text
         }
 
-        textView.font = editorFont()
+        textView.font = .preferredFont(forTextStyle: .body)
 
         context.coordinator.applyFocusIfNeeded(to: textView, shouldFocus: shouldFocus)
-    }
-
-    private func editorFont() -> NSFont {
-        let size = NSFont.preferredFont(forTextStyle: .body).pointSize
-        guard usesPaperTypography,
-              let paperFont = NSFont(name: "New York", size: size) else {
-            return .preferredFont(forTextStyle: .body)
-        }
-        return paperFont
     }
 
     static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
@@ -1218,7 +1200,7 @@ private struct PaperItemTypePicker: View {
             HStack(spacing: 3) {
                 Text(title)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)

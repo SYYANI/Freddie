@@ -17,6 +17,18 @@ struct LibrarySidebarView: View {
     @Binding var isAddingPaper: Bool
     var onDeletePaper: (Paper) -> Void
 
+    @State private var search = ""
+    #if os(macOS)
+    @State private var searchFocused = false
+    #else
+    @FocusState private var searchFocused: Bool
+    #endif
+    @AppStorage("compactLibrary") private var compact = false
+
+    private var searching: Bool {
+        !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     @State private var folderNamePrompt: FolderNamePrompt?
     @State private var folderNameDraft = ""
     @State private var folderPendingDeletion: PaperFolder?
@@ -28,7 +40,33 @@ struct LibrarySidebarView: View {
         displayAppearance == .paper
     }
 
+    private var sidebarSelectionBinding: Binding<SidebarSelection?> {
+        Binding(
+            get: {
+                if let selectedPaper {
+                    return .paper(selectedPaper.id)
+                }
+                return .home
+            },
+            set: { newSelection in
+                switch newSelection {
+                case .paper(let paperID):
+                    selectedPaperID = paperID
+                case .home:
+                    selectedPaperID = nil
+                case nil:
+                    // A filtered-out selection must not close the open paper.
+                    if !searching { selectedPaperID = nil }
+                }
+            }
+        )
+    }
+
     var body: some View {
+        let results = searching ? grouping.filtered(HomeFeedBuilder.paperMatcher(search)) : grouping
+        let filtering = searching || filter.isActive
+        let matchCount = filtering ? results.orderedPaperIDs.count : papers.count
+        let noMatches = filtering && matchCount == 0
         ZStack {
             // The detail column sits underneath the floating sidebar on macOS 26.
             // Keep this in the sidebar's content layer so reader surfaces cannot
@@ -37,37 +75,86 @@ struct LibrarySidebarView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                if papers.isEmpty && !grouping.hasFolders {
-                    emptyLibraryState
-                } else {
-                    if filter.isActive, visiblePaperCount == 0 {
-                        noMatchingPapersState
-                    } else {
-                        List(selection: $selectedPaperID) {
+                if !papers.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        #if os(macOS)
+                        // A SwiftUI TextField here would become first responder when the
+                        // window opens and swallow keys meant for the reader.
+                        HomeOmnibarTextField(
+                            placeholder: String(localized: "Search Library", bundle: bundle),
+                            text: $search,
+                            isFocused: $searchFocused,
+                            focusRequestID: 0,
+                            isDisabled: false,
+                            moveSelection: { _ in false },
+                            askAgent: { false },
+                            onSubmit: { if let first = results.orderedPaperIDs.first { selectedPaperID = first } },
+                            onEscape: {
+                                guard !search.isEmpty else { return false }
+                                search = ""
+                                return true
+                            }
+                        )
+                        #else
+                        TextField(String(localized: "Search Library", bundle: bundle), text: $search)
+                            .textFieldStyle(.plain)
+                            .autocorrectionDisabled()
+                            .focused($searchFocused)
+                            .onSubmit { if let first = results.orderedPaperIDs.first { selectedPaperID = first } }
+                        #endif
+                    }
+                    // The field's edges line up with the selection highlight of the rows
+                    // below, and its icon with their text column.
+                    .padding(.leading, 5)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 5)
+                    .readPaperFieldWell(isFocused: searchFocused)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                }
+                List(selection: sidebarSelectionBinding) {
+                    Section {
+                        homeNavigationRow
+                    }
+
+                    if !papers.isEmpty || grouping.hasFolders {
+                        if !noMatches {
                             if grouping.hasFolders {
-                                ForEach(displayedFolderSections) { section in
+                                ForEach(results.folderSections.filter { !filtering || !$0.papers.isEmpty }) { section in
                                     folderSection(section)
                                 }
 
-                                if !filter.isActive || !grouping.unfiledPapers.isEmpty {
+                                if !filtering || !results.unfiledPapers.isEmpty {
                                     Section {
-                                        paperRows(grouping.unfiledPapers)
+                                        paperRows(results.unfiledPapers)
                                     } header: {
                                         unfiledHeader
                                     }
                                 }
                             } else {
-                                paperRows(grouping.unfiledPapers)
+                                Section {
+                                    paperRows(results.unfiledPapers)
+                                }
                             }
                         }
-                        .listStyle(.sidebar)
-                        .modifier(SidebarListBackgroundModifier())
                     }
-
-                    #if os(macOS)
-                    filterBar
-                    #endif
                 }
+                .listStyle(.sidebar)
+                .modifier(SidebarListBackgroundModifier())
+                .overlay {
+                    if noMatches {
+                        noMatchingPapersState
+                    }
+                }
+
+                #if os(macOS)
+                if !papers.isEmpty || grouping.hasFolders {
+                    filterBar(count: matchCount)
+                }
+                #endif
             }
         }
         // A third toolbar item would overflow the sidebar at its minimum width,
@@ -171,7 +258,7 @@ struct LibrarySidebarView: View {
                 Spacer()
 
                 if filter.isActive {
-                    filterResultCount
+                    filterResultCount(matchCount)
                 }
             }
             #endif
@@ -182,10 +269,6 @@ struct LibrarySidebarView: View {
                 } label: {
                     Label(String(localized: "Add Paper", bundle: bundle), systemImage: "plus")
                 }
-            }
-
-            if #available(macOS 26.0, iOS 26.0, *) {
-                ToolbarSpacer(.fixed)
             }
 
             ToolbarItem {
@@ -216,7 +299,7 @@ struct LibrarySidebarView: View {
                 onDelete: onDeletePaper
             )
             .equatable()
-            .tag(paper.id)
+            .tag(SidebarSelection.paper(paper.id))
             #if os(iOS)
             .listRowBackground(SidebarRowSelectionBackground(isSelected: paper.id == selectedPaperID))
             .listRowSeparator(.hidden)
@@ -279,24 +362,19 @@ struct LibrarySidebarView: View {
                 .truncationMode(.tail)
             Text(count, format: .number)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
+        #if os(macOS)
+        // Section headers sit ~2.5pt left of row content; keep one text column.
+        .padding(.leading, 2.5)
+        #endif
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// While filtering, folders without a visible paper are hidden instead of
-    /// showing "No Papers".
-    private var displayedFolderSections: [PaperLibraryGrouping.FolderSection] {
-        guard filter.isActive else { return grouping.folderSections }
-        return grouping.folderSections.filter { !$0.papers.isEmpty }
-    }
-
-    private var visiblePaperCount: Int {
-        grouping.orderedPaperIDs.count
     }
 
     private var filterMenu: some View {
         Menu {
+            Toggle(String(localized: "Compact List", bundle: bundle), isOn: $compact)
+            Divider()
             ForEach(PaperLibraryFilter.Criterion.allCases) { criterion in
                 Toggle(isOn: criterionBinding(criterion)) {
                     Label(criterion.title(bundle: bundle), systemImage: criterion.systemImage)
@@ -331,7 +409,7 @@ struct LibrarySidebarView: View {
             Image(systemName: filter.isActive
                 ? "line.3.horizontal.decrease.circle.fill"
                 : "line.3.horizontal.decrease.circle")
-                .font(.system(size: 15))
+                .font(.system(size: ReadPaperFontSize.emphasis))
                 .foregroundStyle(filter.isActive ? Color.accentColor : Color.secondary)
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())
@@ -349,7 +427,7 @@ struct LibrarySidebarView: View {
         .accessibilityLabel(String(localized: "Filter Library", bundle: bundle))
     }
 
-    private var filterResultCount: some View {
+    private func filterResultCount(_ visiblePaperCount: Int) -> some View {
         Text(AppLocalization.format(
             "%1$lld of %2$lld",
             bundle: bundle,
@@ -363,11 +441,11 @@ struct LibrarySidebarView: View {
     }
 
     #if os(macOS)
-    private var filterBar: some View {
+    private func filterBar(count: Int) -> some View {
         HStack(spacing: 6) {
             filterMenu
             if filter.isActive {
-                filterResultCount
+                filterResultCount(count)
 
                 Spacer(minLength: 0)
 
@@ -395,22 +473,18 @@ struct LibrarySidebarView: View {
     #endif
 
     private var noMatchingPapersState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 28, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-
-            Text("No Matching Papers", bundle: bundle)
-                .font(.headline)
-
+        ReadPaperEmptyState(
+            String(localized: "No Matching Papers", bundle: bundle),
+            systemImage: "line.3.horizontal.decrease.circle",
+            prominence: .pane
+        ) {
             Button(String(localized: "Clear Filter", bundle: bundle)) {
+                search = ""
                 filter = PaperLibraryFilter()
             }
+            .readPaperPillButtonStyle()
             .controlSize(.small)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Types present in the library, plus any selected type that no longer has
@@ -474,9 +548,9 @@ struct LibrarySidebarView: View {
 
     private func expansionBinding(for folderID: UUID) -> Binding<Bool> {
         Binding(
-            get: { !collapsedFolderIDs.contains(folderID) },
+            get: { searching || !collapsedFolderIDs.contains(folderID) },
             set: { isExpanded in
-                setFolder(folderID, expanded: isExpanded)
+                if !searching { setFolder(folderID, expanded: isExpanded) }
             }
         )
     }
@@ -494,7 +568,7 @@ struct LibrarySidebarView: View {
     /// Keeps the selected paper visible when it is selected from outside the
     /// list (restore on launch, import) while its folder is collapsed.
     private func revealSelectedPaper() {
-        guard let selectedPaperID,
+        guard !searching, let selectedPaperID,
               let folderID = grouping.folderID(containing: selectedPaperID),
               collapsedFolderIDs.contains(folderID)
         else {
@@ -556,15 +630,22 @@ struct LibrarySidebarView: View {
         }
     }
 
-    /// Just a quiet line: the reader beside it holds the "Add Your First Paper" action,
-    /// and the toolbar's add button is right above.
-    private var emptyLibraryState: some View {
-        Text("No papers yet", bundle: bundle)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    private var homeNavigationRow: some View {
+        let isSelected = selectedPaper == nil
+        return Text("Home", bundle: bundle)
+            .font(.body.weight(.medium))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedPaperID = nil
+            }
+            .tag(SidebarSelection.home)
+            #if os(iOS)
+            .listRowBackground(SidebarRowSelectionBackground(isSelected: isSelected))
+            .listRowSeparator(.hidden)
+            .foregroundStyle(Color(uiColor: .label))
+            #endif
     }
 
     @ViewBuilder
@@ -577,6 +658,11 @@ struct LibrarySidebarView: View {
                 .allowsHitTesting(false)
         }
     }
+}
+
+private enum SidebarSelection: Hashable {
+    case home
+    case paper(UUID)
 }
 
 private enum FolderNamePrompt {
@@ -678,11 +764,11 @@ private extension View {
         padding(.horizontal, 4)
             .padding(.vertical, 2)
             .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                     .fill(Color.accentColor.opacity(isActive ? 0.22 : 0))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(isActive ? 0.7 : 0), lineWidth: 1.5)
             }
             .padding(.horizontal, -4)
@@ -698,7 +784,7 @@ private struct SidebarRowSelectionBackground: View {
     let isSelected: Bool
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
             .fill(isSelected ? Color.accentColor.opacity(0.16) : .clear)
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
@@ -720,6 +806,7 @@ extension LibrarySidebarView: Equatable {
     nonisolated static func == (lhs: LibrarySidebarView, rhs: LibrarySidebarView) -> Bool {
         MainActor.assumeIsolated {
             lhs.selectedPaperID == rhs.selectedPaperID
+                && lhs.selectedPaper?.id == rhs.selectedPaper?.id
                 && lhs.selectedPaper === rhs.selectedPaper
                 && lhs.filter == rhs.filter
                 && lhs.papers.elementsEqual(rhs.papers, by: ===)
@@ -829,21 +916,15 @@ private struct LibraryPaperRow: View, Equatable {
 }
 
 private struct PaperRowView: View {
+    @AppStorage("compactLibrary") private var compact = false
     var paper: Paper
-    @Environment(\.pdfDisplayAppearance) private var displayAppearance
     @Environment(\.localizationBundle) private var bundle
 
-    private var titleDesign: Font.Design {
-        displayAppearance == .paper
-            ? .serif
-            : .default
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: compact ? 2 : 4) {
             Text(paper.title)
-                .font(.system(.headline, design: titleDesign).weight(.semibold))
-                .lineLimit(2)
+                .font(.headline.weight(.medium))
+                .lineLimit(compact ? 1 : 2)
             HStack(spacing: 4) {
                 if paper.isFavorite {
                     Image(systemName: "star.fill")
@@ -856,12 +937,13 @@ private struct PaperRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            if let identifierText = paper.sidebarIdentifierText {
+            if !compact, let identifierText = paper.sidebarIdentifierText {
                 Text(identifierText)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, compact ? 1 : 4)
+        .help(paper.title)
     }
 }

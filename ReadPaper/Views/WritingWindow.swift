@@ -122,7 +122,6 @@ struct WritingWindowView: View {
             }
             .ignoresSafeArea()
         }
-        .fontDesign(displayAppearance == .paper ? .serif : .default)
         // Still names the window in the Window menu; the toolbar shows the title instead.
         .navigationTitle(title)
         .modifier(WritingWindowTitleBarStyle())

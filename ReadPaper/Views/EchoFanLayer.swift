@@ -10,6 +10,7 @@ struct EchoFanLayer: View {
     var onOpenCitation: (PaperCitation, String?) -> Void
     /// Reports a passage quoted in the open writing, with the writing's title.
     var onQuoted: (String) -> Void = { _ in }
+    var onAskAgent: (([LearningEcho]) -> Void)? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -31,7 +32,8 @@ struct EchoFanLayer: View {
                             model: model,
                             currentPaperID: currentPaperID,
                             onOpenCitation: onOpenCitation,
-                            onQuoted: onQuoted
+                            onQuoted: onQuoted,
+                            onAskAgent: onAskAgent
                         )
                     }
                     // A popover attaches to its view's layout frame: `offset` would only move
@@ -54,6 +56,7 @@ struct EchoHandView: View {
     @State private var hoveredID: String?
     @State private var papers: [UUID: Paper] = [:]
     @State private var errorMessage: String?
+    @State private var echoPendingDeletion: LearningEcho?
 
     var fan: LearningEchoModel.Fan
     var model: LearningEchoModel
@@ -61,6 +64,7 @@ struct EchoHandView: View {
     var recorder: LearningRecorder = .shared
     var onOpenCitation: (PaperCitation, String?) -> Void
     var onQuoted: (String) -> Void
+    var onAskAgent: (([LearningEcho]) -> Void)? = nil
 
     private var selected: LearningEcho? {
         fan.echoes.first { $0.id == selectedID } ?? fan.echoes.first
@@ -73,7 +77,7 @@ struct EchoHandView: View {
                     EmptyView()
                 }
                 .id(selected.id)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+                .readPaperTransition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
                 actions(selected)
             }
             if let errorMessage {
@@ -87,7 +91,7 @@ struct EchoHandView: View {
         }
         .padding(14)
         .frame(width: Self.width)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: selected?.id)
+        .readPaperAnimation(.spring(response: 0.32, dampingFraction: 0.86), value: selected?.id)
         .task(id: fan.blockID) {
             loadPapers()
             if let selected {
@@ -99,34 +103,63 @@ struct EchoHandView: View {
                 model.markOpened(selected)
             }
         }
+        .confirmationDialog(
+            String(localized: "Delete Record?", bundle: bundle),
+            isPresented: Binding(
+                get: { echoPendingDeletion != nil },
+                set: { if $0 == false { echoPendingDeletion = nil } }
+            ),
+            presenting: echoPendingDeletion
+        ) { echo in
+            Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
+                echoPendingDeletion = nil
+                Task {
+                    await recorder.delete(echo.event)
+                    model.forget(echo)
+                }
+            }
+            Button(String(localized: "Cancel", bundle: bundle), role: .cancel) {}
+        } message: { _ in
+            Text("This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related.", bundle: bundle)
+        }
     }
 
     private func actions(_ echo: LearningEcho) -> some View {
         HStack(spacing: 8) {
-            Button(String(localized: "Open in Paper", bundle: bundle)) {
-                model.closeFan()
-                onOpenCitation(echo.event.citation, echo.event.quote)
-            }
-            .keyboardShortcut(.defaultAction)
             if echo.event.quote != nil {
                 Button(String(localized: "Quote in Writing", bundle: bundle)) {
                     quote(echo)
                 }
+                .readPaperPillButtonStyle()
             }
+
+            Button(String(localized: "Open in Paper", bundle: bundle)) {
+                model.closeFan()
+                onOpenCitation(echo.event.citation, echo.event.quote)
+            }
+            .readPaperPillButtonStyle(prominent: true)
+            .keyboardShortcut(.defaultAction)
+
             Spacer(minLength: 0)
+
             Menu {
+                if let onAskAgent {
+                    Button(String(localized: "Ask Agent…", bundle: bundle)) {
+                        let echoes = fan.echoes
+                        model.closeFan()
+                        onAskAgent(echoes)
+                    }
+                    Divider()
+                }
                 Button(String(localized: "Not Related", bundle: bundle)) {
                     Task { await model.dismiss(echo, context: LearningEchoModel.readingContext(fan.paperID)) }
                 }
-                Button(String(localized: "Delete Record", bundle: bundle), role: .destructive) {
-                    Task {
-                        await recorder.delete(echo.event)
-                        model.forget(echo)
-                    }
+                Button(String(localized: "Delete Record…", bundle: bundle), role: .destructive) {
+                    echoPendingDeletion = echo
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .frame(width: 20, height: 16)
+                    .frame(width: 24, height: 20)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
@@ -142,21 +175,26 @@ struct EchoHandView: View {
     /// brings it to the top.
     private var hand: some View {
         let count = fan.echoes.count
-        let middle = Double(count - 1) / 2
         return ZStack {
             ForEach(Array(fan.echoes.enumerated()), id: \.element.id) { index, echo in
-                let position = Double(index) - middle
                 let isSelected = echo.id == selected?.id
-                let isHovered = echo.id == hoveredID
                 // Overlapping like a held hand, later cards over earlier ones; the card on
                 // top of the fan rises out of it.
+                let placement = CardHandPlacement.placement(
+                    index: index,
+                    count: count,
+                    spacing: Self.handSpacing(count: count),
+                    degreesPerCard: 5,
+                    arc: 3,
+                    lift: 14,
+                    hoverLift: 7,
+                    isSelected: isSelected,
+                    isHovered: echo.id == hoveredID
+                )
                 miniCard(echo, isSelected: isSelected)
-                    .rotationEffect(.degrees(position * 5), anchor: .bottom)
-                    .offset(
-                        x: position * Self.handSpacing(count: count),
-                        y: position * position * 3 - (isSelected ? 14 : isHovered ? 7 : 0)
-                    )
-                    .zIndex(isSelected ? 100 : isHovered ? 50 : Double(index))
+                    .rotationEffect(.degrees(placement.rotationDegrees), anchor: .bottom)
+                    .offset(placement.offset)
+                    .zIndex(placement.zIndex)
                     .onHover { hoveredID = $0 ? echo.id : (hoveredID == echo.id ? nil : hoveredID) }
                     .onTapGesture { selectedID = echo.id }
                     .accessibilityElement(children: .ignore)
@@ -168,7 +206,7 @@ struct EchoHandView: View {
         .frame(maxWidth: .infinity)
         .frame(height: 118)
         .padding(.top, 6)
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
+        .readPaperAnimation(.spring(response: 0.28, dampingFraction: 0.8), value: hoveredID)
     }
 
     /// Wide enough that every card shows most of its text, narrow enough that five fit.
@@ -184,7 +222,7 @@ struct EchoHandView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
             Text(echo.event.text ?? echo.event.quote ?? "")
-                .font(.system(size: 10))
+                .font(.system(size: ReadPaperFontSize.caption))
                 .foregroundStyle(isSeen ? .tertiary : .secondary)
                 .lineLimit(5)
             Spacer(minLength: 0)
@@ -192,18 +230,18 @@ struct EchoHandView: View {
         .padding(7)
         .frame(width: 74, height: 96, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .fill(.background)
                 .shadow(color: .black.opacity(isSelected ? 0.16 : 0.08), radius: isSelected ? 6 : 3, y: 2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                 .strokeBorder(
                     isSelected ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08),
                     lineWidth: isSelected ? 1.5 : 0.5
                 )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous))
     }
 
     private func quote(_ echo: LearningEcho) {

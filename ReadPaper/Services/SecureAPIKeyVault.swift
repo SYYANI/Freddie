@@ -15,14 +15,21 @@ struct SecureAPIKeyVault {
 
     let service: String
     let fileManager: FileManager
+    /// When false, the Secure Enclave key can be used without Touch ID or the
+    /// device password. The secret still never leaves this Mac, and reading it
+    /// does not depend on the app's code signature, so a rebuilt ad-hoc app
+    /// does not trigger the legacy keychain's password prompt.
+    let requiresUserPresence: Bool
     private let applicationSupportDirectoryOverride: URL?
 
     init(
         service: String,
+        requiresUserPresence: Bool = true,
         fileManager: FileManager = .default,
         applicationSupportDirectory: URL? = nil
     ) {
         self.service = service
+        self.requiresUserPresence = requiresUserPresence
         self.fileManager = fileManager
         self.applicationSupportDirectoryOverride = applicationSupportDirectory
     }
@@ -33,8 +40,10 @@ struct SecureAPIKeyVault {
         }
         guard let accessControl = SecAccessControlCreateWithFlags(
             nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            [.privateKeyUsage, .userPresence],
+            requiresUserPresence
+                ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            requiresUserPresence ? [.privateKeyUsage, .userPresence] : [.privateKeyUsage],
             nil
         ) else {
             throw SecureAPIKeyVaultError.cannotCreateAccessControl
@@ -90,18 +99,8 @@ struct SecureAPIKeyVault {
         authenticationReason: String,
         authenticationContext: LAContext? = nil
     ) throws -> String? {
-        let source = try envelopeURL(account: account)
-        guard fileManager.fileExists(atPath: source.path) else {
+        guard let envelope = try loadEnvelope(account: account) else {
             return nil
-        }
-        guard SecureEnclave.isAvailable else {
-            throw SecureAPIKeyVaultError.secureEnclaveUnavailable
-        }
-
-        let encodedEnvelope = try Data(contentsOf: source)
-        let envelope = try PropertyListDecoder().decode(Envelope.self, from: encodedEnvelope)
-        guard envelope.version == Self.envelopeVersion else {
-            throw SecureAPIKeyVaultError.invalidEnvelope
         }
 
         let usesSharedContext = authenticationContext == nil
@@ -116,19 +115,7 @@ struct SecureAPIKeyVault {
                 dataRepresentation: envelope.secureEnclavePrivateKey,
                 authenticationContext: context
             )
-            let ephemeralPublicKey = try P256.KeyAgreement.PublicKey(
-                x963Representation: envelope.ephemeralPublicKey
-            )
-            let sharedSecret = try enclaveKey.sharedSecretFromKeyAgreement(
-                with: ephemeralPublicKey
-            )
-            let symmetricKey = derivedKey(from: sharedSecret, account: account)
-            let sealedBox = try AES.GCM.SealedBox(combined: envelope.sealedSecret)
-            let plaintext = try AES.GCM.open(sealedBox, using: symmetricKey)
-            guard let value = String(data: plaintext, encoding: .utf8) else {
-                throw SecureAPIKeyVaultError.invalidEnvelope
-            }
-            return value
+            return try open(envelope, with: enclaveKey, account: account)
         } catch {
             if usesSharedContext {
                 APIKeyAuthenticationSession.shared.invalidate(
@@ -138,6 +125,59 @@ struct SecureAPIKeyVault {
             }
             throw error
         }
+    }
+
+    /// Reads a secret saved by a vault with `requiresUserPresence == false`.
+    /// Never shows an authentication prompt.
+    func loadWithoutAuthentication(account: String) throws -> String? {
+        precondition(!requiresUserPresence, "Protected secrets require an authentication context")
+        guard let envelope = try loadEnvelope(account: account) else {
+            return nil
+        }
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        let enclaveKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(
+            dataRepresentation: envelope.secureEnclavePrivateKey,
+            authenticationContext: context
+        )
+        return try open(envelope, with: enclaveKey, account: account)
+    }
+
+    private func loadEnvelope(account: String) throws -> Envelope? {
+        let source = try envelopeURL(account: account)
+        guard fileManager.fileExists(atPath: source.path) else {
+            return nil
+        }
+        guard SecureEnclave.isAvailable else {
+            throw SecureAPIKeyVaultError.secureEnclaveUnavailable
+        }
+
+        let encodedEnvelope = try Data(contentsOf: source)
+        let envelope = try PropertyListDecoder().decode(Envelope.self, from: encodedEnvelope)
+        guard envelope.version == Self.envelopeVersion else {
+            throw SecureAPIKeyVaultError.invalidEnvelope
+        }
+        return envelope
+    }
+
+    private func open(
+        _ envelope: Envelope,
+        with enclaveKey: SecureEnclave.P256.KeyAgreement.PrivateKey,
+        account: String
+    ) throws -> String {
+        let ephemeralPublicKey = try P256.KeyAgreement.PublicKey(
+            x963Representation: envelope.ephemeralPublicKey
+        )
+        let sharedSecret = try enclaveKey.sharedSecretFromKeyAgreement(
+            with: ephemeralPublicKey
+        )
+        let symmetricKey = derivedKey(from: sharedSecret, account: account)
+        let sealedBox = try AES.GCM.SealedBox(combined: envelope.sealedSecret)
+        let plaintext = try AES.GCM.open(sealedBox, using: symmetricKey)
+        guard let value = String(data: plaintext, encoding: .utf8) else {
+            throw SecureAPIKeyVaultError.invalidEnvelope
+        }
+        return value
     }
 
     func contains(account: String) throws -> Bool {

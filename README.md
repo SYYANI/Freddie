@@ -21,6 +21,13 @@ It focuses on three practical reading workflows:
 - Full PDF translation via BabelDOC with structured progress reporting
 - PDF, HTML, and dual-PDF reading modes in one app
 
+## Desktop reading shortcuts
+
+- On Home, use ↑ and ↓ to select a search result. Press Enter to open it or `Cmd+Enter` to ask the Research Agent. Returning Home restores the search.
+- Search the library from the sidebar while reading. The filter menu includes **Compact List**. Hover over a truncated paper title to read it in full.
+- Use `Cmd+Shift+F` to toggle **Focus Reading**. The library stays as you left it when you open a paper or switch to bilingual. Bilingual reading starts with the Inspector hidden. You can reopen it from the toolbar.
+- Select a passage and choose **Add to Context** to save it for your next Agent question. The Agent tab shows the number of collected passages.
+
 ## Library sync
 
 Mac, iPad and the cross-platform Freddie for Windows, Linux and macOS can sync

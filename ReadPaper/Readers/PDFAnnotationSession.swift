@@ -22,7 +22,7 @@ enum PDFInteractionMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum PDFTextMarkupKind: String, CaseIterable, Identifiable, Sendable {
+enum PDFTextMarkupKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case highlight
     case underline
     case strikeOut

@@ -163,7 +163,7 @@ private struct PDFSidenoteCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(verbatim: "\(number)")
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(Self.accentColor)
                 .padding(.top, 1)
 
@@ -178,7 +178,7 @@ private struct PDFSidenoteCard: View {
             if isHovered || isEditing {
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: ReadPaperFontSize.glyph, weight: .semibold))
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }
@@ -224,20 +224,19 @@ private struct PDFSidenoteCard: View {
                         note.modifiedAt = Date()
                     }
                 ),
-                usesPaperTypography: displayAppearance == .paper,
                 onEndEditing: onEndEditing
             )
             .overlay(alignment: .topLeading) {
                 if note.body.isEmpty {
                     Text("Write a note…", bundle: bundle)
-                        .font(.system(size: 12))
+                        .font(.system(size: ReadPaperFontSize.footnote))
                         .foregroundStyle(.tertiary)
                         .allowsHitTesting(false)
                 }
             }
         } else if note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("Click to edit note", bundle: bundle)
-                .font(.system(size: 12).italic())
+            Text("Write a note…", bundle: bundle)
+                .font(.system(size: ReadPaperFontSize.footnote))
                 .foregroundStyle(.tertiary)
         } else {
             ReadPaperMarkdownView(markdown: note.body, isCompact: true)
@@ -246,7 +245,7 @@ private struct PDFSidenoteCard: View {
 
     @ViewBuilder
     private var cardBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
         if isEditing {
             shape
                 .fill(displayAppearance == .paper
@@ -268,7 +267,6 @@ private struct PDFSidenoteCard: View {
 /// settings as the inspector's note editor to keep system text services quiet.
 private struct SidenoteTextView: NSViewRepresentable {
     @Binding var text: String
-    var usesPaperTypography: Bool
     var onEndEditing: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -328,11 +326,7 @@ private struct SidenoteTextView: NSViewRepresentable {
     }
 
     private var font: NSFont {
-        let size: CGFloat = 12
-        if usesPaperTypography, let paperFont = NSFont(name: "New York", size: size) {
-            return paperFont
-        }
-        return .systemFont(ofSize: size)
+        .systemFont(ofSize: 12)
     }
 
     @MainActor

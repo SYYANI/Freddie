@@ -583,7 +583,10 @@ enum HTMLRegionEditing {
             if (bounds) {
                 const height = bounds.bottom - bounds.top;
                 const top = window.scrollY + bounds.top - Math.max(16, (window.innerHeight - height) / 2);
-                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                window.scrollTo({
+                    top: Math.max(0, top),
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+                });
             }
             box.classList.remove('is-flash');
             void box.offsetWidth;
@@ -822,6 +825,9 @@ enum HTMLRegionEditing {
         background: rgba(36, 138, 84, 0.1);
     }
     .rp-region-edit-box.is-flash { animation: rp-region-edit-flash 0.9s ease-out; }
+    @media (prefers-reduced-motion: reduce) {
+        .rp-region-edit-box.is-flash { animation: none; }
+    }
     @keyframes rp-region-edit-flash {
         from { box-shadow: 0 0 0 10px rgba(36, 138, 84, 0.35); }
         to { box-shadow: 0 0 0 0 rgba(36, 138, 84, 0); }

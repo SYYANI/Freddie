@@ -29,6 +29,24 @@ extension HTMLTranslationCandidate {
 struct HTMLTranslationOutcome: Equatable, Sendable {
     /// Segments left untranslated because every attempt returned unusable output.
     var failedSegments: Int
+    /// Their `data-rp-segment-id`s in document order, so the reader can step through them.
+    var skippedSegmentIDs: [String] = []
+}
+
+/// The paragraphs a finished HTML translation skipped, stepped through one at a time from
+/// the reader's status row. Valid until the next translation run re-marks the page.
+struct SkippedTranslationSegments: Equatable, Sendable {
+    var paperID: UUID
+    /// The status message these belong to; the button shows only beside it.
+    var message: String
+    var segmentIDs: [String]
+    /// Which skipped paragraph the next click scrolls to.
+    var nextIndex = 0
+
+    /// The note-navigation selector for a source paragraph marked by `prepare`.
+    static func selector(for segmentID: String) -> String {
+        "[data-rp-segment-id=\"\(segmentID)\"]"
+    }
 }
 
 struct HTMLTranslationSegmentUpdate: Equatable, Sendable {
@@ -96,6 +114,7 @@ final class HTMLTranslationPipeline {
 
         do {
             var failedSegments = 0
+            var skippedSegmentIDs: Set<String> = []
 
             func advanceProgress(by count: Int = 1) throws {
                 job.processedSegments += count
@@ -192,6 +211,7 @@ final class HTMLTranslationPipeline {
                     startNext()
                     guard let translated else {
                         failedSegments += 1
+                        skippedSegmentIDs.insert(candidate.segmentID)
                         try advanceProgress()
                         continue
                     }
@@ -216,7 +236,10 @@ final class HTMLTranslationPipeline {
             job.lastError = failedSegments > 0 ? Self.skippedSegmentsMessage(count: failedSegments) : nil
             job.modifiedAt = Date()
             try modelContext.save()
-            return HTMLTranslationOutcome(failedSegments: failedSegments)
+            return HTMLTranslationOutcome(
+                failedSegments: failedSegments,
+                skippedSegmentIDs: candidates.map(\.segmentID).filter { skippedSegmentIDs.contains($0) }
+            )
         } catch is CancellationError {
             job.state = .failed
             job.lastError = AppLocalization.localized("Translation cancelled.")

@@ -366,6 +366,17 @@ final class PDFMergerTests: XCTestCase {
     }
 
     @MainActor
+    func testReopeningBilingualReaderKeepsOriginalPositionWhileTranslationGrows() {
+        let saved = ReadingState(paperID: UUID(), readerMode: .bilingualPDF, pageIndex: 18)
+        for (pages, expected) in [(6, 5), (10, 9), (24, 18)] {
+            XCTAssertEqual(DualPDFPageIndexSync.translatedPageIndex(
+                forOriginalPageIndex: saved.pageIndex, translatedPageCount: pages
+            ), expected)
+            XCTAssertEqual(saved.pageIndex, 18)
+        }
+    }
+
+    @MainActor
     func testReopeningPartialTranslationRestoresAvailablePageInsteadOfFirstPage() throws {
         let savedState = ReadingState(paperID: UUID(), readerMode: .bilingualPDF, pageIndex: 14)
         let translatedDocument = createPDFDocument(withPageCount: 10)

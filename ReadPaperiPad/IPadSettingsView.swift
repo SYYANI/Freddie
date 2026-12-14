@@ -39,6 +39,8 @@ struct IPadSettingsView: View {
 
     @AppStorage("ReadPaper.Settings.SelectedTab")
     private var selectedTabRawValue = IPadSettingsTab.general.rawValue
+    @AppStorage(LaunchDestination.userDefaultsKey)
+    private var launchDestinationRawValue = LaunchDestination.defaultValue.rawValue
     @AppStorage(PDFDisplayAppearance.userDefaultsKey)
     private var pdfDisplayAppearanceRawValue = PDFDisplayAppearance.defaultValue.rawValue
     @AppStorage(PDFTranslationBatchPreference.userDefaultsKey)
@@ -53,6 +55,8 @@ struct IPadSettingsView: View {
     private var digestExportTemplate = PaperDigestExportPolicy.defaultMarkdownTemplate
     @AppStorage(PaperDigestExportConfiguration.directoryDisplayPathKey)
     private var digestExportDirectoryPath = ""
+    @AppStorage(ResearchAgentPreferences.modelProfileIDKey)
+    private var selectedAgentModelProfileIDRawValue = ""
 
     @State private var selectedProviderID: UUID?
     @State private var providerName = ""
@@ -268,6 +272,14 @@ struct IPadSettingsView: View {
                         Text(verbatim: language.displayName).tag(Optional(language.code))
                     }
                 }
+
+                Divider()
+                    .opacity(0.35)
+
+                settingsFormPicker(String(localized: "Open at Launch", bundle: bundle), selection: launchDestinationBinding) {
+                    Text("Home", bundle: bundle).tag(LaunchDestination.home)
+                    Text("Last Opened Paper", bundle: bundle).tag(LaunchDestination.lastOpenedPaper)
+                }
             }
 
             settingsFormSection(String(localized: "Translation", bundle: bundle)) {
@@ -280,10 +292,18 @@ struct IPadSettingsView: View {
                 Divider()
                     .opacity(0.35)
 
-                Toggle(
-                    String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
-                    isOn: $babelDocSemanticHintsEnabled
-                )
+                HStack {
+                    ReadPaperInfoLabel(
+                        String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
+                        message: String(localized: "When enabled, ReadPaper uses available arXiv source to improve BabelDOC structure and translation context. No TeX installation is required, and failures fall back to PDF-only analysis.", bundle: bundle)
+                    )
+                    Spacer(minLength: 12)
+                    Toggle(
+                        String(localized: "Use arXiv LaTeX structure for PDF translation", bundle: bundle),
+                        isOn: $babelDocSemanticHintsEnabled
+                    )
+                    .labelsHidden()
+                }
 
                 Divider()
                     .opacity(0.35)
@@ -331,7 +351,7 @@ struct IPadSettingsView: View {
                     .frame(minHeight: 110)
                     .padding(8)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
                             .stroke(Color.secondary.opacity(0.16), lineWidth: 0.5)
                     }
 
@@ -390,7 +410,10 @@ struct IPadSettingsView: View {
 
             settingsFormSection {
                 HStack {
-                    Text("Reader Appearance", bundle: bundle)
+                    ReadPaperInfoLabel(
+                        String(localized: "Reader Appearance", bundle: bundle),
+                        message: String(localized: "System appearance changes automatically select Default for Light Mode and Paper Tone for Dark Mode. You can switch either option manually afterward.", bundle: bundle)
+                    )
 
                     Spacer(minLength: 16)
 
@@ -399,7 +422,7 @@ struct IPadSettingsView: View {
                         readerAppearanceSegment(String(localized: "Paper Tone", bundle: bundle), appearance: .paper)
                     }
                     .fixedSize(horizontal: true, vertical: false)
-                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
+                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: ReadPaperRadius.control))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text("Reader Appearance", bundle: bundle))
                 }
@@ -423,6 +446,22 @@ struct IPadSettingsView: View {
                     }
                 }
 
+                Divider()
+                    .opacity(0.35)
+
+                settingsFormPicker(
+                    String(localized: "Research Agent Model", bundle: bundle),
+                    selection: Binding(
+                        get: { UUID(uuidString: selectedAgentModelProfileIDRawValue) },
+                        set: { selectedAgentModelProfileIDRawValue = $0?.uuidString ?? "" }
+                    )
+                ) {
+                    Text("Use Reading Assistant Model", bundle: bundle).tag(Optional<UUID>.none)
+                    ForEach(sortedModels) { model in
+                        Text(modelDisplayName(model)).tag(Optional(model.id))
+                    }
+                }
+
             }
         }
     }
@@ -440,10 +479,10 @@ struct IPadSettingsView: View {
                 .padding(.vertical, 6)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 9).fill(Color.accentColor)
+                        RoundedRectangle(cornerRadius: ReadPaperRadius.control).fill(Color.accentColor)
                     }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 9))
+                .contentShape(RoundedRectangle(cornerRadius: ReadPaperRadius.control))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -475,7 +514,7 @@ struct IPadSettingsView: View {
                 Divider()
                     .opacity(0.35)
 
-                Button(String(localized: "Clear", bundle: bundle), role: .destructive) {
+                Button(String(localized: "Clear", bundle: bundle)) {
                     PaperDigestExportConfiguration().clearExportDirectory()
                     digestExportDirectoryPath = ""
                     digestStatusMessage = nil
@@ -760,6 +799,8 @@ struct IPadSettingsView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selectedProviderID == provider.id ? .isSelected : [])
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -804,6 +845,8 @@ struct IPadSettingsView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selectedModelID == model.id ? .isSelected : [])
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -1049,7 +1092,7 @@ struct IPadSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 18)
             }
@@ -1078,7 +1121,7 @@ struct IPadSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let title {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
             }
 
             content()
@@ -1156,10 +1199,10 @@ struct IPadSettingsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(title)
-                    .font(.headline)
+                    .font(.headline.weight(.medium))
 
                 Text("\(count)")
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -1211,11 +1254,17 @@ struct IPadSettingsView: View {
                     Image(systemName: "key.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "API key saved", bundle: bundle))
                 }
 
                 Image(systemName: provider.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(provider.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        provider.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(provider.baseURL)
@@ -1248,11 +1297,17 @@ struct IPadSettingsView: View {
                     Image(systemName: "checkmark.seal")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(String(localized: "Tested", bundle: bundle))
                 }
 
                 Image(systemName: model.isEnabled ? "checkmark.circle.fill" : "slash.circle")
                     .font(.caption)
                     .foregroundStyle(model.isEnabled ? .green : .secondary)
+                    .accessibilityLabel(
+                        model.isEnabled
+                            ? String(localized: "Enabled", bundle: bundle)
+                            : String(localized: "Disabled", bundle: bundle)
+                    )
             }
 
             Text(providerName)
@@ -1271,14 +1326,14 @@ struct IPadSettingsView: View {
     }
 
     private func settingsEntityRowBackground(isSelected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
+        RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
             .fill(
                 isSelected
                     ? Color.accentColor.opacity(0.14)
                     : Color(uiColor: .systemBackground)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: ReadPaperRadius.control, style: .continuous)
                     .stroke(
                         isSelected
                             ? Color.accentColor.opacity(0.24)
@@ -1299,24 +1354,25 @@ struct IPadSettingsView: View {
         deleteAction: (() -> Void)?
     ) -> some View {
         HStack(spacing: 8) {
-            Button(primaryTitle, action: primaryAction)
-                .buttonStyle(.borderedProminent)
-
             Button(String(localized: "Reset", bundle: bundle), action: resetAction)
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
 
             Button(testTitle, action: testAction)
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
                 .disabled(isTesting)
 
+            Button(primaryTitle, action: primaryAction)
+                .readPaperPillButtonStyle(prominent: true)
+
+            Spacer(minLength: 0)
+
+            // Kept apart from the primary action at the far end.
             if let deleteAction {
                 Button(String(localized: "Delete", bundle: bundle), role: .destructive) {
                     deleteAction()
                 }
-                .buttonStyle(.bordered)
+                .readPaperPillButtonStyle()
             }
-
-            Spacer(minLength: 0)
         }
         .controlSize(.regular)
         .frame(maxWidth: .infinity)
@@ -1334,6 +1390,13 @@ struct IPadSettingsView: View {
         Binding(
             get: { LanguageManager.shared.languageOverride },
             set: { LanguageManager.shared.setLanguage($0) }
+        )
+    }
+
+    private var launchDestinationBinding: Binding<LaunchDestination> {
+        Binding(
+            get: { LaunchDestination.resolve(rawValue: launchDestinationRawValue) },
+            set: { launchDestinationRawValue = $0.rawValue }
         )
     }
 
@@ -1561,6 +1624,10 @@ struct IPadSettingsView: View {
         if let id = settings.selectedPDFModelProfileID, relatedModelIDs.contains(id) {
             settings.selectedPDFModelProfileID = nil
         }
+        if let agentModelID = UUID(uuidString: selectedAgentModelProfileIDRawValue),
+           relatedModelIDs.contains(agentModelID) {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         modelContext.delete(provider)
         apiStyleStore.removeAPIStyle(for: provider.id)
 
@@ -1677,6 +1744,9 @@ struct IPadSettingsView: View {
         let isBuiltInModel = LLMDefaultProfiles.isBuiltInModel(modelID)
         if settings.selectedHTMLModelProfileID == model.id { settings.selectedHTMLModelProfileID = nil }
         if settings.selectedPDFModelProfileID == model.id { settings.selectedPDFModelProfileID = nil }
+        if UUID(uuidString: selectedAgentModelProfileIDRawValue) == model.id {
+            selectedAgentModelProfileIDRawValue = ""
+        }
         modelContext.delete(model)
 
         do {

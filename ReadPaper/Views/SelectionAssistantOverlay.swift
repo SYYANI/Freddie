@@ -100,6 +100,10 @@ struct SelectionAssistantOverlay: View {
     var autoRun: SelectionAssistantAutoRun? = nil
     /// Deletes the saved conversation for this selection (and its history underline).
     var deleteConversation: (@MainActor (NoteSelectionContext) -> Void)? = nil
+    /// Escalates the selection (and optional question) into the persistent Research Agent.
+    var onAskAgent: (@MainActor (NoteSelectionContext, String?) -> Void)? = nil
+    /// Option-click on Ask Agent sets the passage aside instead of asking right away.
+    var onCollectForAgent: (@MainActor (NoteSelectionContext) -> Void)? = nil
 
     @State private var question = ""
     @State private var isQuickGloss = false
@@ -145,12 +149,12 @@ struct SelectionAssistantOverlay: View {
                             height: userResultCardSize == nil ? nil : cardSize.height,
                             alignment: .topLeading
                         )
-                        .selectionAssistantMaterial(cornerRadius: 14)
+                        .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
                         .measureSelectionAssistantResultCardSize()
                         .overlay {
                             resizeCornerHitAreas(cardSize: cardSize, availableSize: availableSize)
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                        .readPaperTransition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -161,7 +165,7 @@ struct SelectionAssistantOverlay: View {
 
                 if activeAction == nil, isEnteringQuestion == false, recall.isEmpty == false {
                     recallArea
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .readPaperSlideTransition(edge: .bottom)
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -219,8 +223,8 @@ struct SelectionAssistantOverlay: View {
             if let concept = recall.concepts.first(where: { $0.id == expandedRecallConceptID }) {
                 recallCard(concept)
                     .frame(width: SelectionAssistantLayout.questionFieldWidth + 40, alignment: .leading)
-                    .selectionAssistantMaterial(cornerRadius: 14)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                    .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
+                    .readPaperTransition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
             }
             HStack(spacing: 6) {
                 ForEach(recall.concepts) { concept in
@@ -240,13 +244,13 @@ struct SelectionAssistantOverlay: View {
                                 .lineLimit(1)
                                 .layoutPriority(1)
                         }
-                        .font(.system(size: 12))
+                        .font(.system(size: ReadPaperFontSize.footnote))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .selectionAssistantMaterial(cornerRadius: 15)
+                    .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.panel)
                     .help(String(localized: "Show what your learning record says about this", bundle: bundle))
                     .accessibilityLabel(
                         AppLocalization.format("In your learning record: %@", bundle: bundle, concept.name)
@@ -277,7 +281,7 @@ struct SelectionAssistantOverlay: View {
                 HStack(spacing: 7) {
                     Image(systemName: "text.book.closed")
                     Text(concept.name)
-                        .fontWeight(.semibold)
+                        .fontWeight(.medium)
                         .lineLimit(2)
                     Spacer(minLength: 8)
                     if onRenameRecallConcept != nil {
@@ -298,6 +302,7 @@ struct SelectionAssistantOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Close", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Close", bundle: bundle))
                 }
                 .foregroundStyle(Color.accentColor)
             }
@@ -325,13 +330,17 @@ struct SelectionAssistantOverlay: View {
                 .help(String(localized: "Go to where this came from", bundle: bundle))
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: ReadPaperFontSize.body))
         .lineSpacing(2)
         .padding(14)
     }
 
     private func recallRenamer(_ concept: LearningConcept, name: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mergesIntoExisting = trimmed.isEmpty == false && recall.concepts.contains {
+            $0.id != concept.id && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame
+        }
+        return VStack(alignment: .leading, spacing: 8) {
             TextField(
                 String(localized: "Name", bundle: bundle),
                 text: Binding(get: { recallRenameDraft ?? "" }, set: { recallRenameDraft = $0 })
@@ -341,21 +350,26 @@ struct SelectionAssistantOverlay: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 5)
             .readPaperFieldWell(isFocused: isRecallRenameFieldFocused)
+            .accessibilityLabel(String(localized: "Concept Name", bundle: bundle))
             .onSubmit { commitRecallRename(of: concept, to: name) }
             .onExitCommand { recallRenameDraft = nil }
-            Text("Renames it in every paper. Give it the name of another concept to merge the two.", bundle: bundle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
+                ReadPaperInfoButton(
+                    String(localized: "Rename", bundle: bundle),
+                    message: String(localized: "Renames it in every paper. Give it the name of another concept to merge the two.", bundle: bundle)
+                )
                 Spacer(minLength: 0)
                 Button(String(localized: "Cancel", bundle: bundle)) {
                     recallRenameDraft = nil
                 }
-                Button(String(localized: "Rename", bundle: bundle)) {
+                Button(
+                    mergesIntoExisting
+                        ? String(localized: "Merge", bundle: bundle)
+                        : String(localized: "Rename", bundle: bundle)
+                ) {
                     commitRecallRename(of: concept, to: name)
                 }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(trimmed.isEmpty)
             }
             .controlSize(.small)
         }
@@ -382,7 +396,7 @@ struct SelectionAssistantOverlay: View {
                     text: $question
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: ReadPaperFontSize.body))
                 .focused($isQuestionFieldFocused)
                 .onSubmit(submitQuestion)
                 .onExitCommand {
@@ -391,66 +405,134 @@ struct SelectionAssistantOverlay: View {
 
                 Button(action: submitQuestion) {
                     Image(systemName: "bubble.left")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
                 .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
                 .help(String(localized: "Send Question", bundle: bundle))
+                .accessibilityLabel(String(localized: "Send Question", bundle: bundle))
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
             .padding(.vertical, 6)
             .frame(width: SelectionAssistantLayout.questionFieldWidth)
-            .selectionAssistantMaterial(cornerRadius: 24)
+            .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         } else {
-            HStack(spacing: 4) {
-                actionButton(
-                    .explain,
-                    title: String(localized: "Explain Selected Text", bundle: bundle),
-                    systemImage: "sparkles"
-                )
-                actionButton(
-                    .ask,
-                    title: String(localized: "Ask AI About Selected Text", bundle: bundle),
-                    systemImage: "bubble.left"
-                )
-                actionButton(
-                    .translate,
-                    title: String(localized: "Translate Selected Text", bundle: bundle),
-                    systemImage: "translate"
-                )
-                if let quoteInWriting {
-                    Divider()
-                        .frame(height: 18)
-                        .padding(.horizontal, 2)
-                    Button {
-                        onInteractionBegan()
-                        quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
-                    } label: {
-                        Image(systemName: "text.quote")
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
+            selectionActions
+                .padding(6)
+                .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
+                .overlayPreferenceValue(SelectionHintKey.self) { hint in
+                    if let hint {
+                        SelectionHintView(hint: hint)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
-                    .buttonStyle(SelectionAssistantCircleButtonStyle())
-                    .help(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
-                    .accessibilityLabel(String(localized: "Quote in Writing", bundle: bundle))
+                }
+        }
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: 0) {
+            actionButton(
+                .explain,
+                label: String(localized: "Explain", bundle: bundle),
+                title: String(localized: "Explain Selected Text", bundle: bundle),
+                systemImage: "sparkles"
+            )
+            actionButton(
+                .ask,
+                label: String(localized: "Ask AI", bundle: bundle),
+                title: String(localized: "Ask AI About Selected Text", bundle: bundle),
+                systemImage: "bubble.left"
+            )
+            actionButton(
+                .translate,
+                label: String(localized: "Translate", bundle: bundle),
+                title: String(localized: "Translate Selected Text", bundle: bundle),
+                systemImage: "translate"
+            )
+            if let onAskAgent {
+                Button {
+                    if let onCollectForAgent, NSEvent.modifierFlags.contains(.option) {
+                        onCollectForAgent(selection)
+                        return
+                    }
+                    onInteractionBegan()
+                    onAskAgent(selection, nil)
+                } label: {
+                    selectionLabel("sparkles.rectangle.stack")
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: String(localized: "Ask Agent", bundle: bundle)))
+                .accessibilityHint(
+                    onCollectForAgent == nil
+                        ? String(localized: "Ask Agent", bundle: bundle)
+                        : String(localized: "Ask Agent (Option-click to set the passage aside for your next question)", bundle: bundle)
+                )
+                .accessibilityLabel(String(localized: "Ask Agent", bundle: bundle))
+                .accessibilityAction(named: Text("Set Aside for Agent", bundle: bundle)) {
+                    onCollectForAgent?(selection)
                 }
             }
-            .padding(6)
-            .selectionAssistantMaterial(cornerRadius: 22)
+            if let onCollectForAgent {
+                let title = String(localized: "Add to Context", bundle: bundle)
+                Button { onCollectForAgent(selection) } label: {
+                    selectionLabel("plus")
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: title))
+                .accessibilityLabel(title)
+            }
+            if let quoteInWriting {
+                Divider()
+                    .frame(height: 18)
+                    .padding(.horizontal, 2)
+                Button {
+                    onInteractionBegan()
+                    quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
+                } label: {
+                    selectionLabel("text.quote")
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: String(localized: "Quote in Writing", bundle: bundle)))
+                .accessibilityHint(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
+                .accessibilityLabel(String(localized: "Quote in Writing", bundle: bundle))
+            }
         }
+        .fixedSize()
+    }
+
+    private func selectionLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: ReadPaperFontSize.large, weight: .medium))
+            .frame(width: 40, height: 36)
+            .contentShape(Rectangle())
     }
 
     private var resultCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: activeAction == .translate ? "translate" : "sparkles")
+                    .foregroundStyle(.secondary)
                 Text(resultTitle)
-                    .fontWeight(.semibold)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.primary)
 
                 Spacer(minLength: 8)
+
+                if let onAskAgent, activeAction != .translate {
+                    Button {
+                        let latestQ = conversation.last?.question ?? (question.isEmpty ? nil : question)
+                        onAskAgent(selection, latestQ)
+                    } label: {
+                        Label(
+                            String(localized: "Ask Agent", bundle: bundle),
+                            systemImage: "sparkles.rectangle.stack"
+                        )
+                        .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help(String(localized: "Ask Agent", bundle: bundle))
+                }
 
                 if conversation.isEmpty == false {
                     Button {
@@ -476,6 +558,7 @@ struct SelectionAssistantOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Copy", bundle: bundle))
+                    .accessibilityLabel(String(localized: "Copy", bundle: bundle))
                 }
 
                 if deleteConversation != nil, conversation.isEmpty == false, isWorking == false {
@@ -516,8 +599,9 @@ struct SelectionAssistantOverlay: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Close", bundle: bundle))
+                .accessibilityLabel(String(localized: "Close", bundle: bundle))
             }
-            .foregroundStyle(activeAction == .translate ? Color.orange : Color.accentColor)
+            .foregroundStyle(.secondary)
 
             conversationArea
 
@@ -535,7 +619,12 @@ struct SelectionAssistantOverlay: View {
 
                     Button(action: submitFollowUp) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 18))
+                            .font(.system(size: ReadPaperFontSize.large))
+                            .foregroundStyle(
+                                followUpQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking
+                                    ? Color.secondary.opacity(0.35)
+                                    : Color.primary
+                            )
                     }
                     .buttonStyle(.plain)
                     .disabled(
@@ -561,6 +650,8 @@ struct SelectionAssistantOverlay: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    .help(String(localized: "More", bundle: bundle))
+                    .accessibilityLabel(String(localized: "More", bundle: bundle))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -572,10 +663,10 @@ struct SelectionAssistantOverlay: View {
                 Text(saveErrorText)
                     .font(.caption)
                     .foregroundStyle(.red)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .readPaperSlideTransition(edge: .bottom)
             }
         }
-        .font(.system(size: 14))
+        .font(.system(size: ReadPaperFontSize.reading))
         .lineSpacing(3)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -645,6 +736,7 @@ struct SelectionAssistantOverlay: View {
 
     private func actionButton(
         _ action: SelectionAssistantAction,
+        label: String,
         title: String,
         systemImage: String
     ) -> some View {
@@ -659,14 +751,10 @@ struct SelectionAssistantOverlay: View {
                 runInitialAction(action, question: nil)
             }
         } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .frame(width: 28, height: 28)
-                .contentShape(Circle())
+            selectionLabel(systemImage)
         }
-        .buttonStyle(SelectionAssistantCircleButtonStyle())
+        .buttonStyle(SelectionAssistantCircleButtonStyle(label: label))
         .disabled(isWorking)
-        .help(title)
         .accessibilityLabel(title)
     }
 
@@ -1142,7 +1230,7 @@ struct SelectionAssistantConversationView: View {
                                 } else if let pendingQuestion {
                                     if shouldShowQuestion(at: index) {
                                         Text(AppLocalization.format("Question: %@", bundle: bundle, pendingQuestion))
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                             .foregroundStyle(.secondary)
                                     }
 
@@ -1187,10 +1275,11 @@ struct SelectionAssistantConversationView: View {
                 } else {
                     // Static Markdown rendering updates asynchronously and can
                     // produce a few sequential geometry changes. Wait for those
-                    // updates to settle before animating to the requested target.
+                    // updates to settle. Finish immediately so the animation
+                    // cannot snap a subsequent manual scroll back to the question.
                     try? await Task.sleep(for: .milliseconds(50))
                     guard Task.isCancelled == false else { return }
-                    withAnimation(.easeOut(duration: 0.22)) {
+                    withTransaction(Transaction(animation: nil)) {
                         proxy.scrollTo(target, anchor: target == .bottom ? .bottom : .top)
                     }
                 }
@@ -1260,7 +1349,7 @@ struct SelectionAssistantConversationView: View {
     ) -> some View {
         if shouldShowQuestion(at: index) {
             Text(AppLocalization.format("Question: %@", bundle: bundle, turn.question))
-                .font(.caption.weight(.semibold))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
         }
 
@@ -1268,10 +1357,6 @@ struct SelectionAssistantConversationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         if turn.result.sources.isEmpty == false {
-            Text(sourceSummary(for: turn.result))
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(turn.result.citationSources.enumerated()), id: \.element.id) { sourceIndex, source in
@@ -1309,26 +1394,6 @@ struct SelectionAssistantConversationView: View {
 
     private func shouldShowQuestion(at index: Int) -> Bool {
         index > 0 || showsInitialQuestion
-    }
-
-    private func sourceSummary(for result: SelectionAssistantResult) -> String {
-        switch result.scope {
-        case .automatic:
-            return String(localized: "Based on automatically selected context", bundle: bundle)
-        case .nearby:
-            return String(localized: "Based on the current passage", bundle: bundle)
-        case .fullPaper:
-            let count = result.sources.filter { $0.kind == .paperHTML || $0.kind == .paperPDF }.count
-            return AppLocalization.format("Based on %d full-paper passages", bundle: bundle, count)
-        case .external:
-            let count = result.sources.filter { $0.kind == .external }.count
-            if result.sources.contains(where: {
-                $0.id == AssistantSource.liveWebSearchID || $0.isLiveWebSearchResult
-            }) {
-                return String(localized: "Based on paper context and live web search", bundle: bundle)
-            }
-            return AppLocalization.format("Based on paper context and %d external sources", bundle: bundle, count)
-        }
     }
 
     private func sourceIcon(_ source: AssistantSource) -> String {
@@ -1424,17 +1489,78 @@ private struct SelectionAssistantConversationScrollUpdate: Equatable {
     }
 }
 
+// Resolve a single hint outside the glass so it can move between buttons without resizing the bar.
+private struct SelectionHintKey: PreferenceKey {
+    struct Hint {
+        let label: String
+        let bounds: Anchor<CGRect>
+        let hovered: Bool
+    }
+
+    static var defaultValue: Hint? { nil }
+
+    static func reduce(value: inout Hint?, nextValue: () -> Hint?) {
+        if let next = nextValue(), next.hovered || value == nil { value = next }
+    }
+}
+
+private struct SelectionHintView: View {
+    let hint: SelectionHintKey.Hint
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { proxy in
+            let center = proxy[hint.bounds].midX
+            let barWidth = proxy.size.width
+            Color.clear
+                .overlay(alignment: .topLeading) {
+                    Text(verbatim: hint.label)
+                        .font(.system(size: ReadPaperFontSize.footnote, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.9), in: RoundedRectangle(cornerRadius: ReadPaperRadius.control))
+                        .fixedSize()
+                        .alignmentGuide(.leading) { size in
+                            -max(0, min(center - size.width / 2, barWidth - size.width))
+                        }
+                        .alignmentGuide(.top) { $0.height + 10 }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: center)
+        }
+    }
+}
+
 private struct SelectionAssistantCircleButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+    let label: String
 
     func makeBody(configuration: Configuration) -> some View {
+        SelectionAssistantCircleButtonBody(configuration: configuration, label: label)
+    }
+}
+
+/// Hover state must live in a view: `@State` on a `ButtonStyle` is never installed
+/// and keeps its initial value.
+private struct SelectionAssistantCircleButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let label: String
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    var body: some View {
         configuration.label
-            .foregroundStyle(configuration.isPressed ? Color.accentColor : Color.primary)
+            .foregroundStyle(Color.primary)
             .background {
-                Circle()
-                    .fill(configuration.isPressed ? Color.accentColor.opacity(0.14) : Color.clear)
+                Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.13 : hovered && isEnabled ? 0.07 : 0))
             }
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .onHover { hovered = $0 }
+            .anchorPreference(key: SelectionHintKey.self, value: .bounds) { bounds in
+                guard isEnabled && (hovered || isFocused) else { return nil }
+                return SelectionHintKey.Hint(label: label, bounds: bounds, hovered: hovered)
+            }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(isEnabled ? 1 : 0.5)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -1453,16 +1579,9 @@ private extension View {
     }
 
     func selectionAssistantMaterial(cornerRadius: CGFloat) -> some View {
-        readPaperGlassEffect(
+        readPaperFloatingSurface(
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
             interactive: true
         )
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: Color.black.opacity(0.12), radius: 12, y: 6)
-            .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
     }
 }
