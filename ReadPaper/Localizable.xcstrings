@@ -4800,7 +4800,6 @@
       }
     },
     "Getting Started" : {
-      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

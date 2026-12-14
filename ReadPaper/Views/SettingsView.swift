@@ -631,10 +631,18 @@ private struct SettingsForm: View {
     private var generalTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             Form {
-                Section(String(localized: "Getting Started", bundle: bundle)) {
-                    if didDismissGettingStarted {
+                if didDismissGettingStarted {
+                    Section {
+                        EmptyView()
+                    } header: {
+                        Text("Getting Started", bundle: bundle)
+                    } footer: {
                         dismissedGettingStartedPanel
-                    } else {
+                            .controlSize(.regular)
+                            .padding(.top, 2)
+                    }
+                } else {
+                    Section(String(localized: "Getting Started", bundle: bundle)) {
                         gettingStartedPanel
                     }
                 }
@@ -1294,7 +1302,7 @@ private struct SettingsForm: View {
                 }
             }
 
-            llmDetailSection {
+            llmDetailActions {
                 HStack(spacing: 10) {
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedProvider == nil {
@@ -1563,7 +1571,7 @@ private struct SettingsForm: View {
                 }
             }
 
-            llmDetailSection {
+            llmDetailActions {
                 HStack(spacing: 10) {
                     Button(String(localized: "Reset", bundle: bundle)) {
                         if selectedModel == nil {
@@ -1671,6 +1679,11 @@ private struct SettingsForm: View {
                 RoundedRectangle(cornerRadius: ReadPaperRadius.card, style: .continuous)
                     .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
             }
+    }
+
+    private func llmDetailActions<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func entityListPanel<ListContent: View, ToolbarContent: View>(

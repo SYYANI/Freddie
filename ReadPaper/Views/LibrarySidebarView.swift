@@ -271,10 +271,6 @@ struct LibrarySidebarView: View {
                 }
             }
 
-            if #available(macOS 26.0, iOS 26.0, *) {
-                ToolbarSpacer(.fixed)
-            }
-
             ToolbarItem {
                 Button(role: .destructive) {
                     guard let selectedPaper else { return }

@@ -32,8 +32,8 @@ struct LibrarySyncSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                if let configuration = sync.configuration {
+            if let configuration = sync.configuration {
+                Section {
                     LabeledContent(String(localized: "Server", bundle: bundle)) {
                         Text(configuration.baseURL.absoluteString).textSelection(.enabled)
                     }
@@ -52,16 +52,21 @@ struct LibrarySyncSettingsView: View {
                         .readPaperPillButtonStyle()
                     }
                     .disabled(sync.isSyncing)
-                } else {
+                } header: {
+                    librarySyncHeader
+                }
+            } else {
+                Section {
+                    EmptyView()
+                } header: {
+                    librarySyncHeader
+                } footer: {
                     Button(String(localized: "Import Device Credential and Connect…", bundle: bundle)) { isImporting = true }
                         .readPaperPillButtonStyle(prominent: true)
+                        .controlSize(.regular)
+                        .padding(.top, 2)
                         .disabled(sync.isSyncing)
                 }
-            } header: {
-                ReadPaperInfoLabel(
-                    String(localized: "Library Sync", bundle: bundle),
-                    message: String(localized: "Syncs papers, files, annotations, reading positions, and writings across your own devices. Use a separate device credential on each device; your library stays available offline. Credentials stay in Keychain, and LLM API keys and device preferences are not synced. The sync server can read uploaded content.", bundle: bundle)
-                )
             }
             if sync.configuration != nil || importError != nil || sync.errorMessage != nil {
                 Section {
@@ -188,6 +193,13 @@ struct LibrarySyncSettingsView: View {
             await sync.connect(credentialData: data)
             if sync.errorMessage == nil { await sync.syncNow() }
         }
+    }
+
+    private var librarySyncHeader: some View {
+        ReadPaperInfoLabel(
+            String(localized: "Library Sync", bundle: bundle),
+            message: String(localized: "Syncs papers, files, annotations, reading positions, and writings across your own devices. Use a separate device credential on each device; your library stays available offline. Credentials stay in Keychain, and LLM API keys and device preferences are not synced. The sync server can read uploaded content.", bundle: bundle)
+        )
     }
 
     /// Status and its action share one row; the bar appears only while files are transferring.
