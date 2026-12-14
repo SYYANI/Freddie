@@ -2376,11 +2376,14 @@ struct ReaderPaneView: View {
                         collectSelectionForAgent(selection)
                     }
                 )
-                .readPaperSlideTransition(edge: .bottom)
+                // The overlay fills the reader, so `.move(edge:)` would slide it by the whole
+                // reader height: the capsule shot up on appear and dropped out of view within a
+                // frame or two on dismissal. A short rise reads as the capsule itself moving.
+                .readPaperTransition(.opacity.combined(with: .offset(y: 12)))
                 .zIndex(10)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: selectionAssistantSelection != nil)
+        .animation(.smooth(duration: 0.26, extraBounce: 0), value: selectionAssistantSelection != nil)
     }
 
     @MainActor
