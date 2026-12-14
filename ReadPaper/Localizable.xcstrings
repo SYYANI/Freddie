@@ -5030,6 +5030,16 @@
         }
       }
     },
+    "Highlight" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高亮"
+          }
+        }
+      }
+    },
     "Highlight Selection" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5037,6 +5047,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高亮所选内容"
+          }
+        }
+      }
+    },
+    "Highlight With Color" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用其他颜色高亮"
           }
         }
       }
@@ -9046,6 +9066,16 @@
         }
       }
     },
+    "Remove Annotation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除标注"
+          }
+        }
+      }
+    },
     "Remove BabelDOC" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10453,6 +10483,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "给所选内容添加删除线"
+          }
+        }
+      }
+    },
+    "Strikethrough" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除线"
           }
         }
       }
@@ -12988,6 +13028,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
+          }
+        }
+      }
+    },
+    "Underline" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下划线"
           }
         }
       }

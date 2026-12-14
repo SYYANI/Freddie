@@ -166,6 +166,8 @@ final class ReaderPooledWebViewWatcher: NSObject, WKNavigationDelegate {
 struct HTMLReaderView: PlatformHTMLViewRepresentable {
     var fileURL: URL
     var attachmentID: UUID? = nil
+    /// With `attachmentID`, where the reader's highlights for this page are kept.
+    var paperID: UUID? = nil
     var displayMode: TranslationDisplayMode
     var displayAppearance: PDFDisplayAppearance = .defaultMode
     var fontSize: Double = HTMLReaderTypography.defaultFontSize
@@ -208,6 +210,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
            view.url?.standardizedFileURL == fileURL.standardizedFileURL {
             Self.connect(coordinator, to: view.configuration.userContentController)
             view.navigationDelegate = coordinator
+            coordinator.attachContextMenu(to: view)
             coordinator.resume(key, scrollRatio: initialScrollRatio)
             return ReaderMount(view)
         }
@@ -238,7 +241,12 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
     #endif
 
     private func makeView(context: Context) -> WKWebView {
+        #if os(macOS)
+        let view = HTMLReaderWebView(frame: .zero, configuration: Self.makeConfiguration(coordinator: context.coordinator))
+        context.coordinator.attachContextMenu(to: view)
+        #else
         let view = WKWebView(frame: .zero, configuration: Self.makeConfiguration(coordinator: context.coordinator))
+        #endif
         view.navigationDelegate = context.coordinator
         applyHostDisplayAppearance(displayAppearance, to: view)
         return view
@@ -272,6 +280,13 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         configuration.userContentController.addUserScript(
             WKUserScript(
                 source: Coordinator.instrumentationScript,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            )
+        )
+        configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: HTMLAnnotations.script,
                 injectionTime: .atDocumentEnd,
                 forMainFrameOnly: true
             )
@@ -322,6 +337,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         controller.add(coordinator, name: Coordinator.selectionRectMessageHandlerName)
         controller.add(coordinator, name: Coordinator.sidenoteMessageHandlerName)
         controller.add(coordinator, name: Coordinator.citationMarkMessageHandlerName)
+        controller.add(coordinator, name: HTMLAnnotations.contextMessageHandlerName)
         controller.add(coordinator, name: HTMLRegionEditing.messageHandlerName)
         controller.add(coordinator, name: HTMLDocumentOutline.messageHandlerName)
         controller.add(coordinator, name: HTMLReadingFocus.messageHandlerName)
@@ -330,6 +346,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
 
     private func updateView(_ view: WKWebView, context: Context) {
         context.coordinator.attachmentID = attachmentID
+        context.coordinator.loadAnnotationsIfNeeded(paperID: paperID)
         context.coordinator.displayMode = displayMode
         context.coordinator.displayAppearance = displayAppearance
         context.coordinator.fontSize = HTMLReaderTypography.clampFontSize(fontSize)
@@ -407,6 +424,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         context.coordinator.applySegmentUpdateIfNeeded(segmentUpdate, to: view)
         context.coordinator.applySelectionAssistantHistoryAnchors(to: view)
         context.coordinator.applyCitationMarks(to: view)
+        context.coordinator.applyAnnotations(to: view)
         context.coordinator.applySidenotes(to: view)
         context.coordinator.applySidenoteFocusIfNeeded(to: view)
         context.coordinator.applyNoteNavigationIfNeeded(noteNavigationRequest, to: view)
@@ -787,6 +805,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             // Region editing addresses elements with the same paths as note anchors.
             window.__rpBuildNoteAnchor = buildOriginalPathAnchor;
             window.__rpOriginalChildren = originalChildren;
+            // Annotations anchor where the marked text starts, the same way notes do.
+            window.__rpAnchorElementForSelection = anchorElementForSelection;
 
             ensureTranslationDisplayStyle();
             ensureReadabilityLayoutRepairStyle();
@@ -2194,6 +2214,26 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         var citationMarks: [WritingCitationMark] = []
         var onCitationMarksActivated: (([String]) -> Void)?
         private var appliedCitations: [WritingCitationMark]?
+        private struct AnnotationScope: Equatable {
+            var paperID: UUID
+            var attachmentID: UUID
+        }
+        var annotationStore = HTMLAnnotationStore()
+        private var annotationScope: AnnotationScope?
+        private(set) var annotations: [HTMLAnnotationRecord] = []
+        private var annotationsWritable = false
+        private var appliedAnnotations: [HTMLAnnotationRecord]?
+        #if os(macOS)
+        private struct AnnotationMenuContext {
+            var annotationIDs: [UUID]
+            var selectionAnnotatable: Bool
+            var receivedAt: Date
+        }
+        private var pendingAnnotationContext: AnnotationMenuContext?
+        /// The color of the last annotation made, for this run of the app: writing it to
+        /// UserDefaults would redraw every view reading `@AppStorage`.
+        static var lastAnnotationColor: PDFAnnotationColorPreset = .yellow
+        #endif
         var sidenotes: [HTMLSidenote] = []
         var sidenoteLabels = HTMLSidenoteLabels()
         var renderSidenoteMarkdown: (String) -> String = HTMLSidenote.plainTextHTML
@@ -2275,6 +2315,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             onOutlineChanged = nil
             readingFocusSink = nil
             view.navigationDelegate = nil
+            (view as? HTMLReaderWebView)?.onWillOpenMenu = nil
             view.configuration.userContentController.removeAllScriptMessageHandlers()
             guard reusable, let pool, let loadedURL, let loadedReloadToken else {
                 view.stopLoading()
@@ -2517,6 +2558,8 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             // `finishLoadIfNeeded` started loading another page, it waits for that page.
             flushPendingNoteNavigationIfNeeded(in: webView)
             applyCitationMarks(to: webView)
+            appliedAnnotations = nil
+            applyAnnotations(to: webView)
             applyRegionEditing(to: webView)
             applyFindRequestIfNeeded(to: webView)
             applyEchoMarks(to: webView)
@@ -2606,6 +2649,15 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
                     return
                 }
                 onCitationMarksActivated?(ids)
+            case HTMLAnnotations.contextMessageHandlerName:
+                #if os(macOS)
+                guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+                pendingAnnotationContext = AnnotationMenuContext(
+                    annotationIDs: (body["ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:)),
+                    selectionAnnotatable: body["selectionAnnotatable"] as? Bool ?? true,
+                    receivedAt: Date()
+                )
+                #endif
             case HTMLDocumentOutline.messageHandlerName:
                 // Compare paths: following an in-page link such as `#S3` adds a fragment to
                 // `location.href` while the document stays the same.
@@ -2990,6 +3042,129 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             runJavaScript("window.__rpSetCitationMarks?.(\(json));", in: webView)
             appliedCitations = citationMarks
         }
+
+        // MARK: Annotations
+
+        /// Loads the page's highlights when the paper or attachment changes. A file from a
+        /// newer version is shown but never written.
+        func loadAnnotationsIfNeeded(paperID: UUID?) {
+            let scope = paperID.flatMap { paperID in attachmentID.map { AnnotationScope(paperID: paperID, attachmentID: $0) } }
+            guard scope != annotationScope else { return }
+            annotationScope = scope
+            appliedAnnotations = nil
+            guard let scope else {
+                annotations = []
+                annotationsWritable = false
+                return
+            }
+            do {
+                annotations = try annotationStore.load(paperID: scope.paperID, attachmentID: scope.attachmentID)
+                annotationsWritable = true
+            } catch {
+                annotations = []
+                annotationsWritable = false
+            }
+        }
+
+        func applyAnnotations(to webView: WKWebView) {
+            guard isDocumentReady, isLoading == false, appliedAnnotations != annotations else { return }
+            struct Entry: Encodable {
+                let id: String
+                let kind: PDFTextMarkupKind
+                let color: PDFAnnotationColorPreset
+                let htmlSelector: String
+                let quote: String
+                let prefix: String
+                let suffix: String
+            }
+            let entries = annotations.map {
+                Entry(
+                    id: $0.id.uuidString,
+                    kind: $0.kind,
+                    color: $0.color,
+                    htmlSelector: $0.htmlSelector,
+                    quote: $0.quote,
+                    prefix: $0.prefix,
+                    suffix: $0.suffix
+                )
+            }
+            guard let data = try? JSONEncoder().encode(entries),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            runJavaScript("window.__rpSetAnnotations?.(\(json));", in: webView)
+            appliedAnnotations = annotations
+        }
+
+        #if os(macOS)
+        func attachContextMenu(to view: WKWebView) {
+            (view as? HTMLReaderWebView)?.onWillOpenMenu = { [weak self, weak view] menu in
+                guard let self, let view else { return }
+                self.decorateContextMenu(menu, in: view)
+            }
+        }
+
+        private func decorateContextMenu(_ menu: NSMenu, in webView: WKWebView) {
+            let context = pendingAnnotationContext.flatMap { Date().timeIntervalSince($0.receivedAt) < 2 ? $0 : nil }
+            pendingAnnotationContext = nil
+            guard annotationScope != nil, annotationsWritable, isDocumentReady, isRegionEditing == false else { return }
+            // WebKit offers Copy only while text is selected.
+            let hasSelection = menu.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" }
+            let canMarkUp = hasSelection && (context?.selectionAnnotatable ?? true)
+            let underPointer = (context?.annotationIDs ?? []).filter { id in annotations.contains { $0.id == id } }
+            TextMarkupContextMenu.decorate(
+                menu,
+                preset: canMarkUp ? Self.lastAnnotationColor : nil,
+                removingIdentifiers: TextMarkupContextMenu.webKitLinkHighlightIdentifiers,
+                apply: { [weak self, weak webView] kind, preset in
+                    guard let self, let webView else { return }
+                    self.addAnnotation(kind, preset: preset, in: webView)
+                },
+                remove: underPointer.isEmpty ? nil : { [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    self.removeAnnotations(Set(underPointer), in: webView)
+                }
+            )
+        }
+
+        func addAnnotation(_ kind: PDFTextMarkupKind, preset: PDFAnnotationColorPreset, in webView: WKWebView) {
+            let scope = annotationScope
+            webView.evaluateJavaScript("JSON.stringify(window.__rpAnnotationAnchorForSelection?.() ?? null)") { [weak self, weak webView] result, _ in
+                guard let self, let webView, self.retired == false, self.annotationScope == scope else { return }
+                guard let json = result as? String,
+                      let anchor = try? JSONDecoder().decode(HTMLAnnotationAnchor.self, from: Data(json.utf8)),
+                      anchor.quote.isEmpty == false else {
+                    NSSound.beep()
+                    return
+                }
+                Self.lastAnnotationColor = preset
+                var updated = self.annotations
+                updated.append(HTMLAnnotationRecord(kind: kind, color: preset, anchor: anchor))
+                guard self.saveAnnotations(updated) else { return }
+                // The selection's own paint would hide the new color.
+                self.runJavaScript("""
+                    window.getSelection()?.removeAllRanges();
+                    window.__rpClearSelectionAssistantHighlight?.();
+                    """, in: webView)
+                self.applyAnnotations(to: webView)
+            }
+        }
+
+        func removeAnnotations(_ ids: Set<UUID>, in webView: WKWebView) {
+            guard saveAnnotations(annotations.filter { ids.contains($0.id) == false }) else { return }
+            applyAnnotations(to: webView)
+        }
+
+        private func saveAnnotations(_ updated: [HTMLAnnotationRecord]) -> Bool {
+            guard let scope = annotationScope, annotationsWritable else { return false }
+            do {
+                try annotationStore.save(updated, paperID: scope.paperID, attachmentID: scope.attachmentID)
+                annotations = updated
+                return true
+            } catch {
+                NSSound.beep()
+                return false
+            }
+        }
+        #endif
 
         func applySidenotes(to webView: WKWebView) {
             guard isDocumentReady, isLoading == false else { return }

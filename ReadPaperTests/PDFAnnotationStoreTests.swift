@@ -588,3 +588,49 @@ private final class PDFAnnotationSessionHandlerStub: PDFAnnotationSessionHandler
     func zoomPDFIn() { zoomInCount += 1 }
     func zoomPDFOut() { zoomOutCount += 1 }
 }
+
+@MainActor
+final class TextMarkupContextMenuTests: XCTestCase {
+    func testSelectionMenuPutsMarkupFirstAndDropsPageLayoutItems() {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: String) {
+            menu.addItem(NSMenuItem(title: title, action: NSSelectorFromString(action), keyEquivalent: ""))
+        }
+        add("Look Up", "_rvMenuItemAction")
+        add("Search with Google", "_searchInGoogle:")
+        menu.addItem(.separator())
+        add("Copy", "copy:")
+        menu.addItem(.separator())
+        add("Automatically Resize", "_setAutoSize:")
+        add("Zoom In", "zoomIn:")
+        menu.addItem(.separator())
+        add("Single Page", "_setSinglePage:")
+        add("Two Pages Continuous", "_setDoublePageScrolling:")
+        menu.addItem(.separator())
+        add("Next Page", "goToNextPage:")
+
+        var applied: [(PDFTextMarkupKind, PDFAnnotationColorPreset)] = []
+        TextMarkupContextMenu.decorate(menu, preset: .green, removingActions: TextMarkupContextMenu.pdfViewLayoutActions) { applied.append(($0, $1)) }
+        // A second call (menu reused) must not add the markup twice.
+        TextMarkupContextMenu.decorate(menu, preset: .green, removingActions: TextMarkupContextMenu.pdfViewLayoutActions) { applied.append(($0, $1)) }
+
+        let actions = menu.items.map { $0.isSeparatorItem ? "---" : ($0.action.map(NSStringFromSelector) ?? "submenu") }
+        XCTAssertEqual(actions, [
+            "runHandler", "runHandler", "runHandler", "submenuAction:", "---",
+            "_rvMenuItemAction", "_searchInGoogle:", "---", "copy:"
+        ])
+
+        for index in 0..<3 {
+            let item = menu.items[index]
+            _ = (item.target as? NSObject)?.perform(item.action)
+        }
+        let colors = menu.items[3].submenu!
+        XCTAssertEqual(colors.items.count, PDFAnnotationColorPreset.allCases.count)
+        XCTAssertEqual(colors.items.filter { $0.state == .on }.count, 1)
+        let purple = colors.items[PDFAnnotationColorPreset.allCases.firstIndex(of: .purple)!]
+        _ = (purple.target as? NSObject)?.perform(purple.action)
+
+        XCTAssertEqual(applied.map(\.0), [.highlight, .underline, .strikeOut, .highlight])
+        XCTAssertEqual(applied.map(\.1), [.green, .green, .green, .purple])
+    }
+}

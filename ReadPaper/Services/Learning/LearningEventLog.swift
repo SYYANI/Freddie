@@ -18,7 +18,7 @@ actor LearningEventLog {
 
     /// Appends the events the sources describe and the log does not have yet. Returns
     /// them. `notesDirectory` is the paper's `notes` folder, read for assistant
-    /// conversations and PDF annotations.
+    /// conversations and PDF and web page annotations.
     @discardableResult
     func record(
         paperID: UUID,
@@ -30,6 +30,7 @@ actor LearningEventLog {
         if let notesDirectory {
             sources.conversations += Self.conversations(in: notesDirectory)
             sources.annotations += Self.annotations(in: notesDirectory, fileManager: fileManager)
+            sources.htmlAnnotations += Self.htmlAnnotations(in: notesDirectory, fileManager: fileManager)
         }
 
         let url = try fileURL(paperID: paperID)
@@ -183,6 +184,21 @@ actor LearningEventLog {
                 guard let sidecar = PDFAnnotationStore.sidecar(at: url) else { return [] }
                 return sidecar.annotations.map {
                     LearningEventSources.Annotation(attachmentID: sidecar.attachmentID, record: $0)
+                }
+            }
+    }
+
+    private static func htmlAnnotations(
+        in notesDirectory: URL,
+        fileManager: FileManager
+    ) -> [LearningEventSources.HTMLAnnotation] {
+        let files = (try? fileManager.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        return files
+            .filter { $0.lastPathComponent.hasPrefix(HTMLAnnotationStore.fileNamePrefix) && $0.pathExtension == "json" }
+            .flatMap { url -> [LearningEventSources.HTMLAnnotation] in
+                guard let sidecar = HTMLAnnotationStore.sidecar(at: url) else { return [] }
+                return sidecar.annotations.map {
+                    LearningEventSources.HTMLAnnotation(attachmentID: sidecar.attachmentID, record: $0)
                 }
             }
     }

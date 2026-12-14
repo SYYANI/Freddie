@@ -1329,6 +1329,21 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
                 interactiveView.onTextNoteRequested = { [weak self] page, point in
                     self?.requestTextNote(on: page, at: point)
                 }
+                interactiveView.textMarkupColorPreset = { [weak self] in
+                    guard let session = self?.annotationSession,
+                          self?.attachmentID != nil,
+                          session.isDebugInteractionActive == false
+                    else {
+                        return nil
+                    }
+                    return session.colorPreset
+                }
+                interactiveView.onTextMarkupRequested = { [weak self] kind, preset in
+                    guard let self, let session = self.annotationSession else { return }
+                    self.activateAnnotationDocument()
+                    session.colorPreset = preset
+                    session.applyTextMarkup(kind)
+                }
             }
             #else
             if let touchView = pdfView as? TouchPDFView {
@@ -3268,6 +3283,10 @@ private final class InteractivePDFView: PDFView, PDFPreferredManualScaling {
     var onInkStrokeCompleted: ((PDFPage, [CGPoint]) -> Void)?
     var onEraseRequested: ((PDFPage, CGPoint) -> Void)?
     var onTextNoteRequested: ((PDFPage, CGPoint) -> Void)?
+    /// The color text markup from the context menu uses; nil leaves PDFKit's menu as it is
+    /// (no annotation session, or a debug interaction is running).
+    var textMarkupColorPreset: (() -> PDFAnnotationColorPreset?)?
+    var onTextMarkupRequested: ((PDFTextMarkupKind, PDFAnnotationColorPreset) -> Void)?
 
     private let interactionOverlay = PDFInteractionOverlayView()
     private struct HandPan {
@@ -3409,6 +3428,26 @@ private final class InteractivePDFView: PDFView, PDFPreferredManualScaling {
     override func layout() {
         super.layout()
         applyPreferredManualScale()
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard interactionMode == .browse,
+              let menu,
+              let onTextMarkupRequested,
+              let preset = textMarkupColorPreset?(),
+              let text = currentSelection?.string,
+              text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        else {
+            return menu
+        }
+        TextMarkupContextMenu.decorate(
+            menu,
+            preset: preset,
+            removingActions: TextMarkupContextMenu.pdfViewLayoutActions,
+            apply: onTextMarkupRequested
+        )
+        return menu
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -3707,6 +3746,8 @@ private final class InteractivePDFView: PDFView, PDFPreferredManualScaling {
         onInkStrokeCompleted = nil
         onEraseRequested = nil
         onTextNoteRequested = nil
+        textMarkupColorPreset = nil
+        onTextMarkupRequested = nil
     }
 
     private func cancelInteraction() {

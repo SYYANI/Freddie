@@ -2230,6 +2230,7 @@ struct ReaderPaneView: View {
                             HTMLReaderView(
                                 fileURL: htmlFileURL,
                                 attachmentID: htmlAttachment?.id,
+                                paperID: paper?.id,
                                 displayMode: displayMode,
                                 displayAppearance: pdfDisplayAppearance,
                                 fontSize: htmlReaderFontSize,
