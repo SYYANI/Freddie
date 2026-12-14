@@ -419,31 +419,36 @@ struct SelectionAssistantOverlay: View {
             .frame(width: SelectionAssistantLayout.questionFieldWidth)
             .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
         } else {
-            ViewThatFits(in: .horizontal) {
-                selectionActions(labels: true)
-                selectionActions(labels: false)
-            }
-            .padding(6)
-            .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
+            selectionActions
+                .padding(6)
+                .selectionAssistantMaterial(cornerRadius: ReadPaperRadius.large)
+                .overlayPreferenceValue(SelectionHintKey.self) { hint in
+                    if let hint {
+                        SelectionHintView(hint: hint)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
     }
 
-    private func selectionActions(labels: Bool) -> some View {
-        HStack(spacing: 4) {
+    private var selectionActions: some View {
+        HStack(spacing: 0) {
             actionButton(
                 .explain,
-                label: labels ? String(localized: "Explain", bundle: bundle) : nil,
+                label: String(localized: "Explain", bundle: bundle),
                 title: String(localized: "Explain Selected Text", bundle: bundle),
                 systemImage: "sparkles"
             )
             actionButton(
                 .ask,
+                label: String(localized: "Ask AI", bundle: bundle),
                 title: String(localized: "Ask AI About Selected Text", bundle: bundle),
                 systemImage: "bubble.left"
             )
             actionButton(
                 .translate,
-                label: labels ? String(localized: "Translate", bundle: bundle) : nil,
+                label: String(localized: "Translate", bundle: bundle),
                 title: String(localized: "Translate Selected Text", bundle: bundle),
                 systemImage: "translate"
             )
@@ -456,10 +461,10 @@ struct SelectionAssistantOverlay: View {
                     onInteractionBegan()
                     onAskAgent(selection, nil)
                 } label: {
-                    selectionLabel("sparkles.rectangle.stack", text: labels ? String(localized: "Ask Agent", bundle: bundle) : nil)
+                    selectionLabel("sparkles.rectangle.stack")
                 }
-                .buttonStyle(SelectionAssistantCircleButtonStyle())
-                .help(
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: String(localized: "Ask Agent", bundle: bundle)))
+                .accessibilityHint(
                     onCollectForAgent == nil
                         ? String(localized: "Ask Agent", bundle: bundle)
                         : String(localized: "Ask Agent (Option-click to set the passage aside for your next question)", bundle: bundle)
@@ -472,10 +477,9 @@ struct SelectionAssistantOverlay: View {
             if let onCollectForAgent {
                 let title = String(localized: "Add to Context", bundle: bundle)
                 Button { onCollectForAgent(selection) } label: {
-                    selectionLabel("plus", text: labels ? title : nil)
+                    selectionLabel("plus")
                 }
-                .buttonStyle(SelectionAssistantCircleButtonStyle())
-                .help(title)
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: title))
                 .accessibilityLabel(title)
             }
             if let quoteInWriting {
@@ -486,28 +490,21 @@ struct SelectionAssistantOverlay: View {
                     onInteractionBegan()
                     quoteInWriting(selection, NSEvent.modifierFlags.contains(.option))
                 } label: {
-                    Image(systemName: "text.quote")
-                        .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Circle())
+                    selectionLabel("text.quote")
                 }
-                .buttonStyle(SelectionAssistantCircleButtonStyle())
-                .help(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: String(localized: "Quote in Writing", bundle: bundle)))
+                .accessibilityHint(String(localized: "Quote in Writing (Option-click to add only the citation)", bundle: bundle))
                 .accessibilityLabel(String(localized: "Quote in Writing", bundle: bundle))
             }
         }
         .fixedSize()
     }
 
-    private func selectionLabel(_ symbol: String, text: String?) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol)
-                .font(.system(size: ReadPaperFontSize.emphasis, weight: .medium))
-            if let text { Text(verbatim: text).font(.footnote) }
-        }
-        .padding(.horizontal, text == nil ? 0 : 6)
-        .frame(minWidth: 28, minHeight: 28)
-        .contentShape(Capsule())
+    private func selectionLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: ReadPaperFontSize.large, weight: .medium))
+            .frame(width: 40, height: 36)
+            .contentShape(Rectangle())
     }
 
     private var resultCard: some View {
@@ -739,7 +736,7 @@ struct SelectionAssistantOverlay: View {
 
     private func actionButton(
         _ action: SelectionAssistantAction,
-        label: String? = nil,
+        label: String,
         title: String,
         systemImage: String
     ) -> some View {
@@ -754,11 +751,10 @@ struct SelectionAssistantOverlay: View {
                 runInitialAction(action, question: nil)
             }
         } label: {
-            selectionLabel(systemImage, text: label)
+            selectionLabel(systemImage)
         }
-        .buttonStyle(SelectionAssistantCircleButtonStyle())
+        .buttonStyle(SelectionAssistantCircleButtonStyle(label: label))
         .disabled(isWorking)
-        .help(title)
         .accessibilityLabel(title)
     }
 
@@ -1493,9 +1489,53 @@ private struct SelectionAssistantConversationScrollUpdate: Equatable {
     }
 }
 
+// Resolve a single hint outside the glass so it can move between buttons without resizing the bar.
+private struct SelectionHintKey: PreferenceKey {
+    struct Hint {
+        let label: String
+        let bounds: Anchor<CGRect>
+        let hovered: Bool
+    }
+
+    static var defaultValue: Hint? { nil }
+
+    static func reduce(value: inout Hint?, nextValue: () -> Hint?) {
+        if let next = nextValue(), next.hovered || value == nil { value = next }
+    }
+}
+
+private struct SelectionHintView: View {
+    let hint: SelectionHintKey.Hint
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { proxy in
+            let center = proxy[hint.bounds].midX
+            let barWidth = proxy.size.width
+            Color.clear
+                .overlay(alignment: .topLeading) {
+                    Text(verbatim: hint.label)
+                        .font(.system(size: ReadPaperFontSize.footnote, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.9), in: RoundedRectangle(cornerRadius: ReadPaperRadius.control))
+                        .fixedSize()
+                        .alignmentGuide(.leading) { size in
+                            -max(0, min(center - size.width / 2, barWidth - size.width))
+                        }
+                        .alignmentGuide(.top) { $0.height + 10 }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: center)
+        }
+    }
+}
+
 private struct SelectionAssistantCircleButtonStyle: ButtonStyle {
+    let label: String
+
     func makeBody(configuration: Configuration) -> some View {
-        SelectionAssistantCircleButtonBody(configuration: configuration)
+        SelectionAssistantCircleButtonBody(configuration: configuration, label: label)
     }
 }
 
@@ -1503,6 +1543,8 @@ private struct SelectionAssistantCircleButtonStyle: ButtonStyle {
 /// and keeps its initial value.
 private struct SelectionAssistantCircleButtonBody: View {
     let configuration: ButtonStyleConfiguration
+    let label: String
+    @Environment(\.isFocused) private var isFocused
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
@@ -1514,6 +1556,10 @@ private struct SelectionAssistantCircleButtonBody: View {
                 Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.13 : hovered && isEnabled ? 0.07 : 0))
             }
             .onHover { hovered = $0 }
+            .anchorPreference(key: SelectionHintKey.self, value: .bounds) { bounds in
+                guard isEnabled && (hovered || isFocused) else { return nil }
+                return SelectionHintKey.Hint(label: label, bounds: bounds, hovered: hovered)
+            }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(isEnabled ? 1 : 0.5)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
