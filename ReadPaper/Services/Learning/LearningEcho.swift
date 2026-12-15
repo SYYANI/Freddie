@@ -627,6 +627,7 @@ struct ReadingFocusSink {
             blocks: blocks
         )
         ReadingResumeStore.shared.note(focus)
+        ReadingScreenModel.shared.update(focus)
         model.reportReading(focus)
     }
 

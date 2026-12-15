@@ -2481,6 +2481,17 @@
         }
       }
     },
+    "Click to send the text on the original side of the reader with your request." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按后，阅读器原文侧当前屏幕的文字会随请求一起发送。"
+          }
+        }
+      }
+    },
     "Client ID" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3244,6 +3255,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前段落"
+          }
+        }
+      }
+    },
+    "Current Screen" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前屏幕"
           }
         }
       }
@@ -13174,6 +13196,17 @@
         }
       }
     },
+    "The text on the original side of the reader is sent with your request. Click to leave it out." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读器原文侧当前屏幕的文字会随请求一起发送。点按可不发送。"
+          }
+        }
+      }
+    },
     "The title is the writing’s first line, so renaming changes that line." : {
       "localizations" : {
         "zh-Hans" : {
@@ -15253,13 +15286,13 @@
         }
       }
     },
-    "Writing code sends the selected passage, the text around it, the notebook's earlier cells and the names of variables in the kernel to this model. Generated code only runs when you run it." : {
+    "Writing code sends the selected passage, the text around it, the notebook's earlier cells and the names of variables in the kernel to this model. Typed requests also send the text on the original side of the reader's screen unless you remove the Current Screen chip. Generated code only runs when you run it." : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "写代码时会把选中的原文、上下文、笔记本里之前的单元格以及内核中的变量名发送给这个模型。生成的代码只有在你运行时才会执行。"
+            "value" : "写代码时会把选中的原文、上下文、笔记本里之前的单元格以及内核中的变量名发送给这个模型。在下方输入的请求还会附上阅读器原文侧当前屏幕的文字，除非你移除“当前屏幕”胶囊。生成的代码只有在你运行时才会执行。"
           }
         }
       }

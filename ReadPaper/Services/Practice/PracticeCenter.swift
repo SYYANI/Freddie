@@ -557,8 +557,14 @@ final class PracticeCenter {
         )
     }
 
-    /// Asks the model for code from a request typed in the pane.
-    func generate(instruction: String, settings: AppSettings, modelContext: ModelContext) {
+    /// Asks the model for code from a request typed in the pane, with the screen's text
+    /// when the reader left it attached.
+    func generate(
+        instruction: String,
+        screen: PracticeScreenContext? = nil,
+        settings: AppSettings,
+        modelContext: ModelContext
+    ) {
         let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let paperID, !text.isEmpty, notebook?.isReadOnly == false,
               let markdownID = addCell(.markdown, source: "*\(text)*", focus: false),
@@ -567,7 +573,7 @@ final class PracticeCenter {
         requestScroll(to: markdownID)
         isGeneratingInstruction = true
         startGeneration(
-            .instruction(text),
+            .instruction(text, screen: screen),
             paperID: paperID,
             codeCellID: codeID,
             markdownCellID: markdownID,

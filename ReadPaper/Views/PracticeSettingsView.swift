@@ -49,7 +49,7 @@ struct PracticeSettingsView: View {
                 } label: {
                     ReadPaperInfoLabel(
                         String(localized: "Model", bundle: bundle),
-                        message: String(localized: "Writing code sends the selected passage, the text around it, the notebook's earlier cells and the names of variables in the kernel to this model. Generated code only runs when you run it.", bundle: bundle)
+                        message: String(localized: "Writing code sends the selected passage, the text around it, the notebook's earlier cells and the names of variables in the kernel to this model. Typed requests also send the text on the original side of the reader's screen unless you remove the Current Screen chip. Generated code only runs when you run it.", bundle: bundle)
                     )
                 }
             }

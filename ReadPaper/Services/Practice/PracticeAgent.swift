@@ -18,12 +18,32 @@ struct PracticeSelectionSeed: Equatable, Sendable {
     var citationLabel: String
 }
 
+/// The original-side text on the reader's screen, sent with a typed request so "this
+/// formula" or "the example above" can be resolved.
+struct PracticeScreenContext: Equatable, Sendable {
+    /// One-based; nil for HTML.
+    var pageNumber: Int?
+    var text: String
+
+    static let maxCharacters = 4000
+
+    init(pageNumber: Int?, text: String) {
+        self.pageNumber = pageNumber
+        self.text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxCharacters))
+    }
+
+    init(_ focus: ReadingFocus) {
+        self.init(pageNumber: focus.pageIndex.map { $0 + 1 }, text: focus.text)
+    }
+}
+
 /// What the generator asks the model for.
 enum PracticeGenerationRequest: Equatable, Sendable {
     /// Code for a passage, or an exercise on it.
     case passage(PracticeSelectionSeed)
-    /// A free-form request typed in the practice pane.
-    case instruction(String)
+    /// A free-form request typed in the practice pane, with the screen when the reader
+    /// left it attached.
+    case instruction(String, screen: PracticeScreenContext?)
     /// Repair a cell that raised an error.
     case fix(code: String, error: String)
 }
@@ -211,7 +231,16 @@ enum PracticePrompt {
             sections.append(seed.isExercise
                 ? "Write an exercise that makes the reader implement what this passage describes."
                 : "Write code that implements or demonstrates what this passage describes.")
-        case .instruction(let text):
+        case .instruction(let text, let screen):
+            if let screen {
+                let page = screen.pageNumber.map { ", page \($0)" } ?? ""
+                sections.append(
+                    "What the reader has on screen right now (the book's original text\(page)). "
+                        + "\"This\", \"the formula above\" and similar words in the request refer to it:\n\"\"\"\n\(screen.text)\n\"\"\""
+                )
+            } else {
+                sections.append("The reader's screen is not included with this request. If the request depends on what they are looking at, say so briefly and ask them to select the passage.")
+            }
             sections.append("The reader asks:\n\(text)")
         case .fix(let code, let error):
             sections.append("Failing cell:\n```python\n\(code)\n```")

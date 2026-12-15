@@ -19,6 +19,8 @@ struct PracticePaneView: View {
     @State private var isInstructionFocused = false
     @State private var focusTokens: [String: Int] = [:]
     @State private var editingMarkdownIDs: Set<String> = []
+    /// Whether typed requests carry the current screen; on until the reader takes it off.
+    @State private var includesScreen = true
     @AppStorage(PracticePreferences.runtimeKindKey) private var runtimeKindRawValue = PracticeRuntimeKind.local.rawValue
 
     var book: PracticeBook?
@@ -424,6 +426,13 @@ struct PracticePaneView: View {
     // MARK: - Composer
 
     private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PracticeScreenChip(paperID: book?.id, isIncluded: $includesScreen)
+            composerRow
+        }
+    }
+
+    private var composerRow: some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
@@ -462,10 +471,140 @@ struct PracticePaneView: View {
     private func submitInstruction() {
         let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        // Read at send time: the chip may show a screen the reader has since scrolled past.
+        let screen = includesScreen
+            ? ReadingScreenModel.shared.focus(for: book?.id).map(PracticeScreenContext.init)
+            : nil
         withSettings { settings in
-            center.generate(instruction: text, settings: settings, modelContext: modelContext)
+            center.generate(instruction: text, screen: screen, settings: settings, modelContext: modelContext)
             instruction = ""
         }
+    }
+}
+
+/// "Current screen · p. 44" above the composer, as an on/off pill: when on, the
+/// original-side text on the reader's screen goes with the request.
+private struct PracticeScreenChip: View {
+    @Environment(\.localizationBundle) private var bundle
+    var model: ReadingScreenModel = .shared
+    let paperID: UUID?
+    @Binding var isIncluded: Bool
+
+    var body: some View {
+        if let focus = model.focus(for: paperID) {
+            Toggle(isOn: $isIncluded) {
+                Label(title(for: focus), systemImage: "text.viewfinder")
+            }
+            .toggleStyle(PracticePillToggleStyle())
+            .help(isIncluded
+                  ? String(localized: "The text on the original side of the reader is sent with your request. Click to leave it out.", bundle: bundle)
+                  : String(localized: "Click to send the text on the original side of the reader with your request.", bundle: bundle))
+            .transition(.opacity)
+        }
+    }
+
+    /// Just the page; the icon and the tooltip say it is the screen. HTML has no pages.
+    private func title(for focus: ReadingFocus) -> String {
+        focus.pageIndex.map { AppLocalization.format("p. %lld", bundle: bundle, $0 + 1) }
+            ?? String(localized: "Current Screen", bundle: bundle)
+    }
+}
+
+/// A pill with a small switch at its leading end. The knob springs across like the
+/// system switch (and stretches while pressed); the track and pill tint fade with it.
+/// Off, the pill rests on the quiet secondary fill (Antigravity's pale blue-gray), so on
+/// reads as the stronger state. Under Reduce Motion the knob jumps and only colors fade.
+private struct PracticePillToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PracticePillToggle(configuration: configuration)
+    }
+}
+
+private struct PracticePillToggle: View {
+    let configuration: ToggleStyleConfiguration
+
+    var body: some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            configuration.label
+        }
+        .buttonStyle(PracticePillToggleButtonStyle(isOn: configuration.isOn))
+        // VoiceOver reads it as the switch it is, with its on/off state.
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
+private struct PracticePillToggleButtonStyle: ButtonStyle {
+    let isOn: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        PracticePillToggleBody(label: configuration.label, isOn: isOn, isPressed: configuration.isPressed)
+    }
+}
+
+private struct PracticePillToggleBody<Label: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pdfDisplayAppearance) private var displayAppearance
+    @State private var isHovering = false
+
+    let label: Label
+    let isOn: Bool
+    let isPressed: Bool
+
+    private static var trackSize: CGSize { CGSize(width: 22, height: 13) }
+    private static var knobDiameter: CGFloat { 9 }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            knobTrack
+            label
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+        }
+        .font(.system(size: ReadPaperFontSize.caption, weight: .medium))
+        .padding(.leading, 5)
+        .padding(.trailing, 10)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(pillFill))
+        .contentShape(Capsule())
+        .onHover { isHovering = $0 }
+        // Color only: these fade even under Reduce Motion.
+        .animation(.easeOut(duration: 0.14), value: isOn)
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+    }
+
+    private var knobTrack: some View {
+        let inset = (Self.trackSize.height - Self.knobDiameter) / 2
+        // The knob stretches toward the side it is about to travel to while pressed.
+        let knobWidth = Self.knobDiameter + (isPressed ? 3 : 0)
+        let travel = Self.trackSize.width - knobWidth - inset * 2
+        return Capsule()
+            .fill(isOn ? Color.accentColor : Color.primary.opacity(0.2))
+            .frame(width: Self.trackSize.width, height: Self.trackSize.height)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: knobWidth, height: Self.knobDiameter)
+                    .shadow(color: .black.opacity(0.18), radius: 0.6, y: 0.4)
+                    .offset(x: inset + (isOn ? travel : 0))
+                    // Movement: a spring, dropped under Reduce Motion.
+                    .readPaperAnimation(.spring(response: 0.28, dampingFraction: 0.72), value: isOn)
+                    .readPaperAnimation(.easeOut(duration: 0.12), value: isPressed)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var pillFill: Color {
+        if isOn {
+            return Color.accentColor.opacity(isPressed ? 0.2 : (isHovering ? 0.16 : 0.11))
+        }
+        return ReadPaperSecondaryFill.color(
+            colorScheme: colorScheme,
+            displayAppearance: displayAppearance,
+            level: isPressed ? 2 : (isHovering ? 1 : 0)
+        )
     }
 }
 

@@ -855,6 +855,26 @@ final class PracticeCenterTests: XCTestCase {
         XCTAssertEqual(saved.paperTitle, "Book")
     }
 
+    func testTypedRequestSendsTheScreenItWasGiven() async throws {
+        let prompts = PracticeLocked<[String]>([])
+        let (center, _) = makeCenter { request in
+            prompts.withValue { $0.append(request.messages[1].content) }
+            return "```python\nprint(1)\n```"
+        }
+        let (context, settings) = try makeContext()
+        center.open(paperID: UUID(), title: "Book")
+        center.generate(
+            instruction: "Plot the curve on screen",
+            screen: PracticeScreenContext(pageNumber: 12, text: "Figure 3.2 shows y = x squared."),
+            settings: settings,
+            modelContext: context
+        )
+        await waitUntil { center.generatingCellIDs.isEmpty }
+        XCTAssertTrue(prompts.current.first?.contains("Figure 3.2 shows y = x squared.") == true)
+        XCTAssertTrue(prompts.current.first?.contains("page 12") == true)
+        XCTAssertEqual(center.notebook?.cells.last?.source, "print(1)")
+    }
+
     func testFailedGenerationLeavesNoEmptyCells() async throws {
         let (center, _) = makeCenter { _ in "I cannot help with that." }
         let (context, settings) = try makeContext()
@@ -1007,5 +1027,51 @@ final class PracticeDisplayTests: XCTestCase {
 
         XCTAssertNil(PracticePassageMarkdown("> Just a quote someone typed.\n\nNo citation."))
         XCTAssertNil(PracticePassageMarkdown("# Heading"))
+    }
+}
+
+// MARK: - Current screen
+
+@MainActor
+final class PracticeScreenContextTests: XCTestCase {
+    func testTypedRequestCarriesTheScreenOrSaysItIsMissing() {
+        let screen = PracticeScreenContext(pageNumber: 44, text: "  softmax(x)_i = exp(x_i) / sum_j exp(x_j)  ")
+        let withScreen = PracticePrompt.messages(
+            for: .instruction("Implement this formula", screen: screen),
+            bookTitle: "Book",
+            previousCells: [],
+            kernelState: nil,
+            languageName: "English"
+        )[1].content
+        XCTAssertTrue(withScreen.contains("page 44"))
+        XCTAssertTrue(withScreen.contains("\"\"\"\nsoftmax(x)_i = exp(x_i) / sum_j exp(x_j)\n\"\"\""))
+        XCTAssertTrue(withScreen.contains("Implement this formula"))
+        XCTAssertLessThan(withScreen.range(of: "softmax")!.lowerBound, withScreen.range(of: "Implement this")!.lowerBound)
+
+        let without = PracticePrompt.messages(
+            for: .instruction("Implement this formula", screen: nil),
+            bookTitle: "Book",
+            previousCells: [],
+            kernelState: nil,
+            languageName: "English"
+        )[1].content
+        XCTAssertTrue(without.contains("screen is not included"))
+        XCTAssertEqual(PracticeScreenContext(pageNumber: nil, text: String(repeating: "x", count: 9000)).text.count, PracticeScreenContext.maxCharacters)
+    }
+
+    func testOnlyTheOriginalSideReachesTheScreenModel() {
+        let paperID = UUID()
+        let original = UUID()
+        let translated = UUID()
+        let model = ReadingScreenModel.shared
+        let sink = ReadingFocusSink(paperID: paperID, attachmentIDs: [original], model: LearningEchoModel(load: { ([], []) }, similarity: nil))
+        sink.report(attachmentID: translated, pageIndex: 3, text: "Translated text")
+        XCTAssertNotEqual(model.focus?.text, "Translated text")
+        sink.report(attachmentID: original, pageIndex: 3, text: "Original text")
+        XCTAssertEqual(model.focus(for: paperID)?.text, "Original text")
+        XCTAssertEqual(model.focus(for: paperID)?.pageIndex, 3)
+        XCTAssertNil(model.focus(for: UUID()), "Another book's screen is not offered")
+        sink.report(attachmentID: original, pageIndex: 4, text: "   ")
+        XCTAssertNil(model.focus(for: paperID), "A blank screen is not offered")
     }
 }
