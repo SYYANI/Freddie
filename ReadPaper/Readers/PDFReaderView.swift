@@ -802,6 +802,9 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         context.coordinator.applyNoteNavigationIfNeeded(noteNavigationRequest, in: view)
         context.coordinator.readingFocusSink = context.environment.readingFocusSink
         context.coordinator.observeEchoMarks(in: view)
+        #if os(macOS)
+        context.coordinator.observePassagePreview(paperID: paperID, in: view)
+        #endif
         context.coordinator.observeOutlineGeometry(in: view)
         context.coordinator.applyFindRequest(findRequest, in: view)
         context.coordinator.applySidenoteAnchors(
@@ -1383,6 +1386,8 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
         func detach() {
             #if os(macOS)
             clearRenderedPages()
+            PassagePreviewModel.shared.stopObserving(owner: self)
+            clearPassagePreview()
             #endif
             clearProgrammaticPageRestore()
             onFindStatusChanged = nil
@@ -2037,6 +2042,69 @@ struct PDFReaderView: PlatformPDFViewRepresentable {
             annotation.border = border
             return annotation
         }
+
+        // MARK: Passage preview
+
+        #if os(macOS)
+        private var passagePreviewPaperID: UUID?
+        private var passagePreviewAnnotations: [PDFAnnotation] = []
+
+        func observePassagePreview(paperID: UUID?, in pdfView: PDFView) {
+            passagePreviewPaperID = paperID
+            PassagePreviewModel.shared.observe(owner: self) { [weak self, weak pdfView] request in
+                guard let self, let pdfView else { return }
+                self.applyPassagePreview(request, in: pdfView)
+            }
+        }
+
+        /// Highlights the previewed passage with in-memory annotations, like citation marks,
+        /// and says whether it is on screen. The view does not move.
+        private func applyPassagePreview(_ request: PassagePreviewRequest?, in pdfView: PDFView) {
+            clearPassagePreview()
+            guard let request,
+                  request.paperID == passagePreviewPaperID,
+                  request.attachmentID == nil || request.attachmentID == attachmentID,
+                  let pageIndex = request.pageIndex,
+                  let document = pdfView.document,
+                  document.pageCount > 0 else { return }
+            let clampedIndex = min(max(0, pageIndex), document.pageCount - 1)
+            guard let page = document.page(at: clampedIndex) else { return }
+
+            var rect = page.bounds(for: .cropBox)
+            let candidates = [request.quote, String(request.quote.prefix(PaperCitation.quotePrefixLength))]
+            if let passage = candidates.lazy.compactMap({
+                Self.passageLineBounds(of: $0, onPageAt: clampedIndex, in: document)
+            }).first {
+                for bounds in passage.lines {
+                    let annotation = PDFAnnotation(bounds: bounds, forType: .highlight, withProperties: nil)
+                    annotation.color = NSColor.systemBlue.withAlphaComponent(0.28)
+                    page.addAnnotation(annotation)
+                    passagePreviewAnnotations.append(annotation)
+                }
+                rect = passage.lines.dropFirst().reduce(passage.lines[0]) { $0.union($1) }
+            }
+            let onScreen = pdfView.convert(rect, from: page)
+            let visible = pdfView.bounds
+            let pageNumber = clampedIndex + 1
+            let placement: PassagePreviewPlacement
+            if onScreen.intersects(visible) {
+                placement = .visible
+            } else if onScreen.midY > visible.midY {
+                // PDFView is not flipped: larger y is higher on screen.
+                placement = pdfView.isFlipped ? .below(page: pageNumber) : .above(page: pageNumber)
+            } else {
+                placement = pdfView.isFlipped ? .above(page: pageNumber) : .below(page: pageNumber)
+            }
+            PassagePreviewModel.shared.report(placement, for: request.id)
+        }
+
+        private func clearPassagePreview() {
+            for annotation in passagePreviewAnnotations {
+                annotation.page?.removeAnnotation(annotation)
+            }
+            passagePreviewAnnotations = []
+        }
+        #endif
 
         // MARK: Citation marks
 

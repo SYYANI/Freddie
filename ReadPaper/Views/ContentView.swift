@@ -343,6 +343,7 @@ private struct LibraryWindow: View {
             onAskAgentWithEchoes: { echoes in
                 askAgentFromEchoes(echoes, activePaper: paper)
             },
+            onWriteCode: writePracticeCode,
             isLibraryEmpty: papers.isEmpty,
             onAddPaper: { isAddingPaper = true }
         )
@@ -600,6 +601,7 @@ private struct LibraryWindow: View {
                 openWindow(id: MainWindowScene.id)
             }
             WritingLibrary.shared.loadIfNeeded()
+            PracticeCenter.shared.follow(selectedPaper.map { PracticeBook(id: $0.id, title: $0.title) })
             let restoredSettings = ensureSettings()
             if !didRestoreInitialSelection {
                 didRestoreInitialSelection = true
@@ -637,6 +639,7 @@ private struct LibraryWindow: View {
                 ReadingResumeStore.shared.noteOpened(newValue)
             }
             ReadingResumeStore.shared.flush()
+            PracticeCenter.shared.follow(selectedPaper.map { PracticeBook(id: $0.id, title: $0.title) })
         }
     }
 
@@ -936,6 +939,21 @@ private struct LibraryWindow: View {
         ResearchAgentCenter.shared.collect(selection)
         guard !AgentWindowState.shared.isOpen else { return }
         inspectorModeRawValue = InspectorMode.agent.rawValue
+        if isInspectorCollapsed {
+            inspectorCollapsedBinding.wrappedValue = false
+        }
+    }
+
+    /// Writes code for a passage into the book's practice notebook and shows it: in the
+    /// practice window when it is open, otherwise in the inspector.
+    private func writePracticeCode(_ seed: PracticeSelectionSeed) {
+        guard let settings else { return }
+        PracticeCenter.shared.generate(from: seed, settings: settings, modelContext: modelContext)
+        if PracticeWindowState.shared.isOpen {
+            openWindow(id: PracticeWindowScene.id)
+            return
+        }
+        inspectorModeRawValue = InspectorMode.practice.rawValue
         if isInspectorCollapsed {
             inspectorCollapsedBinding.wrappedValue = false
         }

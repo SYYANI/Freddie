@@ -10,6 +10,7 @@ private enum SettingsTab: String, Hashable {
     case digest
     case providers
     case models
+    case practice
 }
 
 /// Opens Settings on the quick setup card from elsewhere in the app. A guide the
@@ -506,6 +507,14 @@ private struct SettingsForm: View {
                 .tabItem {
                     Label(settingsTabTitle(.models), systemImage: "sparkles.rectangle.stack")
                 }
+
+            tabContent(for: .practice) {
+                PracticeSettingsView(models: sortedModels, modelDisplayName: modelDisplayName)
+            }
+                .tag(SettingsTab.practice)
+                .tabItem {
+                    Label(settingsTabTitle(.practice), systemImage: "chevron.left.forwardslash.chevron.right")
+                }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -614,6 +623,8 @@ private struct SettingsForm: View {
             return String(localized: "Providers", bundle: bundle)
         case .models:
             return String(localized: "Models", bundle: bundle)
+        case .practice:
+            return String(localized: "Practice", bundle: bundle)
         }
     }
 
@@ -3074,7 +3085,7 @@ private struct SettingsFieldRow<Content: View>: View {
 
 // Settings text fields draw the shared translucent well (`readPaperFieldWell`)
 // around a borderless native field, which reports focus so the well can show it.
-private struct SettingsPlainTextField: View {
+struct SettingsPlainTextField: View {
     let placeholder: String
     let accessibilityLabel: String
     @Binding var text: String
@@ -3105,7 +3116,7 @@ private struct SettingsPlainTextField: View {
     }
 }
 
-private struct SettingsSecureTextField: View {
+struct SettingsSecureTextField: View {
     let placeholder: String
     let accessibilityLabel: String
     @Binding var text: String

@@ -140,6 +140,8 @@ struct ReaderPaneView: View {
     /// Option-click Ask Agent: set the selected passage aside for the next question.
     var onCollectForAgent: ((ResearchAgentSelectionSeed) -> Void)? = nil
     var onAskAgentWithEchoes: (([LearningEcho]) -> Void)? = nil
+    /// Turns a selected passage into practice code in the book's notebook.
+    var onWriteCode: ((PracticeSelectionSeed) -> Void)? = nil
     var writingLibrary: WritingLibrary = .shared
     /// Whether the library has no papers yet, for the empty reader's call to action.
     var isLibraryEmpty = false
@@ -2336,6 +2338,13 @@ struct ReaderPaneView: View {
             QuickTranslationBubbleLayer(translation: quickTranslation, anchor: selectionAnchor)
                 .zIndex(9)
 
+            // Only this layer observes the preview, so hovering a passage anchor never
+            // redraws the reader.
+            if paper != nil {
+                PassagePreviewIndicatorLayer()
+                    .zIndex(9)
+            }
+
             EchoFanLayer(
                 currentPaperID: paper?.id,
                 onOpenCitation: onOpenCitation,
@@ -2375,6 +2384,9 @@ struct ReaderPaneView: View {
                     },
                     onCollectForAgent: onCollectForAgent == nil ? nil : { @MainActor selection in
                         collectSelectionForAgent(selection)
+                    },
+                    onWriteCode: onWriteCode == nil ? nil : { @MainActor selection, isExercise in
+                        writeCode(for: selection, isExercise: isExercise)
                     }
                 )
                 // The overlay fills the reader, so `.move(edge:)` would slide it by the whole
@@ -4218,6 +4230,26 @@ struct ReaderPaneView: View {
         }
         clearSelectionAssistant()
         onLaunchAgent(effectivePrompt, seed)
+    }
+
+    private func writeCode(for selection: NoteSelectionContext, isExercise: Bool) {
+        guard let onWriteCode, let currentPaper = paper,
+              let quote = selection.trimmedQuote, !quote.isEmpty else { return }
+        onWriteCode(PracticeSelectionSeed(
+            paperID: currentPaper.id,
+            paperTitle: currentPaper.title,
+            quote: quote,
+            localContext: selection.localContext,
+            citation: PaperCitation(paperID: currentPaper.id, selection: selection),
+            isExercise: isExercise,
+            citationLabel: PaperCitation.label(
+                authors: currentPaper.authors,
+                title: currentPaper.title,
+                year: currentPaper.publishedAt.map { Calendar(identifier: .gregorian).component(.year, from: $0) },
+                pageIndex: selection.pageIndex
+            )
+        ))
+        clearSelectionAssistant()
     }
 
     private func collectSelectionForAgent(_ selection: NoteSelectionContext) {

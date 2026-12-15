@@ -217,6 +217,37 @@ struct LLMRouteResolver {
         throw firstError ?? LLMRouteError.agentModelNotSelected
     }
 
+    /// The model that writes practice code. Priority: dedicated Practice slot -> Research
+    /// Agent -> Reading Assistant -> HTML -> PDF model. Does not read the API key.
+    func resolvePracticeRouteSnapshot(
+        settings: AppSettings,
+        modelContext: ModelContext
+    ) throws -> LLMModelRouteSnapshot {
+        func stored(_ key: String) -> UUID? {
+            userDefaults.string(forKey: key).flatMap(UUID.init(uuidString:))
+        }
+        let candidates = [
+            stored(PracticeModelPreference.modelProfileIDKey),
+            stored(ResearchAgentPreferences.modelProfileIDKey),
+            stored(SelectionAssistantPreferences.selectedModelProfileIDKey),
+            settings.selectedHTMLModelProfileID,
+            settings.selectedPDFModelProfileID,
+        ]
+        var firstError: Error?
+        for modelID in candidates.compactMap({ $0 }) {
+            do {
+                return try resolveSnapshotWithSavedAPIKey(
+                    selectedModelID: modelID,
+                    missingSelectionError: .assistantModelNotSelected,
+                    modelContext: modelContext
+                )
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        throw firstError ?? LLMRouteError.assistantModelNotSelected
+    }
+
     func resolveAgentRoute(
         settings: AppSettings,
         modelContext: ModelContext

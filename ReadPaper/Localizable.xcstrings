@@ -74,6 +74,17 @@
     "%@" : {
 
     },
+    "%@ · not connected" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 未连接"
+          }
+        }
+      }
+    },
     "%@ (conflict copy)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -87,6 +98,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@（冲突副本）"
+          }
+        }
+      }
+    },
+    "%@ (not available)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（不可用）"
           }
         }
       }
@@ -376,6 +398,17 @@
         }
       }
     },
+    "⋯ %lld unchanged lines" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⋯ %lld 行未改动"
+          }
+        }
+      }
+    },
     "1. Connect a translation service" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -553,6 +586,17 @@
         }
       }
     },
+    "Account" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号"
+          }
+        }
+      }
+    },
     "Actions" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -613,6 +657,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加 arXiv ID、arXiv URL、网页 URL，或本地 PDF。使用翻译前，请先打开 Settings，至少保存一个 LLM provider API key 和模型配置。"
+          }
+        }
+      }
+    },
+    "Add Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加单元格"
           }
         }
       }
@@ -877,6 +932,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anthropic Messages API"
+          }
+        }
+      }
+    },
+    "Any Jupyter Server or JupyterLab you can reach, for example a GPU machine through an SSH tunnel (ssh -L 8888:localhost:8888 host). Code runs there with that server's permissions." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何能访问到的 Jupyter Server 或 JupyterLab，例如通过 SSH 隧道连接的 GPU 机器（ssh -L 8888:localhost:8888 host）。代码以该服务器的权限运行。"
           }
         }
       }
@@ -1248,6 +1313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在合成译文 PDF…"
+          }
+        }
+      }
+    },
+    "Assigning a Colab runtime (%@)…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在分配 Colab 运行时（%@）…"
           }
         }
       }
@@ -2060,6 +2135,16 @@
         }
       }
     },
+    "Checking your Colab runtime…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查 Colab 运行时…"
+          }
+        }
+      }
+    },
     "Choose" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2310,6 +2395,17 @@
         }
       }
     },
+    "Clear All Outputs" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除所有输出"
+          }
+        }
+      }
+    },
     "Clear Filter" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2385,6 +2481,28 @@
         }
       }
     },
+    "Client ID" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "客户端 ID"
+          }
+        }
+      }
+    },
+    "Client Secret" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "客户端密钥"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2436,6 +2554,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "代码"
+          }
+        }
+      }
+    },
+    "Code Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代码单元格"
+          }
+        }
+      }
+    },
+    "Colab API error (HTTP %lld%@): %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab API 错误（HTTP %1$lld%2$@）：%3$@"
+          }
+        }
+      }
+    },
+    "Colab could not assign a runtime%@: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab 无法分配运行时%1$@：%2$@"
+          }
+        }
+      }
+    },
+    "Colab did not finish assigning a runtime in time. Try again in a moment." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab 没能及时分配好运行时，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Colab runs under your own Google Cloud project: enable the Colab API there, set up the OAuth consent screen (add yourself as a test user), and create an OAuth client of type Desktop app. Paste its client ID and secret here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab 在你自己的 Google Cloud 项目下运行：在项目里启用 Colab API，配置 OAuth 同意屏幕（把自己加为测试用户），再创建一个“桌面应用”类型的 OAuth 客户端，把它的客户端 ID 和密钥粘贴到这里。"
           }
         }
       }
@@ -2666,6 +2835,27 @@
         }
       }
     },
+    "Connected. Kernels: %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接。可用内核：%@"
+          }
+        }
+      }
+    },
+    "Connecting to the Jupyter server…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接 Jupyter 服务器…"
+          }
+        }
+      }
+    },
     "Consulted, not cited in the answer" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2689,6 +2879,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目录"
+          }
+        }
+      }
+    },
+    "Continue in your browser…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在浏览器中继续…"
           }
         }
       }
@@ -2749,6 +2950,28 @@
         }
       }
     },
+    "Convert to Code Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转换为代码单元格"
+          }
+        }
+      }
+    },
+    "Convert to Text Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转换为文字单元格"
+          }
+        }
+      }
+    },
     "Copy BabelDOC Log Path" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2767,6 +2990,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制文摘"
+          }
+        }
+      }
+    },
+    "Copy Image" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝图像"
           }
         }
       }
@@ -2951,6 +3185,16 @@
         }
       }
     },
+    "Creating a Python %@ environment…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在创建 Python %@ 环境…"
+          }
+        }
+      }
+    },
     "Creating library entry" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3074,6 +3318,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除"
+          }
+        }
+      }
+    },
+    "Delete Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除单元格"
           }
         }
       }
@@ -3307,6 +3562,17 @@
         }
       }
     },
+    "Describe code to try…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描述想试的代码…"
+          }
+        }
+      }
+    },
     "Detect" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3428,6 +3694,39 @@
       }
     },
     "Disabled" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放弃"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开连接"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
@@ -3660,6 +3959,17 @@
         }
       }
     },
+    "Edit" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
     "Edit Authors" : {
       "localizations" : {
         "en" : {
@@ -3838,6 +4148,16 @@
     "Enter one preferred term mapping per line, for example “large language model = 大语言模型”. The glossary is optional and is used as reference context by both HTML and PDF translation." : {
 
     },
+    "Enter the address of your Jupyter server in Settings › Practice." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“设置 › 练习”中填写 Jupyter 服务器地址。"
+          }
+        }
+      }
+    },
     "Enter the note to attach at this PDF position." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3845,6 +4165,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入要附加到此 PDF 位置的批注。"
+          }
+        }
+      }
+    },
+    "Enter the OAuth client ID and client secret of your Google Cloud project first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先填写 Google Cloud 项目的 OAuth 客户端 ID 和客户端密钥。"
           }
         }
       }
@@ -3878,6 +4208,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "错误：%1$@"
+          }
+        }
+      }
+    },
+    "Exercise" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "练习题"
           }
         }
       }
@@ -4181,6 +4522,17 @@
         }
       }
     },
+    "Extra Packages" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额外的包"
+          }
+        }
+      }
+    },
     "Extracting LaTeX structure for PDF translation..." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4438,6 +4790,17 @@
         }
       }
     },
+    "Finishing sign-in…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在完成登录…"
+          }
+        }
+      }
+    },
     "First %d Pages" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4467,6 +4830,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加第一篇论文"
+          }
+        }
+      }
+    },
+    "Fix with Agent" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Agent 修复"
           }
         }
       }
@@ -4605,6 +4979,36 @@
         }
       }
     },
+    "Freddie asks Colab for a runtime when you first run a cell and keeps it until you release it or Colab reclaims it after a while without use. Free accounts get CPU and, when available, T4 GPUs." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一次运行单元格时，Freddie 会向 Colab 申请一个运行时，并一直保留，直到你释放它，或闲置一段时间后被 Colab 回收。免费账号可用 CPU，有空闲时也可用 T4 GPU。"
+          }
+        }
+      }
+    },
+    "Freddie could not wait for the Google sign-in response: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freddie 无法等待 Google 登录回调：%@"
+          }
+        }
+      }
+    },
+    "Freddie keeps its own Python environment for practice code, managed with uv. The first run downloads Python and the packages (about 300 MB)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freddie 为练习代码单独维护一个 Python 环境，由 uv 管理。第一次运行时会下载 Python 和依赖包（约 300 MB）。"
+          }
+        }
+      }
+    },
     "Freddie reads each page image with a vision model, translates the text, and typesets it on the original page layout. Use this for scans and for PDFs whose text layer is unreliable." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4612,6 +5016,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Freddie 会用视觉模型读取每页图像，翻译文字，再按原页面版式重新排版。适用于扫描件，以及文字层不可靠的 PDF。"
+          }
+        }
+      }
+    },
+    "Free" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费版"
           }
         }
       }
@@ -4744,6 +5159,17 @@
         }
       }
     },
+    "Generated" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成的代码"
+          }
+        }
+      }
+    },
     "Generated by Freddie" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4854,6 +5280,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳到它的出处"
+          }
+        }
+      }
+    },
+    "Google Colab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Colab"
+          }
+        }
+      }
+    },
+    "Google did not return an authorization code." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 没有返回授权码。"
+          }
+        }
+      }
+    },
+    "Google OAuth Client" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google OAuth 客户端"
+          }
+        }
+      }
+    },
+    "Google rejected the token request (HTTP %lld): %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 拒绝了令牌请求（HTTP %1$lld）：%2$@"
+          }
+        }
+      }
+    },
+    "Google sent a token response Freddie cannot read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 返回的令牌响应无法解析。"
+          }
+        }
+      }
+    },
+    "Google sign-in timed out. Try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 登录超时，请重试。"
+          }
+        }
+      }
+    },
+    "Google sign-in was not completed: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 登录未完成：%@"
           }
         }
       }
@@ -4996,6 +5492,17 @@
         }
       }
     },
+    "Hide Solution" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏答案"
+          }
+        }
+      }
+    },
     "Hide/Restore" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5025,6 +5532,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高"
+          }
+        }
+      }
+    },
+    "High RAM" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高内存"
           }
         }
       }
@@ -5539,6 +6056,17 @@
         }
       }
     },
+    "Insert Code Cell Below" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在下方插入代码单元格"
+          }
+        }
+      }
+    },
     "Insert Image…" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5567,6 +6095,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "插入占位符"
+          }
+        }
+      }
+    },
+    "Insert Text Cell Below" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在下方插入文字单元格"
           }
         }
       }
@@ -5604,6 +6143,17 @@
         }
       }
     },
+    "Install Packages" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装依赖包"
+          }
+        }
+      }
+    },
     "Install source" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5615,6 +6165,27 @@
         }
       }
     },
+    "Installed with numpy, matplotlib and pandas the next time the environment is prepared. A cell can also run %pip install." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次准备环境时会和 numpy、matplotlib、pandas 一起安装。也可以在单元格里运行 %pip install。"
+          }
+        }
+      }
+    },
+    "Installing %@…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在安装 %@…"
+          }
+        }
+      }
+    },
     "Installing BabelDOC..." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5622,6 +6193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在安装 BabelDOC..."
+          }
+        }
+      }
+    },
+    "Installing uv…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在安装 uv…"
           }
         }
       }
@@ -5655,6 +6236,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "界面与本地化"
+          }
+        }
+      }
+    },
+    "Interrupt" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中断"
           }
         }
       }
@@ -5763,6 +6355,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "期刊文章"
+          }
+        }
+      }
+    },
+    "Jupyter Server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jupyter 服务器"
           }
         }
       }
@@ -6306,6 +6908,16 @@
         }
       }
     },
+    "Looking for a fix…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在寻找修复方法…"
+          }
+        }
+      }
+    },
     "Low" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6324,6 +6936,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果 Provider 提示触发速率限制，可调低并发数或 QPS。"
+          }
+        }
+      }
+    },
+    "Machine" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机器类型"
           }
         }
       }
@@ -6744,6 +7367,17 @@
         }
       }
     },
+    "Move Down" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移"
+          }
+        }
+      }
+    },
     "Move to Folder" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6783,6 +7417,17 @@
         }
       }
     },
+    "Move Up" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移"
+          }
+        }
+      }
+    },
     "Name" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6812,6 +7457,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建"
+          }
+        }
+      }
+    },
+    "New Code Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建代码单元格"
           }
         }
       }
@@ -6960,6 +7616,16 @@
         }
       }
     },
+    "No free local port was found for the Jupyter server." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到可供 Jupyter 服务器使用的本地端口。"
+          }
+        }
+      }
+    },
     "No HTML attachment is available for this paper." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6978,6 +7644,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可用的 HTML"
+          }
+        }
+      }
+    },
+    "No kernel is running. Connect a runtime first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有正在运行的内核，请先连接运行时。"
           }
         }
       }
@@ -7161,6 +7837,17 @@
         }
       }
     },
+    "No practice code yet" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有练习代码"
+          }
+        }
+      }
+    },
     "No reliable headings were found." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7316,6 +8003,17 @@
         }
       }
     },
+    "Not installed yet" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未安装"
+          }
+        }
+      }
+    },
     "Not Related" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7390,6 +8088,17 @@
         }
       }
     },
+    "OAuth client saved." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth 客户端已保存。"
+          }
+        }
+      }
+    },
     "Official PyPI" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7445,12 +8154,33 @@
         }
       }
     },
+    "Only Jupyter notebook format 4 is supported." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只支持 Jupyter Notebook 格式 4。"
+          }
+        }
+      }
+    },
     "Open" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开"
+          }
+        }
+      }
+    },
+    "Open a book to practice" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开一本书开始练习"
           }
         }
       }
@@ -7479,6 +8209,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启动时打开"
+          }
+        }
+      }
+    },
+    "Open Google Cloud Console" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Google Cloud 控制台"
           }
         }
       }
@@ -7533,6 +8274,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在写作窗口中打开"
+          }
+        }
+      }
+    },
+    "Open Notebook in Default App" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用默认应用打开笔记本"
+          }
+        }
+      }
+    },
+    "Open Practice in Separate Window" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在独立窗口中打开练习"
           }
         }
       }
@@ -7625,6 +8388,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在浏览器中打开网页"
+          }
+        }
+      }
+    },
+    "Optional" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可选"
           }
         }
       }
@@ -7975,6 +8749,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在解析 LaTeX 源码..."
+          }
+        }
+      }
+    },
+    "Passage" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文"
+          }
+        }
+      }
+    },
+    "Passage · p. %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文 · 第 %lld 页"
           }
         }
       }
@@ -8330,6 +9126,38 @@
         }
       }
     },
+    "Practice" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "练习"
+          }
+        }
+      }
+    },
+    "Practice in a Separate Window" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在独立窗口中练习"
+          }
+        }
+      }
+    },
+    "Practice Settings…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "练习设置…"
+          }
+        }
+      }
+    },
     "Preparing arXiv LaTeX source..." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8402,6 +9230,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在准备翻译扫描版 PDF…"
+          }
+        }
+      }
+    },
+    "Preparing the local Python environment…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在准备本地 Python 环境…"
           }
         }
       }
@@ -8651,6 +9489,28 @@
         }
       }
     },
+    "Python %@, installed" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Python %@，已安装"
+          }
+        }
+      }
+    },
+    "Python Environment" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Python 环境"
+          }
+        }
+      }
+    },
     "Question: %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8669,6 +9529,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快速阅读笔记会始终附着在当前论文上。"
+          }
+        }
+      }
+    },
+    "Quota Project" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配额项目"
           }
         }
       }
@@ -9055,6 +9926,28 @@
         }
       }
     },
+    "Release Colab Runtime" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "释放 Colab 运行时"
+          }
+        }
+      }
+    },
+    "Release Runtime" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "释放运行时"
+          }
+        }
+      }
+    },
     "Remove" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9133,6 +10026,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除设备凭证…"
+          }
+        }
+      }
+    },
+    "Remove Environment" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除环境"
           }
         }
       }
@@ -9267,6 +10171,28 @@
         }
       }
     },
+    "Replace" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换"
+          }
+        }
+      }
+    },
+    "Replace and Run" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换并运行"
+          }
+        }
+      }
+    },
     "Report" : {
       "comment" : "Bibliographic item type (Zotero item type name)",
       "localizations" : {
@@ -9358,6 +10284,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Responses API"
+          }
+        }
+      }
+    },
+    "Restart Kernel" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重启内核"
           }
         }
       }
@@ -9479,6 +10416,50 @@
         }
       }
     },
+    "Run All" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部运行"
+          }
+        }
+      }
+    },
+    "Run Cell (⌘↩)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行单元格（⌘↩）"
+          }
+        }
+      }
+    },
+    "Run Cells Up to Here" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行到此处为止的单元格"
+          }
+        }
+      }
+    },
+    "Run Code On" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代码运行于"
+          }
+        }
+      }
+    },
     "Run PDF translation first to compare the original and translated versions side by side." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9501,6 +10482,16 @@
         }
       }
     },
+    "Running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中"
+          }
+        }
+      }
+    },
     "Save" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9519,6 +10510,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存为笔记"
+          }
+        }
+      }
+    },
+    "Save Client" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存客户端"
           }
         }
       }
@@ -9569,6 +10571,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存模型后生效。"
+          }
+        }
+      }
+    },
+    "Save Token" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存令牌"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存"
           }
         }
       }
@@ -9861,6 +10885,17 @@
         }
       }
     },
+    "Select a passage and choose Write Code, or describe what to try below." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中一段原文后点“写成代码”，或在下方描述想试的代码。"
+          }
+        }
+      }
+    },
     "Select a provider for the model." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10046,6 +11081,17 @@
         }
       }
     },
+    "Server URL" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器地址"
+          }
+        }
+      }
+    },
     "Set an export directory in Settings > Digest before exporting Markdown." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10078,6 +11124,17 @@
         }
       }
     },
+    "Set Up Now" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即安装"
+          }
+        }
+      }
+    },
     "Set Up Translation…" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10096,6 +11153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置…"
+          }
+        }
+      }
+    },
+    "Setting up the Python environment failed:\n%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Python 环境准备失败：\n%@"
           }
         }
       }
@@ -10227,6 +11294,17 @@
         }
       }
     },
+    "Show Changes Only" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看改动"
+          }
+        }
+      }
+    },
     "Show Guide Again" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10271,6 +11349,17 @@
         }
       }
     },
+    "Show Notebook in Finder" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中显示笔记本"
+          }
+        }
+      }
+    },
     "Show PDF Zoom Buttons" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10293,6 +11382,17 @@
         }
       }
     },
+    "Show Solution" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示答案"
+          }
+        }
+      }
+    },
     "Show what your learning record says about this" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10300,6 +11400,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看学习记录里关于它的内容"
+          }
+        }
+      }
+    },
+    "Show Whole Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看完整代码"
           }
         }
       }
@@ -10321,6 +11432,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示或隐藏收集的原文"
+          }
+        }
+      }
+    },
+    "Shows the passage in the reader" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在阅读器中显示原文"
+          }
+        }
+      }
+    },
+    "Sign in with Google in Settings › Practice to run code on Colab." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要在 Colab 上运行代码，请先在“设置 › 练习”中登录 Google。"
+          }
+        }
+      }
+    },
+    "Sign in with Google to use Colab." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请登录 Google 以使用 Colab。"
+          }
+        }
+      }
+    },
+    "Sign In with Google…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Google 登录…"
+          }
+        }
+      }
+    },
+    "Sign Out" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出登录"
+          }
+        }
+      }
+    },
+    "Sign-in was not completed. You can close this tab and return to Freddie." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录未完成。可以关闭此标签页并回到 Freddie。"
+          }
+        }
+      }
+    },
+    "Signed in" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已登录"
+          }
+        }
+      }
+    },
+    "Signed in. You can close this tab and return to Freddie." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已登录。可以关闭此标签页并回到 Freddie。"
           }
         }
       }
@@ -10442,6 +11637,26 @@
         }
       }
     },
+    "Starting a Python kernel…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动 Python 内核…"
+          }
+        }
+      }
+    },
+    "Starting the local Jupyter server…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动本地 Jupyter 服务器…"
+          }
+        }
+      }
+    },
     "Statute" : {
       "comment" : "Bibliographic item type (Zotero item type name)",
       "localizations" : {
@@ -10460,6 +11675,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第 %1$d/%2$d 步"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
           }
         }
       }
@@ -10492,6 +11718,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除线"
+          }
+        }
+      }
+    },
+    "Subscription" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅"
           }
         }
       }
@@ -10745,6 +11982,17 @@
         }
       }
     },
+    "Test Connection" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试连接"
+          }
+        }
+      }
+    },
     "Test model" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10871,6 +12119,17 @@
         }
       }
     },
+    "Text Cell" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字单元格"
+          }
+        }
+      }
+    },
     "The agent conversation could not be found." : {
       "localizations" : {
         "zh-Hans" : {
@@ -10952,6 +12211,37 @@
         }
       }
     },
+    "The Colab API sent a response Freddie cannot read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab API 返回的响应无法解析。"
+          }
+        }
+      }
+    },
+    "The Colab runtime has no connection information yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab 运行时还没有连接信息。"
+          }
+        }
+      }
+    },
+    "The Colab runtime was released." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colab 运行时已释放。"
+          }
+        }
+      }
+    },
     "The configured export directory is unavailable: %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10970,6 +12260,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已配置的导出目录不可用。"
+          }
+        }
+      }
+    },
+    "The connection to the kernel was closed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与内核的连接已断开。"
           }
         }
       }
@@ -11082,6 +12382,27 @@
         }
       }
     },
+    "The Google Cloud project ID billed for Colab API quota (sent as x-goog-user-project). Leave empty to use the OAuth client's project." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于计算 Colab API 配额的 Google Cloud 项目 ID（以 x-goog-user-project 发送）。留空则使用 OAuth 客户端所在的项目。"
+          }
+        }
+      }
+    },
+    "The Google sign-in response did not match this request. Try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google 登录回调与本次请求不匹配，请重试。"
+          }
+        }
+      }
+    },
     "The HTML content took too long to load. Please try exporting again." : {
       "localizations" : {
         "en" : {
@@ -11094,6 +12415,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HTML 内容加载超时，请重试导出。"
+          }
+        }
+      }
+    },
+    "The Jupyter server address is not a valid http or https URL." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jupyter 服务器地址不是有效的 http 或 https 地址。"
+          }
+        }
+      }
+    },
+    "The Jupyter server answered with HTTP %lld.%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jupyter 服务器返回 HTTP %1$lld。%2$@"
+          }
+        }
+      }
+    },
+    "The Jupyter server sent a response Freddie cannot read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jupyter 服务器返回的响应无法解析。"
+          }
+        }
+      }
+    },
+    "The kernel restarted before the cell finished." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单元格运行结束前内核已重启。"
           }
         }
       }
@@ -11125,6 +12486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LaTeX 译稿未通过结构校验。"
+          }
+        }
+      }
+    },
+    "The local Jupyter server did not start:\n%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 Jupyter 服务器未能启动：\n%@"
           }
         }
       }
@@ -11248,6 +12619,16 @@
         }
       }
     },
+    "The model's answer contained no Python code block." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型的回答里没有 Python 代码块。"
+          }
+        }
+      }
+    },
     "The model's answer could not be read as a learning record." : {
       "localizations" : {
         "zh-Hans" : {
@@ -11268,12 +12649,83 @@
         }
       }
     },
+    "The next run switches to the runtime chosen here." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次运行时会切换到这里选择的运行时。"
+          }
+        }
+      }
+    },
     "the output was far longer than the source" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "输出远长于原文"
+          }
+        }
+      }
+    },
+    "The passage is above" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文在上方"
+          }
+        }
+      }
+    },
+    "The passage is above, on page %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文在上方，第 %lld 页"
+          }
+        }
+      }
+    },
+    "The passage is below" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文在下方"
+          }
+        }
+      }
+    },
+    "The passage is below, on page %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文在下方，第 %lld 页"
+          }
+        }
+      }
+    },
+    "The passage is not on screen · click to go there" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文不在当前视图 · 点击锚点前往"
+          }
+        }
+      }
+    },
+    "The passage is on page %lld · click to go there" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文在第 %lld 页 · 点击锚点前往"
           }
         }
       }
@@ -11315,6 +12767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF 翻译工具与阅读器分开管理。在这里更新它，可以在需要整篇 PDF 翻译时保持 BabelDOC 路由可用。"
+          }
+        }
+      }
+    },
+    "The practice notebook file is not a Jupyter notebook." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "练习笔记本文件不是 Jupyter Notebook。"
           }
         }
       }
@@ -11989,6 +13451,16 @@
         }
       }
     },
+    "This Mac" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机"
+          }
+        }
+      }
+    },
     "This note will be permanently removed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11996,6 +13468,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这条笔记将被永久删除。"
+          }
+        }
+      }
+    },
+    "This notebook was saved by a newer version of Freddie. It is read-only here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个笔记本由更新版本的 Freddie 保存，在这里只读。"
           }
         }
       }
@@ -12118,6 +13600,16 @@
         }
       }
     },
+    "This practice notebook was saved by a newer version of Freddie and is read-only." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个练习笔记本由更新版本的 Freddie 保存，只能读取。"
+          }
+        }
+      }
+    },
     "This record will no longer appear in Echoes across any paper and won’t be collected again. To hide it only in this paper, choose Not Related." : {
       "localizations" : {
         "en" : {
@@ -12207,6 +13699,28 @@
         }
       }
     },
+    "Token" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "令牌"
+          }
+        }
+      }
+    },
+    "Token saved." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "令牌已保存。"
+          }
+        }
+      }
+    },
     "Toolchain directory" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12225,6 +13739,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top-P"
+          }
+        }
+      }
+    },
+    "Traceback" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调用栈"
           }
         }
       }
@@ -13300,6 +14824,16 @@
         }
       }
     },
+    "Use Research Agent Model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用研究 Agent 模型"
+          }
+        }
+      }
+    },
     "Use Server Version" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13313,6 +14847,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用服务器版本"
+          }
+        }
+      }
+    },
+    "Use Solution" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用答案"
           }
         }
       }
@@ -13377,6 +14922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "uv 安装失败：%1$@"
+          }
+        }
+      }
+    },
+    "uv was not installed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uv 未能安装。"
           }
         }
       }
@@ -13572,6 +15127,17 @@
         }
       }
     },
+    "Where practice code runs" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "练习代码在哪里运行"
+          }
+        }
+      }
+    },
     "Whole Library" : {
       "localizations" : {
         "zh-Hans" : {
@@ -13635,6 +15201,38 @@
         }
       }
     },
+    "Write an Exercise" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出一道练习题"
+          }
+        }
+      }
+    },
+    "Write Code" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写成代码"
+          }
+        }
+      }
+    },
+    "Write Code (Option-click for an exercise)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写成代码（按住 Option 点按出练习题）"
+          }
+        }
+      }
+    },
     "Writing" : {
       "localizations" : {
         "zh-Hans" : {
@@ -13651,6 +15249,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在作答…"
+          }
+        }
+      }
+    },
+    "Writing code sends the selected passage, the text around it, the notebook's earlier cells and the names of variables in the kernel to this model. Generated code only runs when you run it." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写代码时会把选中的原文、上下文、笔记本里之前的单元格以及内核中的变量名发送给这个模型。生成的代码只有在你运行时才会执行。"
+          }
+        }
+      }
+    },
+    "Writing code…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写代码…"
           }
         }
       }

@@ -34,8 +34,23 @@ enum ReadPaperMarkdownStyle {
             textColor: textColor
         )
 
+        // The package sets inline code at 15 pt whatever the body size; in compact text that
+        // towers over the words around it and spreads the lines apart.
+        let defaultInline = MarkdownRenderConfig.default.inlineStyle
+        let inline = MarkdownRenderConfig.MarkdownInlineTextStyle(
+            boldTextColor: defaultInline.boldTextColor,
+            linkTextFont: defaultInline.linkTextFont,
+            linkTextColor: defaultInline.linkTextColor,
+            linkUnderlineStyle: defaultInline.linkUnderlineStyle,
+            codeTextFont: MDFont.monospacedSystemFont(ofSize: bodySize - 1, weight: .regular),
+            codeTextColor: defaultInline.codeTextColor,
+            codeBackgroundColor: defaultInline.codeBackgroundColor,
+            codeUnderlineColor: defaultInline.codeUnderlineColor
+        )
+
         return MarkdownRenderConfig.default
             .withShouldAnimateText(value: false)
+            .withInlineStyle(value: bodySize < 14 ? inline : defaultInline)
             .withBlockQuoteStyle(value: blockQuote)
             .withHeadingStyle(value: heading)
             .withOrderedListStyle(value: paragraph)

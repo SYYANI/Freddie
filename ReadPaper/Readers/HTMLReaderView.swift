@@ -224,6 +224,7 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
     static func dismantleNSView(_ host: ReaderMount<WKWebView>, coordinator: Coordinator) {
         LibrarySyncActivity.shared.removeNoteEditor(coordinator.syncNoteEditorID)
         coordinator.attachSelectionAnchor(nil)
+        coordinator.stopPassagePreview(in: host.surface)
         coordinator.readingFocusSink?.model.stopObservingMarks(owner: coordinator)
         coordinator.retire(host.surface)
     }
@@ -374,6 +375,9 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
         context.coordinator.onOutlineChanged = onOutlineChanged
         context.coordinator.readingFocusSink = context.environment.readingFocusSink
         context.coordinator.observeEchoMarks(in: view)
+        #if os(macOS)
+        context.coordinator.observePassagePreview(paperID: paperID, in: view)
+        #endif
         context.coordinator.clearSelectionHighlightIfNeeded(
             resetToken: selectionHighlightResetToken,
             in: view
@@ -1043,6 +1047,9 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
                         background-color: rgba(124, 92, 214, 0.08);
                         text-decoration: underline rgba(124, 92, 214, 0.58) 1.5px;
                     }
+                    ::highlight(rp-passage-preview) {
+                        background-color: rgba(10, 132, 255, 0.22);
+                    }
                 `;
                 (document.head || document.documentElement).appendChild(style);
             }
@@ -1108,6 +1115,32 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
                     } catch {}
                 }
                 return citationMarkRanges.length;
+            };
+
+            // The passage a practice cell was written for, shown while the pointer rests on
+            // its anchor. One registered Highlight is changed in place: WebKit does not repaint
+            // ranges of a highlight that is replaced or deleted.
+            var passagePreviewHighlight = null;
+            window.__rpPreviewPassage = entry => {
+                if (!window.CSS?.highlights || typeof Highlight === 'undefined') { return 'unsupported'; }
+                if (!passagePreviewHighlight) {
+                    passagePreviewHighlight = new Highlight();
+                    try { CSS.highlights.set('rp-passage-preview', passagePreviewHighlight); } catch { return 'unsupported'; }
+                }
+                passagePreviewHighlight.clear();
+                if (!entry) { return 'none'; }
+                const target = window.__rpResolveNoteAnchor(entry.htmlSelector);
+                if (!target || !target.getClientRects().length) { return 'missing'; }
+                let range = citationRangeFor(target, entry.quote);
+                if (!range) {
+                    range = document.createRange();
+                    range.selectNodeContents(target);
+                }
+                passagePreviewHighlight.add(range);
+                const rect = range.getBoundingClientRect();
+                if (rect.bottom < 0) { return 'above'; }
+                if (rect.top > window.innerHeight) { return 'below'; }
+                return 'visible';
             };
 
             const citationMarksAtPoint = (x, y) => citationMarkRanges
@@ -3005,6 +3038,62 @@ struct HTMLReaderView: PlatformHTMLViewRepresentable {
             runJavaScript(script, in: webView)
             lastAppliedNoteNavigationID = request.id
         }
+
+        #if os(macOS)
+        private var passagePreviewPaperID: UUID?
+        private var showsPassagePreview = false
+
+        func observePassagePreview(paperID: UUID?, in webView: WKWebView) {
+            passagePreviewPaperID = paperID
+            PassagePreviewModel.shared.observe(owner: self) { [weak self, weak webView] request in
+                guard let self, let webView else { return }
+                self.applyPassagePreview(request, to: webView)
+            }
+        }
+
+        func stopPassagePreview(in webView: WKWebView) {
+            PassagePreviewModel.shared.stopObserving(owner: self)
+            if showsPassagePreview {
+                runJavaScript("window.__rpPreviewPassage?.(null);", in: webView)
+                showsPassagePreview = false
+            }
+        }
+
+        /// Marks the previewed passage when it belongs to this page, and says where it is.
+        private func applyPassagePreview(_ request: PassagePreviewRequest?, to webView: WKWebView) {
+            guard isDocumentReady, isLoading == false else { return }
+            guard let request,
+                  request.paperID == passagePreviewPaperID,
+                  request.attachmentID == nil || request.attachmentID == attachmentID,
+                  let htmlSelector = request.htmlSelector else {
+                if showsPassagePreview {
+                    runJavaScript("window.__rpPreviewPassage?.(null);", in: webView)
+                    showsPassagePreview = false
+                }
+                return
+            }
+            struct Entry: Encodable {
+                let htmlSelector: String
+                let quote: String
+            }
+            guard let data = try? JSONEncoder().encode(Entry(htmlSelector: htmlSelector, quote: request.quote)),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            showsPassagePreview = true
+            let requestID = request.id
+            webView.evaluateJavaScript("window.__rpPreviewPassage ? window.__rpPreviewPassage(\(json)) : 'unsupported'") { result, _ in
+                let placement: PassagePreviewPlacement? = switch result as? String {
+                case "visible": .visible
+                case "above": .above(page: nil)
+                case "below": .below(page: nil)
+                default: nil
+                }
+                guard let placement else { return }
+                Task { @MainActor in
+                    PassagePreviewModel.shared.report(placement, for: requestID)
+                }
+            }
+        }
+        #endif
 
         func applySelectionAssistantHistoryAnchors(to webView: WKWebView) {
             guard isDocumentReady, isLoading == false else { return }
