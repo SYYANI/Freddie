@@ -21,6 +21,7 @@ struct PracticePaneView: View {
     @State private var editingMarkdownIDs: Set<String> = []
     /// Whether typed requests carry the current screen; on until the reader takes it off.
     @State private var includesScreen = true
+    @State private var isConfirmingRemoveAll = false
     @AppStorage(PracticePreferences.runtimeKindKey) private var runtimeKindRawValue = PracticeRuntimeKind.local.rawValue
 
     var book: PracticeBook?
@@ -246,6 +247,11 @@ struct PracticePaneView: View {
                 }
                 .disabled(center.notebook?.cells.isEmpty != false)
             }
+            Divider()
+            Button(String(localized: "Remove All Cells…", bundle: bundle), role: .destructive) {
+                isConfirmingRemoveAll = true
+            }
+            .disabled(center.notebook.map { $0.isReadOnly || $0.cells.isEmpty } ?? true)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -253,6 +259,16 @@ struct PracticePaneView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(String(localized: "More", bundle: bundle))
+        .confirmationDialog(
+            String(localized: "Remove all cells from this practice notebook?", bundle: bundle),
+            isPresented: $isConfirmingRemoveAll
+        ) {
+            Button(String(localized: "Remove All", bundle: bundle), role: .destructive) {
+                center.removeAllCells()
+            }
+        } message: {
+            Text("The notebook file is moved to the Trash. Variables in the running kernel are kept.", bundle: bundle)
+        }
     }
 
     private func errorBanner(_ message: String) -> some View {

@@ -782,7 +782,10 @@ final class PracticeCenterTests: XCTestCase {
         return (context, settings)
     }
 
-    private func makeCenter(answer: @escaping @Sendable (LLMCompletionRequest) throws -> String) -> (PracticeCenter, PracticeNotebookStore) {
+    private func makeCenter(
+        trashFile: @escaping @MainActor (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
+        answer: @escaping @Sendable (LLMCompletionRequest) throws -> String
+    ) -> (PracticeCenter, PracticeNotebookStore) {
         let store = PracticeNotebookStore(rootDirectory: directory.appendingPathComponent("Practice"))
         let secrets = InMemoryPracticeSecrets()
         let center = PracticeCenter(
@@ -802,7 +805,8 @@ final class PracticeCenterTests: XCTestCase {
                 let text = try answer(request)
                 await onPartial(String(text.prefix(text.count / 2)))
                 return LLMCompletionResponse(text: text, resolvedEndpoint: nil)
-            }
+            },
+            trashFile: trashFile
         )
         return (center, store)
     }
@@ -922,6 +926,48 @@ final class PracticeCenterTests: XCTestCase {
         XCTAssertEqual(center.notebook?.cells.first?.kind, .markdown)
         center.deleteCell(middle)
         XCTAssertEqual(center.notebook?.cells.count, 2)
+    }
+
+    func testRemoveAllCellsTrashesTheNotebookFileFirst() throws {
+        var trashed: [URL] = []
+        let (center, store) = makeCenter(trashFile: { url in
+            trashed.append(url)
+            try FileManager.default.removeItem(at: url)
+        }) { _ in "" }
+        let paperID = UUID()
+        center.open(paperID: paperID, title: "Book")
+        let cellID = try XCTUnwrap(center.addCell(.code, source: "a = 1"))
+        center.addCell(.markdown, source: "note")
+        center.revealedSolutionIDs.insert(cellID)
+        center.saveNow(paperID)
+        let url = store.notebookURL(for: paperID)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        center.removeAllCells()
+        XCTAssertEqual(center.notebook?.cells, [])
+        XCTAssertEqual(trashed, [url], "The old notebook goes to the Trash so it can be recovered")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(center.revealedSolutionIDs.isEmpty)
+
+        // The emptied notebook stays empty when reopened, and new cells start a new file.
+        center.saveAll()
+        XCTAssertNil(try store.load(paperID: paperID))
+        center.addCell(.code, source: "b = 2")
+        center.saveNow(paperID)
+        XCTAssertEqual(try store.load(paperID: paperID)?.cells.map(\.source), ["b = 2"])
+    }
+
+    func testRemoveAllCellsKeepsCellsWhenTheFileCannotBeTrashed() throws {
+        struct TrashFailure: Error {}
+        let (center, store) = makeCenter(trashFile: { _ in throw TrashFailure() }) { _ in "" }
+        let paperID = UUID()
+        center.open(paperID: paperID, title: "Book")
+        center.addCell(.code, source: "a = 1")
+        center.saveNow(paperID)
+        center.removeAllCells()
+        XCTAssertEqual(center.notebook?.cells.count, 1)
+        XCTAssertNotNil(center.errorMessage)
+        XCTAssertEqual(try store.load(paperID: paperID)?.cells.count, 1)
     }
 
     func testRemoteRuntimeWithoutAddressReportsSetup() async throws {

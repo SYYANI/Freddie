@@ -63,6 +63,7 @@ final class PracticeCenter {
     @ObservationIgnored private let localServer: PracticeLocalJupyter
     @ObservationIgnored private let secrets: any PracticeSecretStorage
     @ObservationIgnored private let complete: Complete
+    @ObservationIgnored private let trashFile: @MainActor (URL) throws -> Void
     @ObservationIgnored private let resolveRoute: (AppSettings, ModelContext) throws -> LLMModelRouteSnapshot
     @ObservationIgnored private let loadAPIKey: (LLMModelRouteSnapshot) throws -> String
     @ObservationIgnored private var kernels: [UUID: JupyterKernelClient] = [:]
@@ -90,6 +91,9 @@ final class PracticeCenter {
         },
         complete: @escaping Complete = { request, onPartial in
             try await OpenAICompatibleLLMProvider().completeStreaming(request: request, onPartialText: onPartial)
+        },
+        trashFile: @escaping @MainActor (URL) throws -> Void = {
+            try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
         }
     ) {
         self.store = store
@@ -100,6 +104,7 @@ final class PracticeCenter {
         self.resolveRoute = resolveRoute
         self.loadAPIKey = loadAPIKey
         self.complete = complete
+        self.trashFile = trashFile
         // Edits are saved 0.8 s after typing stops; quitting must not lose the last ones.
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification,
@@ -198,6 +203,36 @@ final class PracticeCenter {
         generationTasks[cellID]?.cancel()
         proposals[cellID] = nil
         mutate(paperID) { $0.cells.removeAll { $0.id == cellID } }
+    }
+
+    /// Empties the open book's notebook. The old file goes to the Trash first, so the
+    /// cells can still be recovered; the kernel and its variables are left alone.
+    func removeAllCells() {
+        guard let paperID, let notebook, !notebook.isReadOnly, !notebook.cells.isEmpty else { return }
+        let cellIDs = Set(notebook.cells.map(\.id))
+        if let store {
+            saveTasks[paperID]?.cancel()
+            saveTasks[paperID] = nil
+            let url = store.notebookURL(for: paperID)
+            if FileManager.default.fileExists(atPath: url.path) {
+                do {
+                    try trashFile(url)
+                } catch {
+                    errorMessage = error.localizedDescription
+                    return
+                }
+            }
+        }
+        for cellID in cellIDs {
+            generationTasks[cellID]?.cancel()
+            proposals[cellID] = nil
+            pendingClear.remove(cellID)
+        }
+        revealedSolutionIDs.subtract(cellIDs)
+        queue.removeAll { $0.paperID == paperID && cellIDs.contains($0.cellID) }
+        publishQueue()
+        mutate(paperID, save: false) { $0.cells = [] }
+        saveNow(paperID)
     }
 
     func moveCell(_ cellID: String, by offset: Int) {
