@@ -612,3 +612,92 @@ enum ResearchAgentCitationVerifier {
         )
     }
 }
+
+/// How an answer's citations are shown: each `[Author, p. 4](readpaper://…)` link the verifier
+/// made becomes a small numbered chip, so a sentence carries "[1]" instead of a full author and
+/// page label that wraps across lines. The stored answer keeps the label links (they read well
+/// when copied, exported or shown to the model again); this runs only for display.
+///
+/// Numbers go by place in the library, not by handle: links to the same paper, attachment, page
+/// and anchor share a number, and repeats of one number with only spaces between them collapse
+/// to one chip. The source cards under the answer use the same numbers.
+enum ResearchAgentCitationChips {
+    /// Link text and query items that `ReadPaperMarkdownStyle` turns into a chip.
+    static let marker = "rp-cite"
+    static let markerQueryItem = "rpCite"
+    static let numberQueryItem = "rpCiteNumber"
+    static let labelQueryItem = "rpCiteLabel"
+
+    struct Rendered: Equatable, Sendable {
+        var markdown: String
+        /// Chip number by `PaperCitation.linkDestination`.
+        var numbers: [String: Int]
+    }
+
+    /// `[label](readpaper://… "title")`: group 1 is the label, group 2 the destination.
+    private static let paperLinkExpression = try! NSRegularExpression(
+        pattern: #"\[((?:[^\[\]\\]|\\.)*)\]\(\s*<?(readpaper://[^\s)>]*)>?(?:\s+"(?:[^"\\]|\\.)*")?\s*\)"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let escapeExpression = try! NSRegularExpression(pattern: #"\\(.)"#)
+
+    static func render(_ markdown: String) -> Rendered {
+        let text = markdown as NSString
+        let matches = paperLinkExpression.matches(in: markdown, range: NSRange(location: 0, length: text.length))
+        guard !matches.isEmpty else { return Rendered(markdown: markdown, numbers: [:]) }
+
+        var result = ""
+        var numbers: [String: Int] = [:]
+        var cursor = 0
+        var previousChip: Int?
+        for match in matches {
+            let between = text.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            let destination = text.substring(with: match.range(at: 2))
+            guard let citation = PaperCitation(linkDestination: destination) else {
+                result += between + text.substring(with: match.range)
+                previousChip = nil
+                cursor = match.range.location + match.range.length
+                continue
+            }
+            let key = citation.linkDestination
+            let number: Int
+            if let existing = numbers[key] {
+                number = existing
+            } else {
+                number = numbers.count + 1
+                numbers[key] = number
+            }
+            cursor = match.range.location + match.range.length
+            if previousChip == number,
+               between.trimmingCharacters(in: .whitespaces).isEmpty,
+               !between.contains("\n") {
+                continue
+            }
+            let rawLabel = text.substring(with: match.range(at: 1))
+            let label = escapeExpression.stringByReplacingMatches(
+                in: rawLabel,
+                range: NSRange(location: 0, length: (rawLabel as NSString).length),
+                withTemplate: "$1"
+            )
+            result += between + chipMarkdown(number: number, label: label, destination: key)
+            previousChip = number
+        }
+        result += text.substring(from: cursor)
+        return Rendered(markdown: result, numbers: numbers)
+    }
+
+    private static let queryValueAllowed: CharacterSet = {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#")
+        return allowed
+    }()
+
+    private static func chipMarkdown(number: Int, label: String, destination: String) -> String {
+        let separator = destination.contains("?") ? "&" : "?"
+        let encodedLabel = label.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? ""
+        let url = destination + separator
+            + "\(markerQueryItem)=\(marker)&\(numberQueryItem)=\(number)&\(labelQueryItem)=\(encodedLabel)"
+        return "[\(marker)](\(url))"
+    }
+}

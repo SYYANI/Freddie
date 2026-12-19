@@ -1,5 +1,8 @@
+import AppKit
 import Foundation
 import SwiftData
+import SwiftStreamingMarkdown
+import SwiftUI
 import XCTest
 @testable import ReadPaper
 
@@ -154,6 +157,41 @@ final class ResearchAgentTests: XCTestCase {
         XCTAssertTrue(verified.markdown.contains("[Zhang et al., 2023, p. 5](readpaper://paper/\(paperA.uuidString)"))
         XCTAssertTrue(verified.markdown.contains("[Shah et al., 2024, p. 6](readpaper://paper/\(paperB.uuidString)"))
         XCTAssertTrue(verified.markdown.hasSuffix("Fabricated claim."))
+    }
+
+    func testCitationChipsNumberLinksByPlaceAndCollapseRepeats() {
+        let paper = UUID()
+        let other = UUID()
+        let page47 = PaperCitation(paperID: paper, pageIndex: 46, quotePrefix: "x is shifted")
+        let page47Again = PaperCitation(paperID: paper, pageIndex: 46, quotePrefix: "another passage")
+        let page48 = PaperCitation(paperID: paper, pageIndex: 47, quotePrefix: "two tensors")
+        let otherPaper = PaperCitation(paperID: other, quotePrefix: "whole paper")
+        let label = "Raschka\\, p. 47"
+        let markdown = "Targets shift right "
+            + PaperCitation.inlineMarkdown(label: "塞巴斯蒂安·拉施卡, p. 47", citation: page47) + " "
+            + PaperCitation.inlineMarkdown(label: "塞巴斯蒂安·拉施卡, p. 47", citation: page47Again)
+            + ". Two tensors " + PaperCitation.inlineMarkdown(label: "Raschka, p. 48", citation: page48)
+            + " " + PaperCitation.inlineMarkdown(label: "Other", citation: otherPaper)
+            + "; again " + PaperCitation.inlineMarkdown(label: label, citation: page47) + "."
+
+        let rendered = ResearchAgentCitationChips.render(markdown)
+
+        XCTAssertEqual(rendered.numbers[page47.linkDestination], 1)
+        XCTAssertEqual(rendered.numbers[page48.linkDestination], 2)
+        XCTAssertEqual(rendered.numbers[otherPaper.linkDestination], 3)
+        XCTAssertFalse(rendered.markdown.contains("塞巴斯蒂安"))
+        // Two links to the same page side by side become one chip.
+        let chips = rendered.markdown.components(separatedBy: "[rp-cite](").count - 1
+        XCTAssertEqual(chips, 4)
+        XCTAssertTrue(rendered.markdown.hasPrefix("Targets shift right [rp-cite](readpaper://paper/\(paper.uuidString)?p=47&rpCite=rp-cite&rpCiteNumber=1&rpCiteLabel="))
+        XCTAssertTrue(rendered.markdown.contains(". Two tensors [rp-cite]("))
+        XCTAssertTrue(rendered.markdown.contains("readpaper://paper/\(other.uuidString)?rpCite=rp-cite&rpCiteNumber=3"))
+        XCTAssertTrue(rendered.markdown.hasSuffix("rpCiteNumber=1&rpCiteLabel=Raschka%5C,%20p.%2047)."))
+
+        // A chip still opens the cited place.
+        let chipURL = rendered.markdown.components(separatedBy: "[rp-cite](")[1].components(separatedBy: ")")[0]
+        XCTAssertEqual(PaperCitation(linkDestination: chipURL)?.linkDestination, page47.linkDestination)
+        XCTAssertEqual(ResearchAgentCitationChips.render("No citations here.").markdown, "No citations here.")
     }
 
     // MARK: - Persistent Store & Schema Guard
@@ -1109,5 +1147,61 @@ final class ResearchAgentTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+}
+
+/// Citation chips are text attachments; copying or following up on a selection must carry
+/// their labels, not U+FFFC.
+@MainActor
+final class ResearchAgentCitationChipSelectionTests: XCTestCase {
+    func testCopyAndFollowUpWriteChipsAsLabels() async throws {
+        let citation = PaperCitation(paperID: UUID(), pageIndex: 46, quotePrefix: "a")
+        let markdown = ResearchAgentCitationChips.render(
+            "右移的词 " + PaperCitation.inlineMarkdown(label: "Raschka, p. 47", citation: citation) + "。"
+        ).markdown
+        var received: [String] = []
+        let listener = ReadPaperMarkdownMenuListener { _, text in received.append(text) }
+        let menu = TextContextMenu(menuGroups: [
+            TextContextMenuGroup(title: nil, image: nil, displayInline: true, items: [TextContextMenuItem(id: "follow", title: "Follow")])
+        ])
+        let host = NSHostingView(rootView: ReadPaperMarkdownView(markdown: markdown, textContextMenu: menu, listener: listener)
+            .frame(width: 420, alignment: .topLeading))
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 420, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+
+        var textView: NSTextView?
+        for _ in 0..<40 where textView?.textStorage?.length ?? 0 == 0 {
+            try await Task.sleep(for: .milliseconds(100))
+            textView = Self.firstTextView(in: host)
+        }
+        let view = try XCTUnwrap(textView)
+        view.setSelectedRange(NSRange(location: 0, length: view.textStorage!.length))
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("ReadPaperTests.citationChips"))
+        pasteboard.clearContents()
+        XCTAssertTrue(view.writeSelection(to: pasteboard, type: .string))
+        XCTAssertEqual(pasteboard.string(forType: .string), "右移的词 (Raschka, p. 47)。")
+
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: view.convert(NSPoint(x: 10, y: 8), to: nil), modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        let item = try XCTUnwrap(view.menu(for: event)?.items.first { $0.title == "Follow" })
+        NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item)
+        for _ in 0..<20 where received.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(received, ["右移的词 (Raschka, p. 47)。"])
+    }
+
+    private static func firstTextView(in view: NSView) -> NSTextView? {
+        if let textView = view as? NSTextView { return textView }
+        for subview in view.subviews {
+            if let found = firstTextView(in: subview) { return found }
+        }
+        return nil
     }
 }

@@ -730,6 +730,7 @@ struct ResearchAgentPaneView: View {
             turn.citations.map { ($0.citation.linkDestination, $0.quote) },
             uniquingKeysWith: { first, _ in first }
         )
+        let rendered = ResearchAgentCitationChips.render(turn.answerMarkdown)
 
         return VStack(alignment: .leading, spacing: 10) {
             // What the question was attached to: part of an earlier answer, collected passages.
@@ -755,7 +756,7 @@ struct ResearchAgentPaneView: View {
             // Grounded Markdown answer with live `readpaper://` link handler
             if !turn.answerMarkdown.isEmpty {
                 ReadPaperMarkdownView(
-                    markdown: turn.answerMarkdown,
+                    markdown: rendered.markdown,
                     textContextMenu: answerTextMenu,
                     listener: answerMenuListener
                 )
@@ -784,7 +785,7 @@ struct ResearchAgentPaneView: View {
 
             // Verified Citations Cards
             if !turn.citations.isEmpty {
-                citationsSection(for: turn)
+                citationsSection(for: turn, numbers: rendered.numbers)
             }
 
             // External Web Sources (if any)
@@ -914,14 +915,23 @@ struct ResearchAgentPaneView: View {
         }
     }
 
-    private func citationsSection(for turn: ResearchAgentTurn) -> some View {
+    /// `numbers` are the chip numbers in the answer, by citation destination.
+    private func citationsSection(for turn: ResearchAgentTurn, numbers: [String: Int]) -> some View {
         let citedSet = Set(turn.citedHandles)
         // Sources the answer does not cite are only what the agent looked at; say so rather
         // than presenting them as support for the answer.
         let showsConsultedOnly = turn.citedHandles.isEmpty
         let displayed = showsConsultedOnly
             ? Array(turn.citations.prefix(4))
-            : turn.citations.filter { citedSet.contains($0.handle) }
+            : turn.citations
+                .filter { citedSet.contains($0.handle) }
+                .enumerated()
+                .sorted { lhs, rhs in
+                    let left = numbers[lhs.element.citation.linkDestination] ?? Int.max
+                    let right = numbers[rhs.element.citation.linkDestination] ?? Int.max
+                    return left == right ? lhs.offset < rhs.offset : left < right
+                }
+                .map(\.element)
 
         return VStack(alignment: .leading, spacing: 6) {
             if showsConsultedOnly {
@@ -936,6 +946,10 @@ struct ResearchAgentPaneView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
+                                if !showsConsultedOnly,
+                                   let number = numbers[item.citation.linkDestination] {
+                                    citationNumberChip(number)
+                                }
                                 Text(item.label)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(Color.accentColor)
@@ -984,6 +998,20 @@ struct ResearchAgentPaneView: View {
                 }
             }
         }
+    }
+
+    /// Matches the chips in the answer text (`ReadPaperMarkdownStyle`).
+    private func citationNumberChip(_ number: Int) -> some View {
+        Text(verbatim: "\(number)")
+            .font(.system(size: ReadPaperFontSize.caption, weight: .medium).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background {
+                RoundedRectangle(cornerRadius: ReadPaperRadius.small, style: .continuous)
+                    .fill(ReadPaperSecondaryFill.color(colorScheme: colorScheme, displayAppearance: displayAppearance))
+            }
+            .accessibilityHidden(true)
     }
 
     private func openQuestionActionRow(_ oq: ResearchAgentOpenQuestionRef) -> some View {
@@ -1062,7 +1090,7 @@ struct ResearchAgentPaneView: View {
                     Spacer(minLength: 4)
                 }
             } else {
-                ReadPaperMarkdownView(markdown: center.livePartialMarkdown)
+                ReadPaperMarkdownView(markdown: ResearchAgentCitationChips.render(center.livePartialMarkdown).markdown)
             }
         }
     }
