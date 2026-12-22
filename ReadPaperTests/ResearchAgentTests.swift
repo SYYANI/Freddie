@@ -643,6 +643,36 @@ final class ResearchAgentTests: XCTestCase {
         XCTAssertEqual(try store.loadThread(id: firstThreadID).turns.count, 0)
     }
 
+    func testRunningTurnShowsTheCollectedPassagesUntilTheAnswerKeepsThem() async throws {
+        let (container, settings) = try makeLocalAgentModelStore()
+        let center = ResearchAgentCenter(
+            store: ResearchAgentStore(rootDirectoryURL: temporaryDirectoryURL.appendingPathComponent("Agent")),
+            orchestrator: ResearchAgentOrchestrator(provider: ScriptedAgentLLMProvider()),
+            routeResolver: LLMRouteResolver(userDefaults: userDefaults),
+            userDefaults: userDefaults,
+            makeToolkit: { _, _, _ in StubAgentToolkit() }
+        )
+        let paperID = UUID()
+        center.collect(ResearchAgentSelectionSeed(
+            paperID: paperID,
+            paperTitle: "Paper",
+            quote: "Dimension is defined in chapter two.",
+            citation: PaperCitation(paperID: paperID, pageIndex: 3)
+        ))
+
+        center.send(prompt: "Where else is dimension introduced?", settings: settings, modelContext: container.mainContext)
+        XCTAssertTrue(center.isRunning)
+        XCTAssertNil(center.pendingSeed)
+        XCTAssertEqual(center.runningSeed?.selections.map(\.quote), ["Dimension is defined in chapter two."])
+
+        try await waitUntil { !center.isRunning }
+        XCTAssertNil(center.runningSeed)
+        XCTAssertEqual(
+            center.currentThread?.turns.last?.seed?.selections.map(\.citation.pageIndex),
+            [3]
+        )
+    }
+
     func testCancelledRunShowsNoError() async throws {
         let (container, settings) = try makeLocalAgentModelStore()
         let provider = ScriptedAgentLLMProvider()

@@ -91,6 +91,8 @@ struct ResearchAgentPaneView: View {
 
     @FocusState private var isComposerFocused: Bool
     @State private var expandedStepTurnIDs: Set<UUID> = []
+    /// Turns whose passage list is in the other state than its default (open for one or two).
+    @State private var toggledPassageKeys: Set<String> = []
     @State private var resolvedQuestionKeys: Set<String> = []
     @State private var threadPendingDeletion: ResearchAgentThreadSummary?
     @State private var threadBeingRenamed: ResearchAgentThreadSummary?
@@ -734,7 +736,7 @@ struct ResearchAgentPaneView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             // What the question was attached to: part of an earlier answer, collected passages.
-            turnAttachments(turn)
+            turnAttachments(turn.seed, key: turn.id.uuidString)
 
             // Reader prompt
             Text(turn.prompt)
@@ -795,12 +797,15 @@ struct ResearchAgentPaneView: View {
         }
     }
 
+    /// What the question was sent with: part of an earlier answer, collected passages. The
+    /// passages are listed under a header that folds them (open by default for one or two),
+    /// and each opens where it was selected.
     @ViewBuilder
-    private func turnAttachments(_ turn: ResearchAgentTurn) -> some View {
-        let excerpt = turn.seed?.followUpExcerpt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let collectedCount = turn.seed?.selections.count ?? 0
-        if !excerpt.isEmpty || collectedCount > 0 {
-            VStack(alignment: .leading, spacing: 4) {
+    private func turnAttachments(_ seed: ResearchAgentSeedContext?, key: String) -> some View {
+        let excerpt = seed?.followUpExcerpt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let collected = seed?.selections ?? []
+        if !excerpt.isEmpty || !collected.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
                 if !excerpt.isEmpty {
                     Text(verbatim: excerpt)
                         .font(.caption)
@@ -814,14 +819,69 @@ struct ResearchAgentPaneView: View {
                         }
                         .accessibilityLabel(Text(AppLocalization.format("Following up on “%@”", bundle: bundle, excerpt)))
                 }
-                if collectedCount > 0 {
-                    Label(
-                        AppLocalization.format("%lld passages", bundle: bundle, collectedCount),
-                        systemImage: "text.quote"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !collected.isEmpty {
+                    let isExpanded = (collected.count <= 2) != toggledPassageKeys.contains(key)
+                    Button {
+                        withAnimation(ReadPaperMotion.animation(.easeOut(duration: 0.15))) {
+                            if toggledPassageKeys.contains(key) {
+                                toggledPassageKeys.remove(key)
+                            } else {
+                                toggledPassageKeys.insert(key)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Label(
+                                AppLocalization.format("%lld passages", bundle: bundle, collected.count),
+                                systemImage: "text.quote"
+                            )
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: ReadPaperFontSize.glyph, weight: .bold))
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if isExpanded {
+                        turnPassageRows(collected)
+                    }
                 }
+            }
+        }
+    }
+
+    private func turnPassageRows(_ collected: [ResearchAgentSelectionSeed]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(collected) { selection in
+                Button {
+                    onOpenCitation(selection.citation, selection.quote)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: selection.quote)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                        Text(verbatim: selection.paperTitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.leading, 8)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.16))
+                            .frame(width: 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                #if os(macOS)
+                .help(String(localized: "Open in Paper", bundle: bundle))
+                #endif
             }
         }
     }
@@ -1062,6 +1122,8 @@ struct ResearchAgentPaneView: View {
 
     private var liveRunningTurnView: some View {
         VStack(alignment: .leading, spacing: 10) {
+            turnAttachments(center.runningSeed, key: "agent-live-turn")
+
             if !center.pendingPrompt.isEmpty {
                 Text(center.pendingPrompt)
                     .font(.callout.weight(.medium))
