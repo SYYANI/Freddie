@@ -786,7 +786,7 @@ final class PracticeCenterTests: XCTestCase {
         trashFile: @escaping @MainActor (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
         answer: @escaping @Sendable (LLMCompletionRequest) throws -> String
     ) -> (PracticeCenter, PracticeNotebookStore) {
-        let store = PracticeNotebookStore(rootDirectory: directory.appendingPathComponent("Practice"))
+        let store = PracticeNotebookStore(rootDirectory: directory.appendingPathComponent("Artifacts"))
         let secrets = InMemoryPracticeSecrets()
         let center = PracticeCenter(
             store: store,

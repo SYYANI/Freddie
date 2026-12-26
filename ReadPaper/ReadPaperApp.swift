@@ -84,7 +84,7 @@ struct ReadPaperApp: App {
         )
         .windowResizability(.contentMinSize)
 
-        Window(Text("Practice", bundle: bundle), id: PracticeWindowScene.id) {
+        Window(Text("Artifacts", bundle: bundle), id: PracticeWindowScene.id) {
             PracticeWindowView()
                 .environment(\.localizationBundle, bundle)
                 .environment(\.pdfDisplayAppearance, displayAppearance)

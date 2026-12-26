@@ -32,7 +32,7 @@ struct PracticeSettingsView: View {
 
     var body: some View {
         Form {
-            Section(String(localized: "Practice", bundle: bundle)) {
+            Section(String(localized: "Artifacts", bundle: bundle)) {
                 Picker(String(localized: "Run Code On", bundle: bundle), selection: $runtimeKindRawValue) {
                     Text("This Mac", bundle: bundle).tag(PracticeRuntimeKind.local.rawValue)
                     Text("Jupyter Server", bundle: bundle).tag(PracticeRuntimeKind.remote.rawValue)
@@ -123,7 +123,7 @@ struct PracticeSettingsView: View {
         } header: {
             Text("This Mac", bundle: bundle)
         } footer: {
-            Text("Freddie keeps its own Python environment for practice code, managed with uv. The first run downloads Python and the packages (about 300 MB).", bundle: bundle)
+            Text("Freddie keeps its own Python environment for Artifacts code, managed with uv. The first run downloads Python and the packages (about 300 MB).", bundle: bundle)
                 .foregroundStyle(.secondary)
         }
     }

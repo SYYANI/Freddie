@@ -618,7 +618,7 @@ private struct SettingsForm: View {
         case .models:
             return String(localized: "Models", bundle: bundle)
         case .practice:
-            return String(localized: "Practice", bundle: bundle)
+            return String(localized: "Artifacts", bundle: bundle)
         }
     }
 

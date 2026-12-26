@@ -414,11 +414,11 @@ enum PracticeNotebookError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notANotebook:
-            return AppLocalization.localized("The practice notebook file is not a Jupyter notebook.")
+            return AppLocalization.localized("The Artifacts notebook file is not a Jupyter notebook.")
         case .unsupportedFormat:
             return AppLocalization.localized("Only Jupyter notebook format 4 is supported.")
         case .readOnly:
-            return AppLocalization.localized("This practice notebook was saved by a newer version of Freddie and is read-only.")
+            return AppLocalization.localized("This Artifacts notebook was saved by a newer version of Freddie and is read-only.")
         }
     }
 }
@@ -434,11 +434,11 @@ enum PracticeANSI {
     }
 }
 
-/// Reads and writes practice notebooks under `Application Support/ReadPaper/Practice/{paper UUID}/`.
+/// Reads and writes practice notebooks under `Application Support/ReadPaper/Artifacts/{paper UUID}/`.
 /// Not in the paper's library folder: deleting a book keeps the code written for it,
 /// just as writings survive their cited papers.
 struct PracticeNotebookStore: Sendable {
-    static let directoryName = "Practice"
+    static let directoryName = "Artifacts"
     static let fileName = "practice.ipynb"
 
     let rootDirectory: URL

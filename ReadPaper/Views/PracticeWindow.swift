@@ -93,7 +93,7 @@ struct PracticeWindowView: View {
             }
             .ignoresSafeArea()
         }
-        .navigationTitle(center.followedBook?.title ?? String(localized: "Practice", bundle: bundle))
+        .navigationTitle(center.followedBook?.title ?? String(localized: "Artifacts", bundle: bundle))
         .modifier(PracticeWindowTitleBarStyle())
         .onAppear {
             state.windowDidAppear()
@@ -128,7 +128,7 @@ struct PracticeCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(String(localized: "Open Practice in Separate Window", bundle: LanguageManager.shared.bundle)) {
+            Button(String(localized: "Open Artifacts in Separate Window", bundle: LanguageManager.shared.bundle)) {
                 openWindow(id: PracticeWindowScene.id)
             }
             .keyboardShortcut("p", modifiers: [.command, .option])

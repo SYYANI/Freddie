@@ -162,12 +162,12 @@
         }
       }
     },
-    "Remove all cells from this practice notebook?" : {
+    "Remove all cells from this Artifacts notebook?" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要移除此练习本中的所有单元格吗？"
+            "value" : "要移除此 Artifacts 笔记本中的所有单元格吗？"
           }
         }
       }
@@ -177,7 +177,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "练习本文件会移到废纸篓。正在运行的内核里的变量会保留。"
+            "value" : "笔记本文件会移到废纸篓。正在运行的内核里的变量会保留。"
           }
         }
       }
@@ -4340,12 +4340,12 @@
     "Enter one preferred term mapping per line, for example “large language model = 大语言模型”. The glossary is optional and is used as reference context by both HTML and PDF translation." : {
 
     },
-    "Enter the address of your Jupyter server in Settings › Practice." : {
+    "Enter the address of your Jupyter server in Settings › Artifacts." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“设置 › 练习”中填写 Jupyter 服务器地址。"
+            "value" : "请在“设置 › Artifacts”中填写 Jupyter 服务器地址。"
           }
         }
       }
@@ -5191,12 +5191,12 @@
         }
       }
     },
-    "Freddie keeps its own Python environment for practice code, managed with uv. The first run downloads Python and the packages (about 300 MB)." : {
+    "Freddie keeps its own Python environment for Artifacts code, managed with uv. The first run downloads Python and the packages (about 300 MB)." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Freddie 为练习代码单独维护一个 Python 环境，由 uv 管理。第一次运行时会下载 Python 和依赖包（约 300 MB）。"
+            "value" : "Freddie 为 Artifacts 代码单独维护一个 Python 环境，由 uv 管理。第一次运行时会下载 Python 和依赖包（约 300 MB）。"
           }
         }
       }
@@ -8029,13 +8029,13 @@
         }
       }
     },
-    "No practice code yet" : {
+    "No artifacts yet" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还没有练习代码"
+            "value" : "还没有 Artifacts"
           }
         }
       }
@@ -8366,13 +8366,13 @@
         }
       }
     },
-    "Open a book to practice" : {
+    "Open a book to use Artifacts" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开一本书开始练习"
+            "value" : "打开一本书以使用 Artifacts"
           }
         }
       }
@@ -8481,13 +8481,13 @@
         }
       }
     },
-    "Open Practice in Separate Window" : {
+    "Open Artifacts in Separate Window" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在独立窗口中打开练习"
+            "value" : "在独立窗口中打开 Artifacts"
           }
         }
       }
@@ -9318,34 +9318,34 @@
         }
       }
     },
-    "Practice" : {
+    "Artifacts" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "练习"
+            "value" : "Artifacts"
           }
         }
       }
     },
-    "Practice in a Separate Window" : {
+    "Artifacts in a Separate Window" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在独立窗口中练习"
+            "value" : "在独立窗口中显示 Artifacts"
           }
         }
       }
     },
-    "Practice Settings…" : {
+    "Artifacts Settings…" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "练习设置…"
+            "value" : "Artifacts 设置…"
           }
         }
       }
@@ -11628,12 +11628,12 @@
         }
       }
     },
-    "Sign in with Google in Settings › Practice to run code on Colab." : {
+    "Sign in with Google in Settings › Artifacts to run code on Colab." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要在 Colab 上运行代码，请先在“设置 › 练习”中登录 Google。"
+            "value" : "要在 Colab 上运行代码，请先在“设置 › Artifacts”中登录 Google。"
           }
         }
       }
@@ -12952,12 +12952,12 @@
         }
       }
     },
-    "The practice notebook file is not a Jupyter notebook." : {
+    "The Artifacts notebook file is not a Jupyter notebook." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "练习笔记本文件不是 Jupyter Notebook。"
+            "value" : "Artifacts 笔记本文件不是 Jupyter Notebook。"
           }
         }
       }
@@ -13792,12 +13792,12 @@
         }
       }
     },
-    "This practice notebook was saved by a newer version of Freddie and is read-only." : {
+    "This Artifacts notebook was saved by a newer version of Freddie and is read-only." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个练习笔记本由更新版本的 Freddie 保存，只能读取。"
+            "value" : "这个 Artifacts 笔记本由更新版本的 Freddie 保存，只能读取。"
           }
         }
       }
@@ -15298,13 +15298,13 @@
         }
       }
     },
-    "Where practice code runs" : {
+    "Where Artifacts code runs" : {
       "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "练习代码在哪里运行"
+            "value" : "Artifacts 代码在哪里运行"
           }
         }
       }

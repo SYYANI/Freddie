@@ -56,7 +56,7 @@ struct PracticePaneView: View {
                     }
             } else {
                 ReadPaperEmptyState(
-                    String(localized: "Open a book to practice", bundle: bundle),
+                    String(localized: "Open a book to use Artifacts", bundle: bundle),
                     systemImage: "chevron.left.forwardslash.chevron.right",
                     prominence: .pane
                 )
@@ -79,7 +79,7 @@ struct PracticePaneView: View {
             "",
             systemImage: "chevron.left.forwardslash.chevron.right",
             prominence: .pane,
-            iconAccessibilityLabel: String(localized: "Practice in a Separate Window", bundle: bundle)
+            iconAccessibilityLabel: String(localized: "Artifacts in a Separate Window", bundle: bundle)
         ) {
             Button(String(localized: "Move Back Here", bundle: bundle)) {
                 dismissWindow(id: PracticeWindowScene.id)
@@ -119,7 +119,7 @@ struct PracticePaneView: View {
                 }
                 .pickerStyle(.inline)
                 Divider()
-                Button(String(localized: "Practice Settings…", bundle: bundle)) {
+                Button(String(localized: "Artifacts Settings…", bundle: bundle)) {
                     UserDefaults.standard.set("practice", forKey: TranslationSetupNavigation.selectedTabKey)
                     openSettings()
                 }
@@ -208,7 +208,7 @@ struct PracticePaneView: View {
         case .failed(let message): return message
         case .connected where center.connectedRuntimeKind != runtimeKind:
             return String(localized: "The next run switches to the runtime chosen here.", bundle: bundle)
-        default: return String(localized: "Where practice code runs", bundle: bundle)
+        default: return String(localized: "Where Artifacts code runs", bundle: bundle)
         }
     }
 
@@ -260,7 +260,7 @@ struct PracticePaneView: View {
         .fixedSize()
         .help(String(localized: "More", bundle: bundle))
         .confirmationDialog(
-            String(localized: "Remove all cells from this practice notebook?", bundle: bundle),
+            String(localized: "Remove all cells from this Artifacts notebook?", bundle: bundle),
             isPresented: $isConfirmingRemoveAll
         ) {
             Button(String(localized: "Remove All", bundle: bundle), role: .destructive) {
@@ -300,7 +300,7 @@ struct PracticePaneView: View {
         if let notebook = center.notebook {
             if notebook.cells.isEmpty {
                 ReadPaperEmptyState(
-                    String(localized: "No practice code yet", bundle: bundle),
+                    String(localized: "No artifacts yet", bundle: bundle),
                     message: String(localized: "Select a passage and choose Write Code, or describe what to try below.", bundle: bundle),
                     systemImage: "chevron.left.forwardslash.chevron.right",
                     prominence: .pane

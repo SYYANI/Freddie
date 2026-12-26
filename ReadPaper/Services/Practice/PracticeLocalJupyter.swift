@@ -376,9 +376,9 @@ enum PracticeRuntimeError: LocalizedError, Equatable {
         case .noFreePort:
             return AppLocalization.localized("No free local port was found for the Jupyter server.")
         case .remoteNotConfigured:
-            return AppLocalization.localized("Enter the address of your Jupyter server in Settings › Practice.")
+            return AppLocalization.localized("Enter the address of your Jupyter server in Settings › Artifacts.")
         case .colabNotSignedIn:
-            return AppLocalization.localized("Sign in with Google in Settings › Practice to run code on Colab.")
+            return AppLocalization.localized("Sign in with Google in Settings › Artifacts to run code on Colab.")
         }
     }
 }

@@ -187,7 +187,7 @@ struct InspectorPaneView: View {
             .init(value: .agent, title: count > 0 ? "\(agentTitle) · \(count)" : agentTitle),
         ]
         #if os(macOS)
-        options.append(.init(value: .practice, title: String(localized: "Practice", bundle: bundle)))
+        options.append(.init(value: .practice, title: String(localized: "Artifacts", bundle: bundle)))
         #endif
         #if os(macOS)
         return VStack(spacing: 0) {
