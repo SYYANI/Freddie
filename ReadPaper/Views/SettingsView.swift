@@ -175,8 +175,6 @@ private struct SettingsForm: View {
     private var selectedAgentModelProfileIDRawValue = ""
     @AppStorage(ResearchAgentPreferences.externalSearchEnabledKey)
     private var externalAgentSearchEnabled = false
-    @AppStorage(ScannedPDFTranslationPreferences.transcriptionModelProfileIDKey)
-    private var selectedScannedPageModelProfileIDRawValue = ""
     @AppStorage(SelectionAssistantPreferences.externalSearchEnabledKey)
     private var externalAssistantSearchEnabled = false
     @AppStorage(SelectionAssistantPreferences.quickGlossOnSelectionEnabledKey)
@@ -218,6 +216,8 @@ private struct SettingsForm: View {
     @State private var modelEnabled = true
     @State private var modelTranslationKind: LLMTranslationModelKind = .automatic
     @State private var isDetectingModelKind = false
+    @State private var modelAcceptsImages = false
+    @State private var isDetectingImageInput = false
     @State private var modelStatusMessage: String?
     @State private var modelOutputPreview: String?
     @State private var isTestingModel = false
@@ -260,6 +260,7 @@ private struct SettingsForm: View {
     private let keychainStore = KeychainStore()
     private let apiStyleStore = LLMProviderAPIStyleStore()
     private let translationModelKindStore = LLMTranslationModelKindStore()
+    private let imageInputStore = LLMImageInputStore()
     private let defaultProfileDeletionStore = LLMDefaultProfileDeletionStore()
     private let validator = LLMProviderValidationUseCase()
 
@@ -368,13 +369,6 @@ private struct SettingsForm: View {
         Binding(
             get: { UUID(uuidString: selectedAgentModelProfileIDRawValue) },
             set: { selectedAgentModelProfileIDRawValue = $0?.uuidString ?? "" }
-        )
-    }
-
-    private var selectedScannedPageModelProfileIDBinding: Binding<UUID?> {
-        Binding(
-            get: { UUID(uuidString: selectedScannedPageModelProfileIDRawValue) },
-            set: { selectedScannedPageModelProfileIDRawValue = $0?.uuidString ?? "" }
         )
     }
 
@@ -862,17 +856,15 @@ private struct SettingsForm: View {
                     }
 
                     infoRow(
-                        String(localized: "Scanned Page Model", bundle: bundle),
-                        message: String(localized: "Translating a scanned PDF sends each page image to the scanned page model, which must accept image input; the PDF/BabelDOC model then translates the transcribed text.", bundle: bundle)
+                        String(localized: "Scanned Pages", bundle: bundle),
+                        message: String(localized: "Translating a scanned PDF sends each page image to the first model marked “Accepts images” in Models, starting with the PDF/BabelDOC model; the PDF/BabelDOC model then translates the transcribed text.", bundle: bundle)
                     ) {
-                        Picker(
-                            String(localized: "Scanned Page Model", bundle: bundle),
-                            selection: selectedScannedPageModelProfileIDBinding
-                        ) {
-                            Text("Use PDF/BabelDOC Model", bundle: bundle).tag(Optional<UUID>.none)
-                            ForEach(sortedModels, id: \.id) { model in
-                                Text(modelDisplayName(model)).tag(Optional(model.id))
-                            }
+                        if let model = scannedPageModel {
+                            Text(modelDisplayName(model))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("No model accepts images", bundle: bundle)
+                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -1517,6 +1509,27 @@ private struct SettingsForm: View {
                         }
                         .disabled(isDetectingModelKind || isTestingModel)
                         .help(String(localized: "Send one test translation to find out whether this model follows instructions.", bundle: bundle))
+                    }
+                }
+                SettingsFieldRow(
+                    String(localized: "Accepts images", bundle: bundle),
+                    help: String(localized: "Turn this on for a model that reads images. Scanned PDFs are translated by reading each page image, so they need one such model; the first one in your routes is used. Detect sends one small image with a number and checks that the model reads it back.", bundle: bundle)
+                ) {
+                    HStack(spacing: 8) {
+                        Toggle("", isOn: $modelAcceptsImages)
+                            .labelsHidden()
+                            .toggleStyle(.checkbox)
+                            .accessibilityLabel(String(localized: "Accepts images", bundle: bundle))
+
+                        Button(
+                            isDetectingImageInput
+                                ? String(localized: "Detecting...", bundle: bundle)
+                                : String(localized: "Detect", bundle: bundle)
+                        ) {
+                            detectImageInput()
+                        }
+                        .disabled(isDetectingImageInput || isDetectingModelKind || isTestingModel)
+                        .help(String(localized: "Send one small image to find out whether this model reads images.", bundle: bundle))
                     }
                 }
                 SettingsFieldRow(String(localized: "Enabled", bundle: bundle)) {
@@ -2185,10 +2198,6 @@ private struct SettingsForm: View {
            models.contains(where: { $0.id == assistantModelID }) == false {
             selectedAssistantModelProfileIDRawValue = ""
         }
-        if let scannedPageModelID = UUID(uuidString: selectedScannedPageModelProfileIDRawValue),
-           models.contains(where: { $0.id == scannedPageModelID }) == false {
-            selectedScannedPageModelProfileIDRawValue = ""
-        }
     }
 
     private func applySelectedProvider() {
@@ -2223,6 +2232,7 @@ private struct SettingsForm: View {
         modelReasoningEffort = model.reasoningEffortValue
         modelEnabled = model.isEnabled
         modelTranslationKind = translationModelKindStore.kind(for: model.id)
+        modelAcceptsImages = imageInputStore.acceptsImages(for: model.id)
         showsModelAdvancedOptions = model.id == revealedModelID
             || model.temperature != nil
             || model.topP != nil
@@ -2259,6 +2269,7 @@ private struct SettingsForm: View {
         modelReasoningEffort = nil
         modelEnabled = true
         modelTranslationKind = .automatic
+        modelAcceptsImages = false
         showsModelAdvancedOptions = false
         modelStatusMessage = nil
         modelOutputPreview = nil
@@ -2363,9 +2374,8 @@ private struct SettingsForm: View {
            relatedModelIDs.contains(agentModelID) {
             selectedAgentModelProfileIDRawValue = ""
         }
-        if let scannedPageModelID = UUID(uuidString: selectedScannedPageModelProfileIDRawValue),
-           relatedModelIDs.contains(scannedPageModelID) {
-            selectedScannedPageModelProfileIDRawValue = ""
+        for modelID in relatedModelIDs {
+            imageInputStore.removeSetting(for: modelID)
         }
         modelContext.delete(provider)
         apiStyleStore.removeAPIStyle(for: provider.id)
@@ -2529,6 +2539,7 @@ private struct SettingsForm: View {
             settings.modifiedAt = now
             try modelContext.save()
             translationModelKindStore.setKind(modelTranslationKind, for: model.id)
+            imageInputStore.setAcceptsImages(modelAcceptsImages, for: model.id)
 
             selectedModelID = model.id
             modelStatusMessage = String(localized: "Model saved.", bundle: bundle)
@@ -2554,11 +2565,9 @@ private struct SettingsForm: View {
         if UUID(uuidString: selectedAgentModelProfileIDRawValue) == model.id {
             selectedAgentModelProfileIDRawValue = ""
         }
-        if UUID(uuidString: selectedScannedPageModelProfileIDRawValue) == model.id {
-            selectedScannedPageModelProfileIDRawValue = ""
-        }
         modelContext.delete(model)
         translationModelKindStore.setKind(.automatic, for: modelID)
+        imageInputStore.removeSetting(for: modelID)
 
         do {
             settings.modifiedAt = Date()
@@ -2695,6 +2704,95 @@ private struct SettingsForm: View {
                 modelOutputPreview = nil
             }
         }
+    }
+
+    /// Like `detectModelKind`: a saved model keeps the result right away, a new one when saved.
+    private func detectImageInput() {
+        isDetectingImageInput = true
+        modelStatusMessage = String(localized: "Sending a test image...", bundle: bundle)
+        modelOutputPreview = nil
+
+        Task { @MainActor in
+            defer { isDetectingImageInput = false }
+
+            do {
+                guard let modelProviderID else {
+                    throw SettingsValidationError.message(String(localized: "Select a provider for the model.", bundle: bundle))
+                }
+                guard let provider = providers.first(where: { $0.id == modelProviderID }) else {
+                    throw LLMRouteError.providerNotFound
+                }
+                let modelName = try validator.validateModelName(modelIdentifier)
+                let storedKey = try apiKeyForTest(typed: "", storedRef: provider.apiKeyRef)
+                guard let apiKey = LLMLocalEndpoint.effectiveAPIKey(storedKey, baseURL: provider.baseURL) else {
+                    throw LLMRouteError.missingAPIKey(provider.name)
+                }
+                let route = LLMModelRouteSnapshot(
+                    providerProfileID: provider.id,
+                    providerName: provider.name,
+                    modelProfileID: selectedModel?.id ?? UUID(),
+                    modelProfileName: modelName,
+                    baseURL: provider.baseURL,
+                    apiStyle: apiStyleStore.apiStyle(for: provider.id),
+                    apiKeyRef: provider.apiKeyRef,
+                    modelName: modelName,
+                    temperature: try parseOptionalDouble(modelTemperature, label: String(localized: "Temperature", bundle: bundle)),
+                    topP: try parseOptionalDouble(modelTopP, label: String(localized: "Top-P", bundle: bundle)),
+                    maxTokens: try parseOptionalInt(modelMaxTokens, label: String(localized: "Max tokens", bundle: bundle)),
+                    thinkingMode: modelThinkingMode,
+                    reasoningEffort: modelReasoningEffort
+                )
+                let result = try await LLMImageInputProbe.detect(
+                    provider: OpenAICompatibleLLMProvider(),
+                    route: route,
+                    apiKey: apiKey
+                )
+
+                let acceptsImages: Bool
+                switch result {
+                case .acceptsImages:
+                    acceptsImages = true
+                    modelStatusMessage = String(localized: "The model read the number in the test image, so it accepts images.", bundle: bundle)
+                case .cannotReadImage(let answer):
+                    acceptsImages = false
+                    modelOutputPreview = answer
+                    modelStatusMessage = String(localized: "The model answered without the number in the test image, so it does not read images.", bundle: bundle)
+                case .rejected(let message):
+                    acceptsImages = false
+                    modelStatusMessage = AppLocalization.format(
+                        "The server turned down the test image, so the model does not accept images: %@",
+                        bundle: bundle,
+                        message
+                    )
+                }
+                modelAcceptsImages = acceptsImages
+                if let selectedModel {
+                    imageInputStore.setAcceptsImages(acceptsImages, for: selectedModel.id)
+                } else {
+                    modelStatusMessage = (modelStatusMessage ?? "") + " "
+                        + String(localized: "Save the model to keep this setting.", bundle: bundle)
+                }
+            } catch {
+                modelStatusMessage = AppLocalization.errorMessage(error, bundle: bundle)
+                modelOutputPreview = nil
+            }
+        }
+    }
+
+    /// The model scanned pages go to, picked as `LLMRouteResolver.resolveScannedPageRoute`
+    /// does, from the loaded profiles and the known saved keys, so it never reads a key.
+    private var scannedPageModel: LLMModelProfile? {
+        let modelsByID = Dictionary(models.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LLMRouteResolver.scannedPageCandidateIDs(settings: settings, userDefaults: .standard, models: models)
+            .compactMap { modelsByID[$0] }
+            .first { model in
+                guard model.isEnabled,
+                      imageInputStore.acceptsImages(for: model.id),
+                      let provider = providers.first(where: { $0.id == model.providerID }),
+                      provider.isEnabled
+                else { return false }
+                return LLMLocalEndpoint.isLocal(provider.baseURL) || providerIDsWithStoredAPIKeys.contains(provider.id)
+            }
     }
 
     private func chooseQuickSetupProviderIfNeeded() {

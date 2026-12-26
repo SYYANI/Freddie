@@ -1,4 +1,7 @@
+import CoreGraphics
+import CoreText
 import Foundation
+import ImageIO
 
 struct LLMProviderConnectionTestResult: Equatable, Sendable {
     let model: String
@@ -391,5 +394,104 @@ enum LLMLocalEndpoint {
         let value = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if value.isEmpty == false { return value }
         return isLocal(baseURL) ? placeholderAPIKey : nil
+    }
+}
+
+/// Tells whether a model reads images with one real request: a small picture of a random
+/// number, and the question what number it shows. Only reading the number back counts;
+/// a text-only model may still answer (servers that drop images pass the text on), but it
+/// cannot know the number.
+enum LLMImageInputProbe {
+    enum Result: Equatable, Sendable {
+        case acceptsImages
+        /// The model answered without the number.
+        case cannotReadImage(answer: String)
+        /// The server turned the image request down, with its message.
+        case rejected(message: String)
+    }
+
+    static let prompt = "What number is written in this image? Reply with the digits only."
+
+    static func detect(
+        provider: any ReadPaperLLMCompleting,
+        route: LLMModelRouteSnapshot,
+        apiKey: String,
+        number: String = randomNumber(),
+        timeoutSeconds: TimeInterval = 60
+    ) async throws -> Result {
+        guard let baseURL = URL(string: route.baseURL) else {
+            throw LLMRouteError.invalidBaseURL(route.baseURL)
+        }
+        guard let image = renderedNumber(number) else {
+            throw LLMProviderError.unknown(AppLocalization.localized("Could not draw the test image."))
+        }
+        let request = LLMCompletionRequest(
+            baseURL: baseURL,
+            apiStyle: route.apiStyle,
+            apiKey: apiKey,
+            model: route.modelName,
+            messages: [
+                LLMCompletionMessage(role: "user", parts: [
+                    .text(prompt),
+                    .image(data: image, mediaType: "image/png"),
+                ]),
+            ],
+            temperature: route.temperature,
+            topP: route.topP,
+            maxTokens: route.maxTokens,
+            thinkingMode: route.thinkingMode,
+            reasoningEffort: route.reasoningEffort,
+            timeoutProfile: .validation(timeoutSeconds: timeoutSeconds)
+        )
+        let answer: String
+        do {
+            answer = try await provider.complete(request: request).text
+        } catch let error as LLMProviderError {
+            switch error {
+            // Says nothing about images: the key, the network or the person stopped it.
+            case .unauthorized, .cancelled, .timedOut, .invalidConfiguration:
+                throw error
+            default:
+                return .rejected(message: error.localizedDescription)
+            }
+        }
+        let digits = answer.filter(\.isASCII).filter(\.isNumber)
+        return digits.contains(number) ? .acceptsImages : .cannotReadImage(answer: answer)
+    }
+
+    static func randomNumber() -> String {
+        String(Int.random(in: 10_000...99_999))
+    }
+
+    /// Dark digits on white, large enough for any vision model to read.
+    static func renderedNumber(_ number: String) -> Data? {
+        let width = 360, height = 140
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 88, nil)
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1),
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: number, attributes: attributes))
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        context.textPosition = CGPoint(
+            x: (CGFloat(width) - bounds.width) / 2 - bounds.minX,
+            y: (CGFloat(height) - bounds.height) / 2 - bounds.minY
+        )
+        CTLineDraw(line, context)
+        guard let image = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
     }
 }

@@ -138,3 +138,59 @@ struct LLMTranslationModelKindStore {
         Self.keyPrefix + modelID.uuidString.lowercased()
     }
 }
+
+/// Whether a model accepts images (scanned page images today). There is no separate
+/// scanned-page model to choose: the scanned-PDF route takes the first model marked as
+/// accepting images, starting with the PDF model (`LLMRouteResolver.resolveScannedPageRoute`).
+/// Stored per model profile in UserDefaults like the model kind, so the SwiftData schema
+/// stays unchanged. Not guessed from the model name: built-in models carry a default, a
+/// model chosen as the old "Scanned Page Model" counts as marked, and everything else is
+/// unmarked until the person ticks it or Detect confirms it (`LLMImageInputProbe`).
+struct LLMImageInputStore {
+    static let keyPrefix = "ReadPaper.LLM.AcceptsImages."
+
+    let userDefaults: UserDefaults
+
+    init(userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
+    }
+
+    func acceptsImages(for modelID: UUID) -> Bool {
+        if let stored = userDefaults.object(forKey: key(for: modelID)) as? Bool {
+            return stored
+        }
+        return defaultValue(for: modelID)
+    }
+
+    /// Stores only a value that differs from the default, so a built-in model follows
+    /// later changes to its default until the person changes it.
+    func setAcceptsImages(_ acceptsImages: Bool, for modelID: UUID) {
+        if acceptsImages == defaultValue(for: modelID) {
+            userDefaults.removeObject(forKey: key(for: modelID))
+        } else {
+            userDefaults.set(acceptsImages, forKey: key(for: modelID))
+        }
+    }
+
+    /// For a deleted model.
+    func removeSetting(for modelID: UUID) {
+        userDefaults.removeObject(forKey: key(for: modelID))
+        if legacyScannedPageModelID == modelID {
+            userDefaults.removeObject(forKey: ScannedPDFTranslationPreferences.legacyTranscriptionModelProfileIDKey)
+        }
+    }
+
+    private func defaultValue(for modelID: UUID) -> Bool {
+        LLMDefaultProfiles.builtInModelAcceptsImages(modelID) || legacyScannedPageModelID == modelID
+    }
+
+    /// The model picked in the old "Scanned Page Model" setting was chosen because it reads images.
+    private var legacyScannedPageModelID: UUID? {
+        userDefaults.string(forKey: ScannedPDFTranslationPreferences.legacyTranscriptionModelProfileIDKey)
+            .flatMap(UUID.init(uuidString:))
+    }
+
+    private func key(for modelID: UUID) -> String {
+        Self.keyPrefix + modelID.uuidString.lowercased()
+    }
+}

@@ -172,13 +172,14 @@ struct ReaderPaneView: View {
     /// The status message of a translation that stopped because no usable model is
     /// set up. The status row offers the setup only while it still shows that message.
     @State private var translationSetupErrorMessage: String?
-    /// Same, for a translation cut off by the model's output token limit; the status row
-    /// links to that model's Max tokens.
-    @State private var outputLimitErrorMessage: String?
+    /// Same, for a translation cut off by the model's output token limit (the status row
+    /// links to that model's Max tokens) or a scanned PDF with no model marked as accepting
+    /// images (it links to the Models page, on the PDF model).
+    @State private var modelSettingsErrorMessage: String?
     /// Paragraphs the last HTML translation skipped, for stepping through them from the
     /// status row; tied to the message it explains.
     @State private var skippedTranslationSegments: SkippedTranslationSegments?
-    @State private var outputLimitModelProfileID: UUID?
+    @State private var modelSettingsModelProfileID: UUID?
     @State private var needsTranslationSetup = false
     @State private var lastPDFReaderMode: ReaderMode = .pdf
     @State private var suspendReadingStatePersistence = false
@@ -2484,10 +2485,10 @@ struct ReaderPaneView: View {
                 .help(String(localized: "Scroll to the next paragraph this translation skipped.", bundle: bundle))
             }
 
-            if outputLimitErrorMessage != nil, outputLimitErrorMessage == statusMessage {
+            if modelSettingsErrorMessage != nil, modelSettingsErrorMessage == statusMessage {
                 Button(String(localized: "Model Settings…", bundle: bundle)) {
                     TranslationSetupNavigation.showModelParameters(
-                        modelProfileID: outputLimitModelProfileID,
+                        modelProfileID: modelSettingsModelProfileID,
                         using: openSettings
                     )
                 }
@@ -2867,7 +2868,7 @@ struct ReaderPaneView: View {
                 translationProgress = nil
                 pdfTranslationErrorLogURL = nil
                 statusMessage = message
-                rememberOutputLimitError(error, modelProfileID: settings.selectedPDFModelProfileID)
+                rememberModelSettingsError(error, modelProfileID: settings.selectedPDFModelProfileID)
             }
             endTranslationRun(runOutcome)
         }
@@ -3555,16 +3556,26 @@ struct ReaderPaneView: View {
             pdfTranslationErrorLogURL = nil
         }
         statusMessage = AppLocalization.errorMessage(error, bundle: bundle)
-        translationSetupErrorMessage = error is LLMRouteError ? statusMessage : nil
-        rememberOutputLimitError(error, modelProfileID: modelProfileID)
+        let needsImageModel = (error as? LLMRouteError) == .noModelAcceptsImages
+        translationSetupErrorMessage = error is LLMRouteError && !needsImageModel ? statusMessage : nil
+        rememberModelSettingsError(
+            error,
+            modelProfileID: needsImageModel ? settings?.selectedPDFModelProfileID : modelProfileID
+        )
     }
 
-    private func rememberOutputLimitError(_ error: Error, modelProfileID: UUID?) {
+    private func rememberModelSettingsError(_ error: Error, modelProfileID: UUID?) {
+        let needsModelSettings: Bool
         if case .outputTokenLimitExceeded? = error as? LLMProviderError {
-            outputLimitErrorMessage = statusMessage
-            outputLimitModelProfileID = modelProfileID
+            needsModelSettings = true
         } else {
-            outputLimitErrorMessage = nil
+            needsModelSettings = (error as? LLMRouteError) == .noModelAcceptsImages
+        }
+        if needsModelSettings {
+            modelSettingsErrorMessage = statusMessage
+            modelSettingsModelProfileID = modelProfileID
+        } else {
+            modelSettingsErrorMessage = nil
         }
     }
 

@@ -1,9 +1,12 @@
 import Foundation
 
-/// The model that reads scanned pages is chosen per purpose like the reading assistant's,
-/// in UserDefaults rather than `AppSettings`, so older app versions can still open the store.
+/// Scanned-PDF translation preferences, in UserDefaults rather than `AppSettings`, so older
+/// app versions can still open the store.
 enum ScannedPDFTranslationPreferences {
-    static let transcriptionModelProfileIDKey = "ReadPaper.ScannedPDF.TranscriptionModelProfileID"
+    /// The old "Scanned Page Model" choice. No longer written: the page images go to the
+    /// first model marked as accepting images (`LLMImageInputStore`); the model chosen here
+    /// counts as marked.
+    static let legacyTranscriptionModelProfileIDKey = "ReadPaper.ScannedPDF.TranscriptionModelProfileID"
     /// The page-image and cost notice is acknowledged once across papers and launches.
     static let didConfirmTranslationKey = "ReadPaper.ScannedPDF.DidConfirmTranslation"
 

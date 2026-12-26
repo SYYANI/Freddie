@@ -6,6 +6,8 @@ enum LLMRouteError: LocalizedError, Equatable {
     case pdfModelNotSelected
     case assistantModelNotSelected
     case agentModelNotSelected
+    /// Scanned pages need a model that reads images, and none is marked as accepting them.
+    case noModelAcceptsImages
     case modelNotFound
     case providerNotFound
     case modelDisabled(String)
@@ -23,6 +25,8 @@ enum LLMRouteError: LocalizedError, Equatable {
             return AppLocalization.localized("Choose a reading assistant model in Settings first.")
         case .agentModelNotSelected:
             return AppLocalization.localized("Choose a research agent model in Settings first.")
+        case .noModelAcceptsImages:
+            return AppLocalization.localized("Scanned pages are read from images, and none of your models is marked as accepting images. Turn on “Accepts images” for a vision model in Settings › Models.")
         case .modelNotFound:
             return AppLocalization.localized("The selected translation model could not be found.")
         case .providerNotFound:
@@ -44,6 +48,7 @@ struct LLMRouteResolver {
     let keychainStore: KeychainStore
     let apiStyleStore: LLMProviderAPIStyleStore
     let translationModelKindStore: LLMTranslationModelKindStore
+    let imageInputStore: LLMImageInputStore
     let userDefaults: UserDefaults
 
     init(
@@ -56,6 +61,7 @@ struct LLMRouteResolver {
         self.apiStyleStore = apiStyleStore
         self.translationModelKindStore = translationModelKindStore
             ?? LLMTranslationModelKindStore(userDefaults: userDefaults)
+        imageInputStore = LLMImageInputStore(userDefaults: userDefaults)
         self.userDefaults = userDefaults
     }
 
@@ -120,22 +126,71 @@ struct LLMRouteResolver {
         return apiKey
     }
 
-    /// The model that reads scanned pages, which must accept images; the PDF model unless
-    /// another one is chosen.
+    /// The model that reads scanned pages: the first one marked as accepting images
+    /// (`LLMImageInputStore`), trying the models already routed somewhere (PDF first, since
+    /// it translates the transcribed text) before any other enabled model. A marked model
+    /// that is disabled or has no key is skipped; its error is reported when nothing works.
     func resolveScannedPageRoute(
         settings: AppSettings,
         modelContext: ModelContext
     ) throws -> ResolvedLLMModelRoute {
-        let storedValue = userDefaults.string(
-            forKey: ScannedPDFTranslationPreferences.transcriptionModelProfileIDKey
+        let snapshot = try resolveScannedPageSnapshot(settings: settings, modelContext: modelContext)
+        return ResolvedLLMModelRoute(snapshot: snapshot, apiKey: try apiKey(for: snapshot))
+    }
+
+    /// `resolveScannedPageRoute` without reading the key, for showing which model is used.
+    func resolveScannedPageSnapshot(
+        settings: AppSettings,
+        modelContext: ModelContext
+    ) throws -> LLMModelRouteSnapshot {
+        let models = try modelContext.fetch(FetchDescriptor<LLMModelProfile>())
+        let candidates = Self.scannedPageCandidateIDs(
+            settings: settings,
+            userDefaults: userDefaults,
+            models: models
         )
-        let selectedModelID = storedValue.flatMap(UUID.init(uuidString:))
-            ?? settings.selectedPDFModelProfileID
-        return try resolve(
-            selectedModelID: selectedModelID,
-            missingSelectionError: .pdfModelNotSelected,
-            modelContext: modelContext
-        )
+        .filter(imageInputStore.acceptsImages(for:))
+        var firstError: Error?
+        for modelID in candidates {
+            do {
+                return try resolveSnapshotWithSavedAPIKey(
+                    selectedModelID: modelID,
+                    missingSelectionError: .noModelAcceptsImages,
+                    modelContext: modelContext
+                )
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        throw firstError ?? LLMRouteError.noModelAcceptsImages
+    }
+
+    /// Every model, routed ones first: PDF, HTML, reading assistant, research agent,
+    /// practice, learning records; then the rest by name.
+    static func scannedPageCandidateIDs(
+        settings: AppSettings,
+        userDefaults: UserDefaults,
+        models: [LLMModelProfile]
+    ) -> [UUID] {
+        func stored(_ key: String) -> UUID? {
+            userDefaults.string(forKey: key).flatMap(UUID.init(uuidString:))
+        }
+        let routed = [
+            settings.selectedPDFModelProfileID,
+            settings.selectedHTMLModelProfileID,
+            stored(SelectionAssistantPreferences.selectedModelProfileIDKey),
+            stored(ResearchAgentPreferences.modelProfileIDKey),
+            stored(PracticeModelPreference.modelProfileIDKey),
+            stored(LearningPreferences.modelProfileIDKey),
+        ].compactMap { $0 }
+        let others = models
+            .sorted {
+                let order = $0.name.localizedStandardCompare($1.name)
+                return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+            }
+            .map(\.id)
+        var seen = Set<UUID>()
+        return (routed + others).filter { seen.insert($0).inserted }
     }
 
     func resolveAssistantRoute(

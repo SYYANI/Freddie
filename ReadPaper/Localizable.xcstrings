@@ -1,6 +1,136 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Scanned Pages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫描页"
+          }
+        }
+      }
+    },
+    "Translating a scanned PDF sends each page image to the first model marked “Accepts images” in Models, starting with the PDF/BabelDOC model; the PDF/BabelDOC model then translates the transcribed text." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译扫描版 PDF 时，每页图像会发给“模型”页里第一个勾选了“支持图像输入”的模型（优先使用 PDF/BabelDOC 模型），转写出的文字再由 PDF/BabelDOC 模型翻译。"
+          }
+        }
+      }
+    },
+    "No model accepts images" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有支持图像输入的模型"
+          }
+        }
+      }
+    },
+    "Accepts images" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "支持图像输入"
+          }
+        }
+      }
+    },
+    "Turn this on for a model that reads images. Scanned PDFs are translated by reading each page image, so they need one such model; the first one in your routes is used. Detect sends one small image with a number and checks that the model reads it back." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型能读取图像时打开。翻译扫描版 PDF 要读取每页图像，所以需要至少一个这样的模型，会优先使用已分配给各用途的模型。“检测”会发送一张写着数字的小图，看模型能否读出这个数字。"
+          }
+        }
+      }
+    },
+    "Send one small image to find out whether this model reads images." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送一张小图，检测这个模型能否读取图像。"
+          }
+        }
+      }
+    },
+    "Sending a test image..." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在发送测试图片…"
+          }
+        }
+      }
+    },
+    "The model read the number in the test image, so it accepts images." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型读出了测试图片里的数字，支持图像输入。"
+          }
+        }
+      }
+    },
+    "The model answered without the number in the test image, so it does not read images." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型的回答里没有测试图片中的数字，不能读取图像。"
+          }
+        }
+      }
+    },
+    "The server turned down the test image, so the model does not accept images: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器拒绝了测试图片，该模型不支持图像输入：%@"
+          }
+        }
+      }
+    },
+    "Save the model to keep this setting." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存模型后生效。"
+          }
+        }
+      }
+    },
+    "Scanned pages are read from images, and none of your models is marked as accepting images. Turn on “Accepts images” for a vision model in Settings › Models." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫描页需要从图像读取，但没有任何模型勾选了“支持图像输入”。请在“设置 › 模型”里为一个视觉模型打开“支持图像输入”。"
+          }
+        }
+      }
+    },
+    "Could not draw the test image." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法生成测试图片。"
+          }
+        }
+      }
+    },
     " (part %d/%d)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10735,17 +10865,6 @@
         }
       }
     },
-    "Scanned Page Model" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扫描页模型"
-          }
-        }
-      }
-    },
     "Scanned PDF translation completed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14136,17 +14255,6 @@
         }
       }
     },
-    "Translating a scanned PDF sends each page image to the scanned page model, which must accept image input; the PDF/BabelDOC model then translates the transcribed text." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "翻译扫描版 PDF 时，每页图像会发送给扫描页模型（必须支持图像输入）识别，识别出的文字再由 PDF/BabelDOC 模型翻译。"
-          }
-        }
-      }
-    },
     "Translating HTML..." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14873,16 +14981,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用 HTML 模型"
-          }
-        }
-      }
-    },
-    "Use PDF/BabelDOC Model" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 PDF/BabelDOC 模型"
           }
         }
       }
