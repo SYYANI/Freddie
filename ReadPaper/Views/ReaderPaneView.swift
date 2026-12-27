@@ -2965,7 +2965,7 @@ struct ReaderPaneView: View {
             ? String(localized: "Its pages are images, so their text cannot be translated directly. Freddie can read each page with a vision model, translate the text, and typeset it on the original page layout.", bundle: bundle)
             : String(localized: "Freddie reads each page image with a vision model, translates the text, and typesets it on the original page layout. Use this for scans and for PDFs whose text layer is unreliable.", bundle: bundle)
         let cost = AppLocalization.format(
-            "Page images go to the model chosen for scanned pages in Settings > Reader, which must accept images. Expect about a minute and 50,000 tokens per page (%d pages). Finished pages are saved, so running it again only pays for new pages. XeLaTeX (MacTeX) is required.",
+            "Page images go to the first model marked “Accepts images” in Settings > Models. Expect about a minute and 50,000 tokens per page (%d pages). Finished pages are saved, so running it again only pays for new pages. XeLaTeX (MacTeX) is required.",
             bundle: bundle,
             offer.pageCount
         )
