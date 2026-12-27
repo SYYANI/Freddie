@@ -18,6 +18,9 @@ final class ResearchAgentCenter {
     private(set) var livePartialMarkdown = ""
     private(set) var pendingPrompt = ""
     private(set) var pendingSeed: ResearchAgentSeedContext?
+    /// The context sent with the running prompt (collected passages, follow-up excerpt), so
+    /// the live turn shows it before the answer arrives.
+    private(set) var runningSeed: ResearchAgentSeedContext?
     var draftInput = ""
     private(set) var errorMessage: String?
     /// Whether the current error is fixed in Settings (no usable route, bad key), so the
@@ -272,6 +275,7 @@ final class ResearchAgentCenter {
         liveSteps = []
         livePartialMarkdown = ""
         pendingPrompt = ""
+        runningSeed = nil
     }
 
     /// Starts a new thread from an entry point (or continues the active thread when `startsNewThread == false`)
@@ -382,6 +386,7 @@ final class ResearchAgentCenter {
         draftInput = ""
         isRunning = true
         pendingPrompt = trimmed
+        runningSeed = turnSeed
         liveProgress = .preparingContext
         liveSteps = []
         livePartialMarkdown = ""
@@ -456,6 +461,7 @@ final class ResearchAgentCenter {
             self.liveSteps = []
             self.livePartialMarkdown = ""
             self.pendingPrompt = ""
+            self.runningSeed = nil
             self.activeTask = nil
         }
     }

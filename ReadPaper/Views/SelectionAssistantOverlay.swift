@@ -104,6 +104,8 @@ struct SelectionAssistantOverlay: View {
     var onAskAgent: (@MainActor (NoteSelectionContext, String?) -> Void)? = nil
     /// Option-click on Ask Agent sets the passage aside instead of asking right away.
     var onCollectForAgent: (@MainActor (NoteSelectionContext) -> Void)? = nil
+    /// Turns the selection into practice code; `true` asks for an exercise (Option-click).
+    var onWriteCode: (@MainActor (NoteSelectionContext, Bool) -> Void)? = nil
 
     @State private var question = ""
     @State private var isQuickGloss = false
@@ -481,6 +483,20 @@ struct SelectionAssistantOverlay: View {
                 }
                 .buttonStyle(SelectionAssistantCircleButtonStyle(label: title))
                 .accessibilityLabel(title)
+            }
+            if let onWriteCode {
+                Button {
+                    onInteractionBegan()
+                    onWriteCode(selection, NSEvent.modifierFlags.contains(.option))
+                } label: {
+                    selectionLabel("chevron.left.forwardslash.chevron.right")
+                }
+                .buttonStyle(SelectionAssistantCircleButtonStyle(label: String(localized: "Write Code", bundle: bundle)))
+                .accessibilityLabel(String(localized: "Write Code", bundle: bundle))
+                .accessibilityHint(String(localized: "Write Code (Option-click for an exercise)", bundle: bundle))
+                .accessibilityAction(named: Text("Write an Exercise", bundle: bundle)) {
+                    onWriteCode(selection, true)
+                }
             }
             if let quoteInWriting {
                 Divider()

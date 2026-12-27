@@ -54,6 +54,7 @@ struct ReadPaperApp: App {
             LibraryFolderCommands()
             WritingCommands()
             AgentCommands()
+            PracticeCommands()
         }
 
         Window(Text("Research Agent", bundle: bundle), id: AgentWindowScene.id) {
@@ -80,6 +81,20 @@ struct ReadPaperApp: App {
         .defaultSize(
             width: WritingWindowScene.defaultWidth,
             height: WritingWindowScene.defaultHeight
+        )
+        .windowResizability(.contentMinSize)
+
+        Window(Text("Artifacts", bundle: bundle), id: PracticeWindowScene.id) {
+            PracticeWindowView()
+                .environment(\.localizationBundle, bundle)
+                .environment(\.pdfDisplayAppearance, displayAppearance)
+                .preferredColorScheme(.light)
+                // Fix proposals and generation read settings and model profiles.
+                .modelContainer(sharedModelContainer)
+        }
+        .defaultSize(
+            width: PracticeWindowScene.defaultWidth,
+            height: PracticeWindowScene.defaultHeight
         )
         .windowResizability(.contentMinSize)
 

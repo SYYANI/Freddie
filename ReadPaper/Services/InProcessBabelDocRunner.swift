@@ -109,10 +109,11 @@ struct InProcessBabelDocRunner {
             throw InProcessBabelDocError.missingRuntimeDirectory
         }
         // The embedded runtime ships the layout model precompiled (runtime manifest schema 2).
-        let model = root.appendingPathComponent(
-            "models/doclayout_yolo_docstructbench_imgsz1024.mlmodelc",
-            isDirectory: true
-        )
+        let manifest = try BabelDocRuntimeVerifier.bundledManifest()
+        guard let directory = try BabelDocRuntimeVerifier.compiledModelDirectory(of: manifest) else {
+            throw InProcessBabelDocError.missingLayoutModel
+        }
+        let model = root.appendingPathComponent(directory, isDirectory: true)
         let fonts = root.appendingPathComponent("fonts", isDirectory: true)
         guard fileManager.fileExists(atPath: model.path) else {
             throw InProcessBabelDocError.missingLayoutModel

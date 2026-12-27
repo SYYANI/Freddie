@@ -264,9 +264,12 @@ struct ReadPaperEmptyState<Actions: View>: View {
                     .tracking(prominence == .page ? -0.3 : 0)
                     .foregroundStyle(prominence == .page ? .primary : .secondary)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
+            // No vertical fixedSize on the texts: SwiftUI measures the inspector's minimum
+            // size at a tiny width, where a pinned message wraps one character per line and
+            // its height becomes the whole window's minimum, pushing every column under the
+            // toolbar (the Artifacts tab did that).
             if let message {
                 Text(verbatim: message)
                     .font(.system(size: messageSize))
@@ -274,7 +277,6 @@ struct ReadPaperEmptyState<Actions: View>: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 8) {

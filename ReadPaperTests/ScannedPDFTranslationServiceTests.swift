@@ -226,8 +226,9 @@ final class ScannedPDFTranslationServiceTests: XCTestCase {
         }
     }
 
+    /// No scanned-page model to choose: the first model marked as accepting images, PDF first.
     @MainActor
-    func testScannedPageRouteUsesItsOwnModelOrFallsBackToThePDFModel() throws {
+    func testScannedPageRouteUsesTheFirstModelThatAcceptsImages() throws {
         let keychainStore = KeychainStore(service: "ScannedPDFTranslationServiceTests.\(UUID().uuidString)", accessPolicy: .unprotected)
         let suite = "ScannedPDFTranslationServiceTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -240,10 +241,12 @@ final class ScannedPDFTranslationServiceTests: XCTestCase {
         let provider = LLMProviderProfile(name: "Provider", baseURL: "https://api.example.com/v1", apiKeyRef: "scan-ref", testModel: "m")
         let pdfModel = LLMModelProfile(providerID: provider.id, name: "PDF", modelName: "text-model")
         let visionModel = LLMModelProfile(providerID: provider.id, name: "Vision", modelName: "vision-model")
+        let otherVisionModel = LLMModelProfile(providerID: provider.id, name: "Another", modelName: "other-vision-model")
         let settings = AppSettings(selectedHTMLModelProfileID: pdfModel.id, selectedPDFModelProfileID: pdfModel.id)
+        for item in [pdfModel, visionModel, otherVisionModel] {
+            modelContext.insert(item)
+        }
         modelContext.insert(provider)
-        modelContext.insert(pdfModel)
-        modelContext.insert(visionModel)
         modelContext.insert(settings)
         try modelContext.save()
         try keychainStore.save("sk-test", account: provider.apiKeyRef)
@@ -251,11 +254,120 @@ final class ScannedPDFTranslationServiceTests: XCTestCase {
         let resolver = LLMRouteResolver(
             keychainStore: keychainStore, apiStyleStore: LLMProviderAPIStyleStore(userDefaults: defaults), userDefaults: defaults
         )
+        let imageInput = LLMImageInputStore(userDefaults: defaults)
+        func scannedModelName() throws -> String {
+            try resolver.resolveScannedPageRoute(settings: settings, modelContext: modelContext).snapshot.modelName
+        }
 
-        XCTAssertEqual(try resolver.resolveScannedPageRoute(settings: settings, modelContext: modelContext).snapshot.modelName, "text-model")
-        defaults.set(visionModel.id.uuidString, forKey: ScannedPDFTranslationPreferences.transcriptionModelProfileIDKey)
-        XCTAssertEqual(try resolver.resolveScannedPageRoute(settings: settings, modelContext: modelContext).snapshot.modelName, "vision-model")
+        XCTAssertThrowsError(try scannedModelName()) { error in
+            XCTAssertEqual(error as? LLMRouteError, .noModelAcceptsImages)
+        }
+
+        // Unrouted marked models are tried by name.
+        imageInput.setAcceptsImages(true, for: visionModel.id)
+        imageInput.setAcceptsImages(true, for: otherVisionModel.id)
+        XCTAssertEqual(try scannedModelName(), "other-vision-model")
+
+        // A routed model comes before the rest.
+        defaults.set(visionModel.id.uuidString, forKey: SelectionAssistantPreferences.selectedModelProfileIDKey)
+        XCTAssertEqual(try scannedModelName(), "vision-model")
+
+        // The PDF model comes first when it accepts images.
+        imageInput.setAcceptsImages(true, for: pdfModel.id)
+        XCTAssertEqual(try scannedModelName(), "text-model")
+        imageInput.setAcceptsImages(false, for: pdfModel.id)
+
+        // A disabled model is skipped.
+        visionModel.isEnabled = false
+        try modelContext.save()
+        XCTAssertEqual(try scannedModelName(), "other-vision-model")
         XCTAssertEqual(try resolver.resolvePDFRoute(settings: settings, modelContext: modelContext).snapshot.modelName, "text-model")
+    }
+
+    /// The model picked in the old "Scanned Page Model" setting keeps working; built-in
+    /// models start with their own default, and only a changed value is stored.
+    func testImageInputDefaultsAndTheOldScannedPageChoice() throws {
+        let suite = "ScannedPDFTranslationServiceTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = LLMImageInputStore(userDefaults: defaults)
+        let legacyModelID = UUID()
+
+        XCTAssertTrue(store.acceptsImages(for: LLMDefaultProfiles.anthropicModelID))
+        XCTAssertTrue(store.acceptsImages(for: LLMDefaultProfiles.openAIModelID))
+        XCTAssertFalse(store.acceptsImages(for: LLMDefaultProfiles.deepSeekModelID))
+        XCTAssertFalse(store.acceptsImages(for: legacyModelID))
+
+        defaults.set(legacyModelID.uuidString, forKey: ScannedPDFTranslationPreferences.legacyTranscriptionModelProfileIDKey)
+        XCTAssertTrue(store.acceptsImages(for: legacyModelID))
+
+        store.setAcceptsImages(false, for: legacyModelID)
+        XCTAssertFalse(store.acceptsImages(for: legacyModelID))
+        store.setAcceptsImages(true, for: LLMDefaultProfiles.anthropicModelID)
+        XCTAssertNil(defaults.object(forKey: LLMImageInputStore.keyPrefix + LLMDefaultProfiles.anthropicModelID.uuidString.lowercased()))
+
+        store.removeSetting(for: legacyModelID)
+        XCTAssertNil(defaults.string(forKey: ScannedPDFTranslationPreferences.legacyTranscriptionModelProfileIDKey))
+        XCTAssertFalse(store.acceptsImages(for: legacyModelID))
+    }
+
+    private final class ImageProbeProvider: ReadPaperLLMCompleting, @unchecked Sendable {
+        var answer: Result<String, LLMProviderError>
+        private(set) var requests: [LLMCompletionRequest] = []
+
+        init(answer: Result<String, LLMProviderError>) {
+            self.answer = answer
+        }
+
+        func complete(request: LLMCompletionRequest) async throws -> LLMCompletionResponse {
+            requests.append(request)
+            return LLMCompletionResponse(text: try answer.get(), resolvedEndpoint: nil)
+        }
+    }
+
+    func testImageInputProbeAcceptsOnlyAModelThatReadsTheNumber() async throws {
+        let route = LLMModelRouteSnapshot(
+            providerProfileID: UUID(),
+            providerName: "Provider",
+            modelProfileID: UUID(),
+            modelProfileName: "Model",
+            baseURL: "https://api.example.com/v1",
+            apiStyle: .anthropicMessages,
+            apiKeyRef: "ref",
+            modelName: "model",
+            temperature: nil,
+            topP: nil,
+            maxTokens: nil,
+            thinkingMode: nil,
+            reasoningEffort: nil
+        )
+        func probe(_ answer: Result<String, LLMProviderError>) async throws -> (LLMImageInputProbe.Result, ImageProbeProvider) {
+            let provider = ImageProbeProvider(answer: answer)
+            let result = try await LLMImageInputProbe.detect(provider: provider, route: route, apiKey: "sk", number: "48261")
+            return (result, provider)
+        }
+
+        let (accepted, provider) = try await probe(.success("The number is 48,261."))
+        XCTAssertEqual(accepted, .acceptsImages)
+        let parts = try XCTUnwrap(provider.requests.first?.messages.first?.parts)
+        XCTAssertEqual(parts.count, 2)
+        guard case .image(let data, "image/png") = parts[1] else {
+            return XCTFail("The probe should send a PNG image")
+        }
+        XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+
+        let (guessed, _) = try await probe(.success("I cannot see any image, but 12345."))
+        XCTAssertEqual(guessed, .cannotReadImage(answer: "I cannot see any image, but 12345."))
+
+        let (rejected, _) = try await probe(.failure(.network("image_url is not supported")))
+        XCTAssertEqual(rejected, .rejected(message: "image_url is not supported"))
+
+        do {
+            _ = try await probe(.failure(.unauthorized))
+            XCTFail("A key problem says nothing about images")
+        } catch {
+            XCTAssertEqual(error as? LLMProviderError, .unauthorized)
+        }
     }
 
     /// The whole route with a scripted provider: XeLaTeX check, transcription, proofreading,

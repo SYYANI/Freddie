@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Compile BabelDOC's committed Core ML layout model into its pinned .mlmodelc.
+
+The layout model ships in the package as a source .mlpackage, and
+Vendor/Models/manifest.json pins every file of the compiled model. A compiler
+that produces different bytes fails here instead of being silently re-pinned.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import stat
+import subprocess
+import sys
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit(f"Usage: {sys.argv[0]} <BabelDOC package checkout>")
+
+    root = Path(sys.argv[1]).resolve()
+    tools = root / "tools"
+    models = root / "Vendor/Models"
+    verifier = tools / "verify_model_vendor.py"
+
+    # A model compiled earlier for this same checkout is reused as is.
+    if subprocess.run([sys.executable, str(verifier)], capture_output=True).returncode == 0:
+        print(f"BabelDOC Core ML model is already verified: {models}")
+        return
+
+    # SwiftPM can leave package files read-only. Compilation writes beside the
+    # source and edits a copy of the .mlpackage, which keeps the source's modes,
+    # so make the whole models directory writable (contents stay unchanged).
+    subprocess.run(["chflags", "-R", "nouchg", str(models)], check=True)
+    for path in [models, *models.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
+
+    # Never pass --update-manifest: the compiled files must match the pins.
+    subprocess.run(
+        [sys.executable, str(tools / "compile_layout_model.py"), "--root", str(root)],
+        check=True,
+    )
+    subprocess.run([sys.executable, str(verifier)], check=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -47,6 +47,8 @@ enum LLMDefaultProfiles {
         let modelName: String
         let thinkingMode: LLMThinkingMode?
         let reasoningEffort: LLMReasoningEffort?
+        /// Starting value of "Accepts images" (`LLMImageInputStore`).
+        var acceptsImages = false
     }
 
     static let openAIProviderID = UUID(uuidString: "1C613F2B-6209-4E63-B9E1-9DFB415B6CD3")!
@@ -71,7 +73,8 @@ enum LLMDefaultProfiles {
                 name: "OpenAI GPT-5.6 Terra",
                 modelName: "gpt-5.6-terra",
                 thinkingMode: .disabled,
-                reasoningEffort: nil
+                reasoningEffort: nil,
+                acceptsImages: true
             )
         ),
         ProviderDescriptor(
@@ -103,7 +106,8 @@ enum LLMDefaultProfiles {
                 // Claude Opus 5.5 rejects disabled thinking; leave thinking
                 // and effort at the model defaults.
                 thinkingMode: nil,
-                reasoningEffort: nil
+                reasoningEffort: nil,
+                acceptsImages: true
             )
         ),
         // An OpenAI-compatible server on this Mac (oMLX, LM Studio, Ollama, llama.cpp,
@@ -128,6 +132,10 @@ enum LLMDefaultProfiles {
             )
         ),
     ]
+
+    static func builtInModelAcceptsImages(_ modelID: UUID) -> Bool {
+        providers.first { $0.model.id == modelID }?.model.acceptsImages ?? false
+    }
 
     static func provider(for providerID: UUID) -> ProviderDescriptor? {
         providers.first { $0.id == providerID }

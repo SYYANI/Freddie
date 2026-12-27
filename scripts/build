@@ -118,7 +118,7 @@ echo "Resolving Swift packages..."
 babeldoc_root="${derived_data_path}/SourcePackages/checkouts/BabelDOC"
 [[ -f "${babeldoc_root}/Package.swift" ]] || fail "BabelDOC package checkout is missing: ${babeldoc_root}"
 
-"${REPOSITORY_ROOT}/scripts/prepare-generated-babeldoc-model" "${babeldoc_root}"
+"${REPOSITORY_ROOT}/scripts/prepare-babeldoc-model" "${babeldoc_root}"
 
 if ! python3 "${babeldoc_root}/tools/verify_local_runtime_assets.py" >/dev/null 2>&1; then
     echo "Preparing BabelDOC native runtime assets..."

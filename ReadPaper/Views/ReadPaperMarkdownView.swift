@@ -34,14 +34,63 @@ enum ReadPaperMarkdownStyle {
             textColor: textColor
         )
 
-        return MarkdownRenderConfig.default
-            .withShouldAnimateText(value: false)
-            .withBlockQuoteStyle(value: blockQuote)
-            .withHeadingStyle(value: heading)
-            .withOrderedListStyle(value: paragraph)
-            .withParagraphStyle(value: paragraph)
-            .withBlockSpacing(value: bodySize < 14 ? 6 : 12)
+        // The package sets inline code at 15 pt whatever the body size; in compact text that
+        // towers over the words around it and spreads the lines apart.
+        let defaultInline = MarkdownRenderConfig.default.inlineStyle
+        let inline = MarkdownRenderConfig.MarkdownInlineTextStyle(
+            boldTextColor: defaultInline.boldTextColor,
+            linkTextFont: defaultInline.linkTextFont,
+            linkTextColor: defaultInline.linkTextColor,
+            linkUnderlineStyle: defaultInline.linkUnderlineStyle,
+            codeTextFont: MDFont.monospacedSystemFont(ofSize: bodySize - 1, weight: .regular),
+            codeTextColor: defaultInline.codeTextColor,
+            codeBackgroundColor: defaultInline.codeBackgroundColor,
+            codeUnderlineColor: defaultInline.codeUnderlineColor
+        )
+
+        // The package's `with…` builders drop the citation config, so everything goes
+        // through the initializer.
+        return MarkdownRenderConfig(
+            shouldAnimateText: false,
+            blockQuoteStyle: blockQuote,
+            headingStyle: heading,
+            orderedListStyle: paragraph,
+            paragraphStyle: paragraph,
+            inlineStyle: bodySize < 14 ? inline : defaultInline,
+            citationConfig: citationChips,
+            blockSpacing: bodySize < 14 ? 6 : 12
+        )
     }
+
+    /// Research Agent citations (`ResearchAgentCitationChips`): a small numbered chip in
+    /// the quiet secondary fill, instead of the author and page label as link text.
+    private static let citationChips = MarkdownRenderConfig.CitationConfig(
+        coder: CitationCoder(
+            citationMarker: ResearchAgentCitationChips.marker,
+            citationMarkerQueryParam: ResearchAgentCitationChips.markerQueryItem,
+            citationTextQueryParam: ResearchAgentCitationChips.numberQueryItem,
+            citationA11yTextQueryParam: ResearchAgentCitationChips.labelQueryItem
+        ),
+        font: MDFont.monospacedDigitSystemFont(ofSize: ReadPaperFontSize.caption, weight: .medium),
+        textColor: chipTextColor,
+        backgroundColor: chipBackgroundColor
+    )
+
+    #if os(macOS)
+    private static let chipTextColor = Color(nsColor: .secondaryLabelColor)
+    private static let chipBackgroundColor = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(red: 0.718, green: 0.749, blue: 0.851, alpha: 0.16)
+            : NSColor(red: 0.36, green: 0.40, blue: 0.53, alpha: 0.11)
+    })
+    #else
+    private static let chipTextColor = Color(uiColor: .secondaryLabel)
+    private static let chipBackgroundColor = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.718, green: 0.749, blue: 0.851, alpha: 0.16)
+            : UIColor(red: 0.36, green: 0.40, blue: 0.53, alpha: 0.11)
+    })
+    #endif
 
     private static func textFonts(
         size: CGFloat,

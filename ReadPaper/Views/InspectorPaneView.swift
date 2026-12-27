@@ -158,6 +158,15 @@ struct InspectorPaneView: View {
                     onOpenCitation: onOpenCitation,
                     onQuoteCitationInWriting: onQuoteAgentCitationInWriting
                 )
+            case .practice:
+                #if os(macOS)
+                PracticePaneView(
+                    book: paper.map { PracticeBook(id: $0.id, title: $0.title) },
+                    onOpenCitation: onOpenCitation
+                )
+                #else
+                emptyInspectorState
+                #endif
             }
         }
     }
@@ -166,7 +175,7 @@ struct InspectorPaneView: View {
         let label = String(localized: "Inspector", bundle: bundle)
         let count = ResearchAgentCenter.shared.pendingSeed?.collectedSelections?.count ?? 0
         let agentTitle = String(localized: "Agent", bundle: bundle)
-        let options: [ReadPaperSegmentedPicker<InspectorMode>.Option] = [
+        var options: [ReadPaperSegmentedPicker<InspectorMode>.Option] = [
             .init(value: .paper, title: String(localized: "Paper", bundle: bundle)),
             .init(value: .writing, title: String(localized: "Writing", bundle: bundle)),
             .init(
@@ -177,6 +186,9 @@ struct InspectorPaneView: View {
             ),
             .init(value: .agent, title: count > 0 ? "\(agentTitle) · \(count)" : agentTitle),
         ]
+        #if os(macOS)
+        options.append(.init(value: .practice, title: String(localized: "Artifacts", bundle: bundle)))
+        #endif
         #if os(macOS)
         return VStack(spacing: 0) {
             HStack(spacing: 14) {

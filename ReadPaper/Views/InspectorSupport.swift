@@ -7,6 +7,8 @@ enum InspectorMode: String {
     case writing
     case learning
     case agent
+    /// The book's practice notebook (macOS only).
+    case practice
 
     static let userDefaultsKey = "ReadPaper.Inspector.Mode"
 }

@@ -75,7 +75,7 @@ jobs:
 
       - name: Prepare and verify native runtime assets
         run: |
-          ./scripts/prepare-generated-babeldoc-model "$BABELDOC_ROOT"
+          ./scripts/prepare-babeldoc-model "$BABELDOC_ROOT"
           python3 "$BABELDOC_ROOT/tools/download_runtime_fonts.py"
           # Keep the same Vendor directory while deferring BabelDOC's in-place
           # manifest write to the atomic refresh step below.
@@ -148,12 +148,22 @@ jobs:
       - name: Record build provenance
         run: |
           runtime_manifest="$BABELDOC_ROOT/Sources/BabelDocKit/Resources/runtime-manifest.json"
+          # The layout model ships as a compiled .mlmodelc directory; hash its
+          # files (path and content) in a stable order.
+          layout_model="$BABELDOC_ROOT/Vendor/Models/$(
+            python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["assets"][0]["compiled"]["directory"])' \
+              "$BABELDOC_ROOT/Vendor/Models/manifest.json"
+          )"
+          layout_model_sha256="$(
+            cd "$layout_model" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | awk '{print $1}'
+          )"
           {
             echo "read-paper=$GITHUB_SHA"
             for package in swift-readability BabelDOC arxivLatex rebuild-pdf SwiftStreamingMarkdown; do
               echo "$package=$(git -C "$DERIVED_DATA_PATH/SourcePackages/checkouts/$package" rev-parse HEAD)"
             done
-            echo "layout-model-sha256=$(shasum -a 256 "$BABELDOC_ROOT/Vendor/Models/doclayout_yolo_docstructbench_imgsz1024.mlmodel" | awk '{print $1}')"
+            echo "layout-model=$(basename "$layout_model")"
+            echo "layout-model-sha256=$layout_model_sha256"
             echo "runtime-manifest-sha256=$(shasum -a 256 "$runtime_manifest" | awk '{print $1}')"
             echo "app-version=$APP_VERSION"
             echo "app-build=$APP_BUILD"
